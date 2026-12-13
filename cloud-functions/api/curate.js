@@ -14,7 +14,7 @@ import { PROVIDERS, resolveProvider } from '../_lib/models.js'
 import { createClient, keyOf, requestModel } from '../_lib/upstream.js'
 
 const MAX_FILMS = 12
-const AI_TIMEOUT = 30_000
+const AI_TIMEOUT = 40_000
 const SITE_TIMEOUT = 4_000
 const BUDGET = 52_000
 
