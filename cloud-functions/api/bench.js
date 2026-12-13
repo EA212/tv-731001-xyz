@@ -19,6 +19,8 @@ const ATTEMPT_TIMEOUT = 15_000
 const BUDGET = 45_000
 const MAX_MODELS = 8
 const MAX_BODY_BYTES = 1024
+/** 同一家厂商连打会撞账户级速率限制（429/1302），两次测量之间留出间隔。 */
+const SPACING = 1200
 /** 只要一句话，跟真实使用一样短；回复越长总耗时越不可比。 */
 const MAX_TOKENS = 128
 
@@ -138,8 +140,14 @@ export async function onRequestPost(context) {
 
   // 串行：一次只打一个模型，不触发厂商的并发限额，也让每个数字都干净。
   const results = []
+  let prevChannel = ''
   for (const id of ids) {
+    const channel = PROVIDERS[id].channel
+    if (prevChannel && channel === prevChannel && channel === 'zhipu') {
+      await new Promise(resolve => setTimeout(resolve, SPACING))
+    }
     results.push(await benchModel(id, context?.env, deadline))
+    prevChannel = channel
   }
 
   return json({ results, at: Date.now() })
