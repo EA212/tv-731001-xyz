@@ -595,54 +595,29 @@ input { font: inherit; }
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-/* 胶囊分段：滑块 transform 平移，中间一条竖线做分隔；
-   竖线在滑块下层，滑到哪一侧就被哪一侧的底色自然盖住。 */
-.segmented-cap {
-  position: relative;
+/* 多模型选择：胶囊按钮网格。数量多于两个时，两段式滑块放不下，
+   改成每个模型一个独立胶囊，选中用主题色描边，仍然是一眼可点的圆形按钮。 */
+.model-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 3px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.model-option {
+  padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  isolation: isolate;
-}
-.segmented-cap-thumb {
-  position: absolute;
-  z-index: 1;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc(50% - 3px);
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.segmented-cap[data-value="zhipu"] .segmented-cap-thumb {
-  transform: translateX(100%);
-}
-.segmented-cap-divider {
-  position: absolute;
-  z-index: 0;
-  top: 28%;
-  bottom: 28%;
-  left: 50%;
-  width: 1px;
-  background: var(--border);
-  transform: translateX(-50%);
-}
-.segmented-cap button {
-  position: relative;
-  z-index: 2;
-  padding: 7px 8px;
   border-radius: 999px;
   font-size: 12px;
   white-space: nowrap;
   color: var(--text-dim);
-  transition: color 0.2s;
+  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
 }
-.segmented-cap button[aria-pressed="true"] {
+.model-option:hover {
+  border-color: var(--text-dim);
+  color: var(--text);
+}
+.model-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--surface-2);
   color: var(--text);
   font-weight: 600;
 }

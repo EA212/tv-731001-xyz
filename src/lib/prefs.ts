@@ -2,24 +2,25 @@
 
 import { createStoredState, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
+import { DEFAULT_MODEL, resolveModelId } from './models'
 
 export type ThemePreference = 'dark' | 'light'
 
 /**
- * 策展用的模型。只是「选哪一家」，不带任何地址或密钥：
- * 真正的 baseURL / 模型 ID / key 环境变量名都在服务端白名单里。
+ * 策展用的模型。这里只存一个 id，不带任何地址或密钥：
+ * 真正的 baseURL / 厂商模型名 / 密钥环境变量名都在服务端白名单里。
  */
-export type ModelPreference = 'makers' | 'zhipu'
+export type ModelPreference = string
 
 export interface Preferences {
   theme: ThemePreference
   /** 断点续播开关：只影响是否自动跳转，历史照常记录。 */
   resume: boolean
-  /** 默认用 Makers 内置额度，切到智谱后走自己的 key。 */
+  /** 默认用平台内置模型，切到 GLM 后走智谱的绑定额度。 */
   model: ModelPreference
 }
 
-export const DEFAULT_PREFERENCES: Preferences = { theme: 'dark', resume: true, model: 'makers' }
+export const DEFAULT_PREFERENCES: Preferences = { theme: 'dark', resume: true, model: DEFAULT_MODEL }
 
 function sanitizePreferences(value: unknown): Preferences | null {
   if (!value || typeof value !== 'object') return null
@@ -27,7 +28,7 @@ function sanitizePreferences(value: unknown): Preferences | null {
   return {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : DEFAULT_PREFERENCES.theme,
     resume: typeof raw.resume === 'boolean' ? raw.resume : DEFAULT_PREFERENCES.resume,
-    model: raw.model === 'zhipu' || raw.model === 'makers' ? raw.model : DEFAULT_PREFERENCES.model
+    model: resolveModelId(raw.model)
   }
 }
 

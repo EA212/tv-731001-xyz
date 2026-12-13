@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { MODELS } from '../../lib/models'
 import { setModel, setTheme, usePreferences } from '../../lib/prefs'
 import { resetAndReload } from '../../lib/reset'
 
@@ -62,31 +63,22 @@ export function SettingsPanel() {
 
       <div className="panel-section">
         <div className="panel-label" id="settings-model-label">策展模型</div>
-        <div
-          className="segmented-cap"
-          data-value={preferences.model}
-          role="group"
-          aria-labelledby="settings-model-label"
-        >
-          <span className="segmented-cap-thumb" aria-hidden="true" />
-          <span className="segmented-cap-divider" aria-hidden="true" />
-          <button
-            type="button"
-            aria-pressed={preferences.model === 'makers'}
-            onClick={() => setModel('makers')}
-          >
-            DeepSeek
-          </button>
-          <button
-            type="button"
-            aria-pressed={preferences.model === 'zhipu'}
-            onClick={() => setModel('zhipu')}
-          >
-            GLM-4.5
-          </button>
+        <div className="model-grid" role="group" aria-labelledby="settings-model-label">
+          {MODELS.map(model => (
+            <button
+              key={model.id}
+              type="button"
+              className="model-option"
+              aria-pressed={preferences.model === model.id}
+              title={model.note}
+              onClick={() => setModel(model.id)}
+            >
+              {model.label}
+            </button>
+          ))}
         </div>
         <p className="panel-note">
-          切换后重新生成片单才生效，两种模型的缓存互不影响。GLM-4.5 走智谱的独立额度。
+          切换后重新生成片单才生效，每个模型的缓存各自独立，互不影响。
         </p>
       </div>
 

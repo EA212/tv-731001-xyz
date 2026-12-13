@@ -11,33 +11,55 @@
  */
 
 /**
- * 模型白名单。前端只能报一个 id，地址、模型名、密钥变量名全部留在这里：
+ * 模型白名单。前端只能报 id，地址、模型名、密钥变量名全部留在这里：
  * 否则任何人都能通过请求体把请求指向任意地址，把 key 带去别处。
  *
- * 两个都走同一个 Makers 网关，区别只是 model 字符串：
- * - makers：@makers/ 前缀是平台内置模型，用内置免费额度；
- * - zhipu：zai/ 前缀是智谱 BYOK，厂商 key 在控制台绑定并由平台托管，
- *   代码里仍然只带 MAKERS_MODELS_KEY，不需要也不该出现厂商密钥。
- *   该模型不支持 response_format，只能靠 prompt 约束 + 解析兜底；
- *   GLM-4.5 系列默认开思维链，策展不需要，显式关掉省时间也省 token。
+ * 全部走同一个 Makers 网关，格式就是官方文档里的「厂商/模型」：
+ * - @makers/ 前缀是平台内置模型，用内置额度；
+ * - zai/ 前缀是智谱 BYOK，厂商 key 在控制台绑定并由平台托管，
+ *   代码里仍然只带 MAKERS_MODELS_KEY，不该出现任何厂商密钥。
+ *
+ * 两个字段按模型能力区分，写错会直接 400：
+ * - jsonMode：只有内置 deepseek 支持 response_format；
+ * - thinking：GLM-4.5 / 4.6 / 4.7 支持关闭思维链，GLM-4 与 4.1V-Thinking 不支持。
  */
+const GATEWAY = 'https://ai-gateway.edgeone.link/v1'
+const MODEL_KEY_ENV = 'MAKERS_MODELS_KEY'
+const NO_THINKING = { type: 'disabled' }
+
 const PROVIDERS = {
-  makers: {
-    baseURL: 'https://ai-gateway.edgeone.link/v1',
+  'deepseek-v4-flash': {
     model: '@makers/deepseek-v4-flash',
-    keyEnv: 'MAKERS_MODELS_KEY',
     jsonMode: true,
     thinking: null
   },
-  zhipu: {
-    baseURL: 'https://ai-gateway.edgeone.link/v1',
+  'glm-4.5-flash': {
     model: 'zai/glm-4.5-flash',
-    keyEnv: 'MAKERS_MODELS_KEY',
     jsonMode: false,
-    thinking: { type: 'disabled' }
+    thinking: NO_THINKING
+  },
+  'glm-4-flash': {
+    model: 'zai/glm-4-flash-250414',
+    jsonMode: false,
+    thinking: null
+  },
+  'glm-4.6v-flash': {
+    model: 'zai/glm-4.6v-flash',
+    jsonMode: false,
+    thinking: NO_THINKING
+  },
+  'glm-4.7-flash': {
+    model: 'zai/glm-4.7-flash',
+    jsonMode: false,
+    thinking: NO_THINKING
+  },
+  'glm-4.1v': {
+    model: 'zai/glm-4.1v-thinking-flash',
+    jsonMode: false,
+    thinking: null
   }
 }
-const DEFAULT_PROVIDER = 'makers'
+const DEFAULT_PROVIDER = 'deepseek-v4-flash'
 
 const MAX_FILMS = 12
 const AI_TIMEOUT = 30_000
@@ -222,7 +244,7 @@ async function askModel(topic, providerId, key) {
   const { default: OpenAI } = await import('openai')
   const client = new OpenAI({
     apiKey: key,
-    baseURL: provider.baseURL,
+    baseURL: GATEWAY,
     timeout: AI_TIMEOUT,
     maxRetries: 0 // 默认重试 2 次，会凭空多烧两次额度
   })
@@ -331,7 +353,7 @@ export async function onRequestPost(context) {
   // 未知的 model 一律回落默认，绝不让请求体决定去调哪一家、往哪发。
   const providerId = Object.hasOwn(PROVIDERS, payload?.model ?? '') ? payload.model : DEFAULT_PROVIDER
   const provider = PROVIDERS[providerId]
-  const key = context?.env?.[provider.keyEnv] ?? ''
+  const key = context?.env?.[MODEL_KEY_ENV] ?? ''
   const deadline = Date.now() + BUDGET
 
   try {

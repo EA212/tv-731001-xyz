@@ -1,5 +1,6 @@
 /** 策展数据层：类型、请求、会话缓存。与视图无关。 */
 import { fetchJson } from './api'
+import { DEFAULT_MODEL } from './models'
 import type { ModelPreference } from './prefs'
 import type { Source } from './types'
 
@@ -137,7 +138,7 @@ function writeCache(topic: string, model: ModelPreference, data: CuratedSpace): 
   }
 }
 
-export function clearCurateCache(topic: string, model: ModelPreference = 'makers'): void {
+export function clearCurateCache(topic: string, model: ModelPreference = DEFAULT_MODEL): void {
   try {
     sessionStorage.removeItem(cacheKey(topic, model))
   } catch {
@@ -149,7 +150,7 @@ export async function fetchCurated(
   topic: string,
   signal?: AbortSignal,
   force = false,
-  model: ModelPreference = 'makers'
+  model: ModelPreference = DEFAULT_MODEL
 ): Promise<CuratedSpace> {
   const cached = force ? null : readCache(topic, model)
   if (cached) return cached
