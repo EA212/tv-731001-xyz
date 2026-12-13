@@ -20,6 +20,7 @@ import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { WatchHistoryPanel } from '../../components/nav/WatchHistoryPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import { usePreferences } from '../../lib/prefs'
+import { ensureUid } from '../../lib/identity'
 import {
   markCompleted,
   recordProgress,
@@ -101,6 +102,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   useEffect(() => {
     document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
   }, [isDark])
+
+  // ---- 匿名身份：首次访问即生成并落盘，后续读取沿用（不在渲染期生成，避免水合不一致） ----
+  useEffect(() => {
+    ensureUid()
+  }, [])
 
   // 详情或影展打开时收起顶栏弹层，避免浮层压在内容之上。
   useEffect(() => {

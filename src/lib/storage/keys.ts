@@ -6,7 +6,8 @@
  */
 export const STORAGE_KEYS = {
   preferences: 'jltv:preferences:v1',
-  watchHistory: 'jltv:watch-history:v1'
+  watchHistory: 'jltv:watch-history:v1',
+  identity: 'jltv:identity:v1'
 } as const
 
 /** 写入信封的版本号：结构变更时递增，旧数据会被安全丢弃而不是带崩 UI。 */

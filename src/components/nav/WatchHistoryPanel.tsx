@@ -5,6 +5,8 @@ import { Clock3, Film, X } from 'lucide-react'
 import { clearHistory, removeEntry, useWatchHistory } from '../../lib/watch-history'
 import type { WatchEntry } from '../../lib/watch-history'
 import { setResume, usePreferences } from '../../lib/prefs'
+import { useUid } from '../../lib/identity'
+import { IdentityField } from './IdentityField'
 import { formatRelativeTime } from '../../lib/format'
 
 interface WatchHistoryPanelProps {
@@ -14,6 +16,7 @@ interface WatchHistoryPanelProps {
 export function WatchHistoryPanel({ onOpen }: WatchHistoryPanelProps) {
   const entries = useWatchHistory()
   const preferences = usePreferences()
+  const uid = useUid()
 
   return (
     <div className="panel">
@@ -33,6 +36,8 @@ export function WatchHistoryPanel({ onOpen }: WatchHistoryPanelProps) {
           <span>断点续播</span>
         </label>
       </div>
+
+      <IdentityField uid={uid} />
 
       {entries.length > 0 ? (
         <>

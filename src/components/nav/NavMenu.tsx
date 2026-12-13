@@ -38,6 +38,10 @@ export function NavMenu({ open, onOpenChange, label, icon: Icon, badge = 0, chil
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      // 内层控件（如 UID 输入框）已处理过 Esc：先取消编辑，不关浮层。
+      const target = event.target
+      if (event.defaultPrevented) return
+      if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"]')) return
       event.stopPropagation()
       onOpenChange(false)
       buttonRef.current?.focus()
