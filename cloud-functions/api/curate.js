@@ -10,7 +10,8 @@
  * 2. 长度：主题最多 200 字，超了 413。前端怎么改都绕不过这里。
  */
 
-import { GATEWAY, MODEL_KEY_ENV, PROVIDERS, resolveProvider } from '../_lib/models.js'
+import { PROVIDERS, resolveProvider } from '../_lib/models.js'
+import { createClient, keyOf, requestModel } from '../_lib/upstream.js'
 
 const MAX_FILMS = 12
 const AI_TIMEOUT = 30_000
@@ -189,19 +190,15 @@ function parsePlan(raw, topic) {
   }
 }
 
-async function askModel(topic, providerId, key) {
+async function askModel(topic, providerId, env) {
   const provider = PROVIDERS[providerId]
-  // 延迟加载：依赖缺失或打包异常时只让 AI 这一步失败，不会把整个函数拖成 502
-  const { default: OpenAI } = await import('openai')
-  const client = new OpenAI({
-    apiKey: key,
-    baseURL: GATEWAY,
+  const client = await createClient(providerId, env, {
     timeout: AI_TIMEOUT,
     maxRetries: 0 // 默认重试 2 次，会凭空多烧两次额度
   })
 
   const params = {
-    model: provider.model,
+    model: requestModel(provider),
     temperature: 0.8,
     max_tokens: 4096, // 带推理的模型 1400 会被思考耗尽导致正文截断
     messages: [{ role: 'user', content: buildPrompt(topic) }]
@@ -304,13 +301,13 @@ export async function onRequestPost(context) {
   // 未知的 model 一律回落默认，绝不让请求体决定去调哪一家、往哪发。
   const providerId = resolveProvider(payload?.model)
   const provider = PROVIDERS[providerId]
-  const key = context?.env?.[MODEL_KEY_ENV] ?? ''
+  const key = keyOf(providerId, context?.env)
   const deadline = Date.now() + BUDGET
 
   try {
     // AI 与直搜同时起跑：模型慢或失败时，兜底结果已经在路上，不会出现空白 502。
     const [ai, fallback] = await Promise.all([
-      key ? askModel(topic, providerId, key).catch(() => null) : Promise.resolve(null),
+      key ? askModel(topic, providerId, context?.env).catch(() => null) : Promise.resolve(null),
       searchByKeyword(topic).catch(() => null)
     ])
 
@@ -320,12 +317,12 @@ export async function onRequestPost(context) {
       const error = key
         ? '没有找到相关片单，换一个导演或主题试试'
         : '当前模型还没有配置密钥，先切回另一个模型试试'
-      return json({ error, films: [], provider: providerId, model: provider.model })
+      return json({ error, films: [], provider: providerId, model: requestModel(provider) })
     }
 
     // provider 回传实际使用的模型，便于在浏览器网络面板确认切换是否生效
-    return json({ ...(await enrich(plan, deadline)), provider: providerId, model: provider.model })
+    return json({ ...(await enrich(plan, deadline)), provider: providerId, model: requestModel(provider) })
   } catch {
-    return json({ error: '生成失败，请稍后重试', films: [], provider: providerId, model: provider.model })
+    return json({ error: '生成失败，请稍后重试', films: [], provider: providerId, model: requestModel(provider) })
   }
 }

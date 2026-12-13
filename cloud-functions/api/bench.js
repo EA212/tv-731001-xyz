@@ -10,7 +10,8 @@
  * 只回 id、模型串与毫秒数，不回传任何密钥。
  */
 
-import { GATEWAY, MODEL_KEY_ENV, PROVIDERS, resolveProvider } from '../_lib/models.js'
+import { PROVIDERS, resolveProvider } from '../_lib/models.js'
+import { channelOf, createClient, keyOf, requestModel } from '../_lib/upstream.js'
 
 /** 单次 15 秒还没回完，就当这个模型当前不可用，不拖住后面的模型。 */
 const ATTEMPT_TIMEOUT = 15_000
@@ -64,7 +65,7 @@ const message = error => {
 async function measureOnce(client, providerId, prompt, skipThinking = false) {
   const provider = PROVIDERS[providerId]
   const params = {
-    model: provider.model,
+    model: requestModel(provider),
     temperature: 0.8,
     max_tokens: MAX_TOKENS,
     messages: [{ role: 'user', content: prompt }]
@@ -93,13 +94,18 @@ async function measureWithFallback(client, providerId, prompt) {
   }
 }
 
-async function benchModel(client, providerId, deadline) {
+async function benchModel(providerId, env, deadline) {
   const provider = PROVIDERS[providerId]
-  const base = { id: providerId, model: provider.model, ok: false, latency: null, error: '' }
+  const base = { id: providerId, model: requestModel(provider), ok: false, latency: null, error: '' }
 
   if (Date.now() >= deadline) return { ...base, error: '超出本轮时间预算，未测' }
+  if (!keyOf(providerId, env)) return { ...base, error: `未配置 ${channelOf(providerId).keyEnv}` }
 
   try {
+    const client = await createClient(providerId, env, {
+      timeout: ATTEMPT_TIMEOUT,
+      maxRetries: 0
+    })
     const latency = await measureWithFallback(client, providerId, benchPrompt())
     if (latency == null) return { ...base, error: '没有返回任何内容' }
     return { ...base, ok: true, latency }
@@ -128,18 +134,12 @@ export async function onRequestPost(context) {
     ? [...new Set(requested.map(resolveProvider))]
     : Object.keys(PROVIDERS)
 
-  const key = context?.env?.[MODEL_KEY_ENV] ?? ''
-  if (!key) return json({ error: '当前环境还没有配置模型密钥' }, 503)
-
-  const { default: OpenAI } = await import('openai')
-  // 一个 client 复用连接：同一网关、同一把 key，连池共享。
-  const client = new OpenAI({ apiKey: key, baseURL: GATEWAY, timeout: ATTEMPT_TIMEOUT, maxRetries: 0 })
   const deadline = Date.now() + BUDGET
 
   // 串行：一次只打一个模型，不触发厂商的并发限额，也让每个数字都干净。
   const results = []
   for (const id of ids) {
-    results.push(await benchModel(client, id, deadline))
+    results.push(await benchModel(id, context?.env, deadline))
   }
 
   return json({ results, at: Date.now() })
