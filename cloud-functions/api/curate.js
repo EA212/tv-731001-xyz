@@ -4,6 +4,10 @@
  * AI 只产出「片名 + 文案」，海报与线路由采集站检索补齐；
  * 模型不可用时退化为关键词检索，任何失败都返回可用结果而不是 502。
  * 密钥按 Cloud Functions 契约只从 context.env 读取。
+ *
+ * 入口两道闸，顺序不可换（越便宜越靠前）：
+ * 1. 体积：content-length 超限直接 413，别让 6 MB 的 body 先被 JSON.parse；
+ * 2. 长度：主题最多 200 字，超了 413。前端怎么改都绕不过这里。
  */
 
 const BASE_URL = 'https://ai-gateway.edgeone.link/v1'
@@ -12,6 +16,11 @@ const MAX_FILMS = 12
 const AI_TIMEOUT = 30_000
 const SITE_TIMEOUT = 4_000
 const BUDGET = 52_000
+
+/** 主题上限：超长输入既没有业务价值，也是在给 prompt 注入留空间。 */
+export const MAX_TOPIC_LENGTH = 200
+/** 一个主题的 JSON 正常在 1 KB 以内，4 KB 已经是很宽松的上限。 */
+const MAX_BODY_BYTES = 4 * 1024
 
 const SITES = [
   { key: 'ffzy', name: '非凡影视', api: 'https://api.ffzyapi.com/api.php/provide/vod' },
@@ -243,13 +252,28 @@ async function enrich(plan, deadline) {
 // ---------------------------------------------------------------- 出口
 
 export async function onRequestPost(context) {
-  let topic = ''
+  const request = context.request
+
+  // 闸一：体积。声明就超限的请求不必解析，省掉一次大对象分配。
+  const declared = Number.parseInt(request.headers.get('content-length') ?? '', 10)
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    return json({ error: '请求体过大' }, 413)
+  }
+
+  // 闸二：长度。按原文判定，不静默截断——截断会把「写了 300 字」
+  // 变成一条查不到片的空结果，用户只会觉得站坏了。
+  let rawTopic = ''
   try {
-    topic = text((await context.request.json())?.topic, 40)
+    rawTopic = (await request.json())?.topic ?? ''
   } catch {
     return json({ error: '请求体必须是 JSON' }, 400)
   }
+  if (typeof rawTopic !== 'string') return json({ error: '主题必须是字符串' }, 400)
+  const topic = text(rawTopic, MAX_TOPIC_LENGTH)
   if (!topic) return json({ error: '请输入导演或主题' }, 400)
+  if (String(rawTopic).replace(/\s+/g, ' ').trim().length > MAX_TOPIC_LENGTH) {
+    return json({ error: `主题最多 ${MAX_TOPIC_LENGTH} 个字` }, 413)
+  }
 
   const key = context?.env?.MAKERS_MODELS_KEY ?? ''
   const deadline = Date.now() + BUDGET
