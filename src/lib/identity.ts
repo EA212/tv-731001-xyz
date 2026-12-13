@@ -2,86 +2,43 @@
 
 import { createStoredState, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
+import { UID_COOKIE, generateUid, parseUid, type UidParseResult } from './uid'
+import { resetSync } from './history/sync'
+
+export { formatUid, normalizeUid, parseUid } from './uid'
+export type { UidParseResult } from './uid'
 
 /**
- * 匿名身份（UID）。
+ * 匿名身份（UID）的客户端视图。
  *
- * 做法对齐 Firebase Installation ID / GA client_id 这一类"匿名设备标识"：
- * 首次访问生成一次随机值、持久化在本机，之后一直复用；不采集指纹、不取 IP/UA。
- *
- * 与 UUID 字符串的区别：
- * - UUID 带 4 个连字符共 36 位，用户手抄/口述容易错；
- * - 这里用 Crockford Base32（去掉 I/L/O/U），20 位 = 100 bit 随机，
- *   十亿用户的碰撞期望约 2e-13，且大小写统一、无易混字符。
+ * 真正的权威是 **Cookie**：由 middleware 在每次请求时校验并下发（带签名），
+ * 因此它能活过 Safari 对脚本可写存储的 7 天清理，也不会随 localStorage 一起丢。
+ * 这里的 localStorage 只是镜像——用于 Cookie 尚未下发时的首帧展示，
+ * 以及跨标签页变更的广播通道（Cookie 变化不触发 storage 事件）。
  *
  * UID 只用于"把这条 KV 记录定位到这个人"，不含任何身份信息。
  */
 
-const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-const UID_LENGTH = 20
-const GROUP_SIZE = 5
-
-/** 手抄时最常见的形近字符，统一折叠到规范字符。 */
-const FOLD: Record<string, string> = { O: '0', I: '1', L: '1' }
-
-export type UidParseResult = { ok: true; uid: string } | { ok: false; reason: 'empty' | 'charset' | 'length' }
-
-/**
- * 归一化：忽略大小写、连字符与空格，折叠形近字符。
- * 含字母表之外的字符时返回 null——不能"删掉非法字符"后再放行，
- * 否则粘贴一段乱码也会被静默截成一个看似合法的 ID。
- */
-export function normalizeUid(raw: string): string | null {
-  const stripped = raw.toUpperCase().replace(/[^0-9A-Z]/g, '')
-  let out = ''
-  for (const char of stripped) {
-    const folded = FOLD[char] ?? char
-    if (!ALPHABET.includes(folded)) return null
-    out += folded
-  }
-  return out || null
-}
-
-export function parseUid(raw: string): UidParseResult {
-  if (!raw.trim()) return { ok: false, reason: 'empty' }
-  const normalized = normalizeUid(raw)
-  if (normalized === null) return { ok: false, reason: 'charset' }
-  if (normalized.length !== UID_LENGTH) return { ok: false, reason: 'length' }
-  return { ok: true, uid: normalized }
-}
-
-/** 展示用：每 5 位一组，便于核对与口述。 */
-export function formatUid(uid: string): string {
-  if (!uid) return ''
-  const groups: string[] = []
-  for (let i = 0; i < uid.length; i += GROUP_SIZE) groups.push(uid.slice(i, i + GROUP_SIZE))
-  return groups.join('-')
-}
-
-/** 100 bit 随机：每字节低 5 位取一个字符，256 是 32 的整数倍，无模偏差。 */
-function generateUid(): string {
-  const bytes = new Uint8Array(UID_LENGTH)
-  const cryptoApi = typeof globalThis.crypto !== 'undefined' ? globalThis.crypto : undefined
-
-  if (cryptoApi?.getRandomValues) {
-    cryptoApi.getRandomValues(bytes)
-  } else {
-    // 极老浏览器兜底：仅作匿名标识，不承担安全职责。
-    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256)
-  }
-
-  let uid = ''
-  for (let i = 0; i < bytes.length; i += 1) uid += ALPHABET[bytes[i] & 31]
-  return uid
-}
-
 interface Identity {
   uid: string
-  /** 本机首次生成或最近一次接管的时间（秒），用于排查"为什么和另一台设备不一致"。 */
+  /** 最近一次生成/接管的时间（秒），用于排查"为什么和另一台设备不一致"。 */
   since: number
 }
 
 const EMPTY_IDENTITY: Identity = { uid: '', since: 0 }
+
+export function readUidFromCookie(): string {
+  if (typeof document === 'undefined') return ''
+  const needle = `${UID_COOKIE}=`
+  for (const part of document.cookie.split(';')) {
+    const item = part.trim()
+    if (!item.startsWith(needle)) continue
+    // 值形如 `<UID>.<签名>`，签名只给服务端校验用。
+    const value = item.slice(needle.length).split('.')[0]
+    return parseUid(value).ok ? value : ''
+  }
+  return ''
+}
 
 function sanitizeIdentity(value: unknown): Identity | null {
   if (!value || typeof value !== 'object') return null
@@ -102,32 +59,62 @@ export const identityStore = createStoredState<Identity>({
   sanitize: sanitizeIdentity
 })
 
-/** 纯读取，不触发写入；没有就返回空串。 */
+function mirror(uid: string): void {
+  const current = identityStore.get()
+  if (current.uid === uid) return
+  identityStore.set({ uid, since: Math.floor(Date.now() / 1000) })
+}
+
+/** 纯读取：Cookie 优先，镜像兜底；不触发写入。 */
 export function readUid(): string {
-  return identityStore.get().uid
+  return readUidFromCookie() || identityStore.get().uid
 }
 
 /**
- * 保证本机有一个 UID。
- * 只在客户端 effect 中调用——服务端没有 localStorage，渲染期生成会造成水合不一致。
+ * 保证本机有一个可用的 UID。
+ * 正常路径下 Cookie 已由 middleware 下发，这里只做镜像；
+ * 只有 middleware 未覆盖到的极端情况（如静态预览）才现场生成，下次导航时由服务端补签。
  */
 export function ensureUid(): string {
-  const current = identityStore.get()
-  if (current.uid) return current.uid
+  const fromCookie = readUidFromCookie()
+  if (fromCookie) {
+    mirror(fromCookie)
+    return fromCookie
+  }
+  const current = identityStore.get().uid
+  if (current) return current
   const uid = generateUid()
   identityStore.set({ uid, since: Math.floor(Date.now() / 1000) })
   return uid
 }
 
-/** 接管另一个 UID（换设备、找回记录）；格式非法时不写入。 */
-export function adoptUid(raw: string): UidParseResult {
+/**
+ * 接管另一个 UID（换设备、找回记录）。
+ * 必须走服务端重签 Cookie——前端算不出合法签名，自己写 cookie 会被边缘函数拒绝。
+ */
+export async function adoptUid(raw: string): Promise<UidParseResult> {
   const parsed = parseUid(raw)
   if (!parsed.ok) return parsed
-  if (parsed.uid === identityStore.get().uid) return parsed
+  if (parsed.uid === readUid()) return parsed
+
+  try {
+    const response = await fetch('/api/identity', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ uid: parsed.uid }),
+      credentials: 'same-origin'
+    })
+    if (!response.ok) return { ok: false, reason: 'network' }
+  } catch {
+    return { ok: false, reason: 'network' }
+  }
+
   identityStore.set({ uid: parsed.uid, since: Math.floor(Date.now() / 1000) })
+  resetSync()
   return parsed
 }
 
+/** 订阅 UID 变化（跨标签页靠镜像的 storage 事件）。 */
 export function useUid(): string {
   return useStoredState(identityStore).uid
 }

@@ -1,9 +1,15 @@
 /**
  * 播放器进度采集与续播落点：纯 DOM 逻辑，不认识 React，也不认识业务状态。
  *
+ * 两条互不干扰的节奏：
+ * - 本地写（5 秒节流）：保证刷新、退出都不丢进度；
+ * - 云端同步（连续 10 分钟）：由 policy 判定，跳转/拖拽不计入。
+ *
  * 为什么不用 setInterval 轮询：timeupdate 本身就是播放器的时间轴事件，
  * 配合节流写入既准又省；暂停、切后台、关页面时强制落盘，保证不丢最后一秒。
  */
+
+import { IDLE_CLOCK, feedWatch, type WatchClock } from './history/policy'
 
 const MIN_RECORD_SECONDS = 3
 const WRITE_INTERVAL_MS = 5_000
@@ -13,10 +19,13 @@ const TAIL_GUARD_SECONDS = 10
 export interface PlaybackHandlers {
   onProgress: (position: number, duration: number) => void
   onEnded: () => void
+  /** 连续观看攒够阈值时回调一次，参数为当前位置（秒）。 */
+  onWatch?: (position: number) => void
 }
 
 export function bindPlaybackTracking(video: HTMLVideoElement, handlers: PlaybackHandlers): () => void {
   let lastWriteAt = 0
+  let clock: WatchClock = IDLE_CLOCK
 
   const write = (force: boolean) => {
     const { currentTime, duration } = video
@@ -27,9 +36,19 @@ export function bindPlaybackTracking(video: HTMLVideoElement, handlers: Playback
     handlers.onProgress(currentTime, Number.isFinite(duration) && duration > 0 ? duration : 0)
   }
 
-  const onTimeUpdate = () => write(false)
+  const onTimeUpdate = () => {
+    write(false)
+    if (!handlers.onWatch) return
+    const feed = feedWatch(clock, video.currentTime)
+    clock = feed.clock
+    if (feed.due) handlers.onWatch(video.currentTime)
+  }
   const onPause = () => write(true)
-  const onSeeked = () => write(true)
+  const onSeeked = () => {
+    write(true)
+    // 拖动是显式跳转：连续计数归零，不能靠"位置涨了"混过去。
+    clock = IDLE_CLOCK
+  }
   const onEnded = () => {
     write(true)
     handlers.onEnded()

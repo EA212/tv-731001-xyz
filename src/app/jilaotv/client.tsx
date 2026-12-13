@@ -23,12 +23,15 @@ import { usePreferences } from '../../lib/prefs'
 import { ensureUid } from '../../lib/identity'
 import {
   markCompleted,
+  mergeRemote,
   recordProgress,
   resolveResume,
   resumeHintFor,
+  syncSnapshot,
   useWatchHistoryCount,
   watchId
 } from '../../lib/watch-history'
+import { pullHistory, pushHistory } from '../../lib/history/sync'
 import type { ResumeHint, WatchContext, WatchEntry } from '../../lib/watch-history'
 import { bindPlaybackTracking, seekWhenReady } from '../../lib/playback'
 import { formatDuration } from '../../lib/format'
@@ -275,7 +278,9 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
         unbind = bindPlaybackTracking(video, {
           onProgress: (position, duration) => recordProgress(context, position, duration),
-          onEnded: () => markCompleted(context)
+          onEnded: () => markCompleted(context),
+          // 连续看满阈值才上行一次；快照在 onProgress 之后读取，拿到的就是最新进度。
+          onWatch: () => pushHistory(syncSnapshot())
         })
 
         const pending = pendingSeek.current
@@ -386,7 +391,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [])
 
   /** 按精确片名兜底一次：仅同名命中才展开，绝不模糊误播。 */
-  const resolveByName = useCallback(async (name: string) => {
+  const resolveByName = useCallback(async (name: string, resume?: ResumeHint) => {
     setLoadingDetail(true)
     try {
       const res = await fetchJson<{ list?: SearchResult[] }>(
@@ -399,7 +404,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       if (hit.sources[0]) {
         // 补到真实线路即回写 sid/sn，保证此刻的 URL 可分享、可定位（space/topic 保持不变）。
         updateParams(p => applyShareParams(p, hit.name, hit.sources[0]))
-        await switchSource(hit.sources[0])
+        await switchSource(hit.sources[0], resume)
       }
     } catch {
       /* 保持空线路，详情层给出提示 */
@@ -413,6 +418,9 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setCurrentGroup(group)
     setShowDetail(true)
     updateParams(p => applyShareParams(p, group.name, group.sources[0]))
+
+    // 云端备份异步回填：只补本地没有的影片，失败静默，不进首屏关键路径。
+    void pullHistory().then(mergeRemote)
 
     speedAbort.current?.abort()
     const ctrl = new AbortController()
@@ -488,22 +496,32 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [updateParams])
 
   /** 空间点片：有线路直接播；没有线路就在详情层里按片名解析，绝不把人踢回搜索框。 */
-  const openFilm = useCallback(async (film: CuratedFilm) => {
+  const openFilm = useCallback(async (film: CuratedFilm, resume?: ResumeHint) => {
     if (film.sources.length > 0) {
-      openDetail({ name: film.name, pic: film.pic, sources: film.sources })
+      openDetail({ name: film.name, pic: film.pic, sources: film.sources }, resume)
       return
     }
 
     setCurrentGroup({ name: film.name, pic: film.pic, sources: [] })
     setShowDetail(true)
     updateParams(p => applyShareParams(p, film.name))
-    await resolveByName(film.name)
+    await resolveByName(film.name, resume)
   }, [openDetail, resolveByName, updateParams])
 
   /** 历史记录：沿用记住的线路直接进详情，并按需跳到上次的集数与时间点。 */
   const openHistoryEntry = useCallback((entry: WatchEntry) => {
     setMenu(null)
     const position = preferences.resume ? resolveResume(entry) : 0
+
+    // 云端回填的条目只有片名，没有线路：按片名重新解析一次，仍然续播到原时间点。
+    if (!entry.siteKey || !entry.vodId) {
+      void openFilm(
+        { name: entry.name, year: '', note: '', pic: entry.pic, sources: [] },
+        { episodeIndex: entry.episodeIndex, position }
+      )
+      return
+    }
+
     openDetail(
       {
         name: entry.name,
@@ -512,7 +530,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       },
       { episodeIndex: entry.episodeIndex, position }
     )
-  }, [openDetail, preferences.resume])
+  }, [openDetail, openFilm, preferences.resume])
 
   /** 手动选集：清掉待续播点，避免上一部片的落点串到这一集。 */
   const playEpisode = useCallback((episode: Episode, index: number) => {

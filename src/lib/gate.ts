@@ -27,7 +27,11 @@ function hmacKey(): Promise<CryptoKey> {
   return keyPromise
 }
 
-async function sign(data: string): Promise<string> {
+/**
+ * 对任意载荷做 HMAC-SHA256，返回 64 位十六进制。
+ * 与门禁令牌共用同一密钥，但用途分离：门禁用"到期时间"，会话用"UID / 同步时刻"。
+ */
+export async function signPayload(data: string): Promise<string> {
   const buf = await crypto.subtle.sign('HMAC', await hmacKey(), encoder.encode(data))
   return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('')
 }
@@ -41,7 +45,7 @@ function timingSafeEqual(a: string, b: string): boolean {
 
 export async function issueToken(now = Date.now()): Promise<string> {
   const exp = String(now + TTL * 1000)
-  return `${exp}.${await sign(exp)}`
+  return `${exp}.${await signPayload(exp)}`
 }
 
 export async function verifyToken(token?: string | null): Promise<boolean> {
@@ -50,7 +54,7 @@ export async function verifyToken(token?: string | null): Promise<boolean> {
   if (!/^\d{13}$/.test(exp ?? '') || !/^[0-9a-f]{64}$/.test(signature ?? '')) return false
   if (Number(exp) < Date.now()) return false
   try {
-    return timingSafeEqual(signature, await sign(exp))
+    return timingSafeEqual(signature, await signPayload(exp))
   } catch {
     return false
   }

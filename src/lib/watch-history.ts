@@ -2,9 +2,14 @@
 
 import { createStoredState, useStoredSelector } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
+import { utcDay, type KvEntry } from './history/codec'
 
-/** 最多保留的影片数：一人一年也看不完，同时给 localStorage 留足余量。 */
-export const MAX_WATCH_ENTRIES = 60
+/**
+ * 最多保留的影片数。
+ * 与云端上限同值：本地是全量主存，云端是分钟级备份，两边裁剪口径必须一致，
+ * 否则回填时会出现"云端有、本地放不下"的抖动。
+ */
+export const MAX_WATCH_ENTRIES = 200
 /** 距片尾不足该秒数即视为看完：下次从头播，而不是卡在最后 8 秒。 */
 const COMPLETE_THRESHOLD_SECONDS = 15
 /** 少于该秒数不记进度：避免"点开就退"污染续播列表。 */
@@ -62,13 +67,14 @@ function toEntry(value: unknown): WatchEntry | null {
   const siteKey = typeof raw.siteKey === 'string' ? raw.siteKey : ''
   const vodId = typeof raw.vodId === 'string' ? raw.vodId : ''
   const name = typeof raw.name === 'string' ? raw.name : ''
-  if (!siteKey || !vodId || !name) return null
+  // 云端回填的条目没有线路信息，只有片名——它们是合法记录，点击时按片名重新定位。
+  if (!name) return null
 
   const duration = isFiniteNumber(raw.duration) && raw.duration > 0 ? raw.duration : 0
   const rawPosition = isFiniteNumber(raw.position) && raw.position > 0 ? raw.position : 0
 
   return {
-    id: watchId(siteKey, vodId),
+    id: siteKey && vodId ? watchId(siteKey, vodId) : `cloud:${name}`,
     name,
     pic: typeof raw.pic === 'string' ? raw.pic : '',
     siteKey,
@@ -96,10 +102,10 @@ function sanitizeHistory(value: unknown): WatchHistoryState | null {
     if (!entry || seen.has(entry.id)) continue
     seen.add(entry.id)
     entries.push(entry)
-    if (entries.length >= MAX_WATCH_ENTRIES) break
   }
+  // 先排序再裁剪：写入顺序不可信时（云端回填、并发写），先截断会留下旧记录、丢掉新记录。
   entries.sort((a, b) => b.updatedAt - a.updatedAt)
-  return { entries }
+  return { entries: entries.slice(0, MAX_WATCH_ENTRIES) }
 }
 
 export const watchHistoryStore = createStoredState<WatchHistoryState>({
@@ -191,4 +197,56 @@ export function useWatchHistory(): WatchEntry[] {
 /** 只订阅条数：播放中每 5 秒写入一次进度，不会触发顶栏按钮重渲染。 */
 export function useWatchHistoryCount(): number {
   return useStoredSelector(watchHistoryStore, selectCount)
+}
+
+/** 供云端同步的快照：只带线格式需要的四个字段，不传封面与线路。 */
+export function syncSnapshot(): KvEntry[] {
+  return watchHistoryStore
+    .get()
+    .entries.filter(entry => entry.position > 0 && entry.name)
+    .map(entry => ({
+      day: utcDay(entry.updatedAt),
+      minute: Math.floor(entry.position / 60),
+      episode: entry.episodeIndex,
+      name: entry.name
+    }))
+}
+
+/**
+ * 云端回填：只补本地没有的影片，本地已有的一律不覆盖。
+ * 本地是秒级全量，云端是分钟级备份——用备份覆盖主存，等于把精度往回退。
+ */
+export function mergeRemote(entries: readonly KvEntry[]): void {
+  if (!entries.length) return
+
+  watchHistoryStore.set(prev => {
+    const names = new Set(prev.entries.map(entry => entry.name))
+    const incoming: WatchEntry[] = []
+
+    for (const item of entries) {
+      if (names.has(item.name)) continue
+      names.add(item.name)
+      incoming.push({
+        id: `cloud:${item.name}`,
+        name: item.name,
+        pic: '',
+        siteKey: '',
+        vodId: '',
+        siteName: '',
+        episodeIndex: item.episode,
+        episodeName: item.episode > 0 ? `第 ${item.episode + 1} 集` : '正片',
+        position: item.minute * 60,
+        duration: 0,
+        completed: false,
+        updatedAt: item.day * 86_400_000
+      })
+    }
+
+    if (!incoming.length) return prev
+    return {
+      entries: [...prev.entries, ...incoming]
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, MAX_WATCH_ENTRIES)
+    }
+  })
 }

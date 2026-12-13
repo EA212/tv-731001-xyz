@@ -8,7 +8,7 @@ interface IdentityFieldProps {
   uid: string
 }
 
-type Feedback = 'idle' | 'copied' | 'saved' | 'invalid'
+type Feedback = 'idle' | 'copied' | 'saved' | 'invalid' | 'network'
 
 const FEEDBACK_TTL = 1600
 
@@ -39,15 +39,16 @@ export function IdentityField({ uid }: IdentityFieldProps) {
     return () => window.clearTimeout(timer)
   }, [feedback])
 
-  const commit = () => {
+  const commit = async () => {
     const current = formatUid(uid)
     if (draft.trim() === current) {
       setDraft(current)
       return
     }
-    const result = adoptUid(draft)
+    // 切换 UID 必须由服务端重签 Cookie，前端算不出签名。
+    const result = await adoptUid(draft)
     if (!result.ok) {
-      setFeedback('invalid')
+      setFeedback(result.reason === 'network' ? 'network' : 'invalid')
       return
     }
     setDraft(formatUid(result.uid))
@@ -83,9 +84,9 @@ export function IdentityField({ uid }: IdentityFieldProps) {
           className="identity-hint"
           role="status"
           aria-live="polite"
-          data-tone={invalid ? 'error' : feedback === 'saved' ? 'ok' : undefined}
+          data-tone={invalid || feedback === 'network' ? 'error' : feedback === 'saved' ? 'ok' : undefined}
         >
-          {invalid ? '格式不正确' : feedback === 'saved' ? '已切换' : ''}
+          {invalid ? '格式不正确' : feedback === 'network' ? '切换失败' : feedback === 'saved' ? '已切换' : ''}
         </span>
       </div>
       <div className="identity-row">
@@ -115,12 +116,12 @@ export function IdentityField({ uid }: IdentityFieldProps) {
               settled.current = false
               return
             }
-            commit()
+            void commit()
           }}
           onKeyDown={event => {
             if (event.key === 'Enter') {
               event.preventDefault()
-              commit()
+              void commit()
               settled.current = true
               event.currentTarget.blur()
             } else if (event.key === 'Escape') {
