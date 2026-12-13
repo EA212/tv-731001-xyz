@@ -32,9 +32,32 @@ const json = (data, status = 200) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
   })
 
+/**
+ * 把 SDK 的错误拆开：状态码、错误类型、上游原始 body、请求 id。
+ * 网关经常只回一句「Provider network request failed」，
+ * 真正原因（key 没绑、模型没开通、上游 429）藏在上游 body 里。
+ */
 const message = error => {
   if (error?.name === 'AbortError' || /abort|timeout/i.test(String(error?.message ?? ''))) return '超时未响应'
-  return String(error?.message ?? error).slice(0, 120)
+
+  const parts = []
+  if (error?.status) parts.push(`HTTP ${error.status}`)
+  if (error?.type) parts.push(String(error.type))
+  if (error?.code) parts.push(String(error.code))
+  if (error?.message) parts.push(String(error.message))
+
+  try {
+    const body = error?.error ?? error?.cause
+    if (body) {
+      const text = typeof body === 'string' ? body : JSON.stringify(body)
+      if (text && text !== '{}') parts.push(text)
+    }
+  } catch {
+    // 序列化失败就只保留状态码与 message，不影响测速本身
+  }
+
+  if (error?.request_id) parts.push(`rid=${error.request_id}`)
+  return (parts.join(' · ') || String(error)).slice(0, 240)
 }
 
 /** 跑一次，返回完整往返的毫秒数；没产出任何文本视为失败。 */
