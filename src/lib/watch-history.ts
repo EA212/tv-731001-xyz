@@ -188,15 +188,9 @@ export function resumeHintFor(id: string): ResumeHint | undefined {
 }
 
 const selectEntries = (state: WatchHistoryState) => state.entries
-const selectCount = (state: WatchHistoryState) => state.entries.length
 
 export function useWatchHistory(): WatchEntry[] {
   return useStoredSelector(watchHistoryStore, selectEntries)
-}
-
-/** 只订阅条数：播放中每 5 秒写入一次进度，不会触发顶栏按钮重渲染。 */
-export function useWatchHistoryCount(): number {
-  return useStoredSelector(watchHistoryStore, selectCount)
 }
 
 /** 供云端同步的快照：只带线格式需要的四个字段，不传封面与线路。 */

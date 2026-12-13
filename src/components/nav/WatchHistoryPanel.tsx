@@ -21,10 +21,7 @@ export function WatchHistoryPanel({ onOpen }: WatchHistoryPanelProps) {
   return (
     <div className="panel">
       <div className="panel-head">
-        <div className="panel-title-lg">
-          我的观看
-          {entries.length > 0 && <span className="panel-count">{entries.length}</span>}
-        </div>
+        <div className="panel-title-lg">我的观看</div>
         <label className="switch">
           <input
             type="checkbox"

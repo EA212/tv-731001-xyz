@@ -9,8 +9,6 @@ interface NavMenuProps {
   onOpenChange: (open: boolean) => void
   label: string
   icon: LucideIcon
-  /** 右上角角标，0 或未传则不显示。 */
-  badge?: number
   children: ReactNode
 }
 
@@ -22,7 +20,7 @@ interface NavMenuProps {
  * - 点击外部、按 Esc 关闭，关闭后焦点回到触发按钮；
  * - 打开时自动聚焦浮层内第一个可交互元素，键盘用户不用先 Tab 一圈。
  */
-export function NavMenu({ open, onOpenChange, label, icon: Icon, badge = 0, children }: NavMenuProps) {
+export function NavMenu({ open, onOpenChange, label, icon: Icon, children }: NavMenuProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -68,7 +66,6 @@ export function NavMenu({ open, onOpenChange, label, icon: Icon, badge = 0, chil
         onClick={() => onOpenChange(!open)}
       >
         <Icon className="w-5 h-5" aria-hidden />
-        {badge > 0 && <span className="nav-badge">{badge > 99 ? '99+' : badge}</span>}
       </button>
 
       {open && (

@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
+import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound, History } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
@@ -18,9 +18,11 @@ import { PullHint } from '../../components/PullHint'
 import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { WatchHistoryPanel } from '../../components/nav/WatchHistoryPanel'
+import { SearchHistoryPanel } from '../../components/nav/SearchHistoryPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import { usePreferences } from '../../lib/prefs'
 import { ensureUid } from '../../lib/identity'
+import { recordSearch } from '../../lib/search-history'
 import {
   markCompleted,
   mergeRemote,
@@ -28,7 +30,6 @@ import {
   resolveResume,
   resumeHintFor,
   syncSnapshot,
-  useWatchHistoryCount,
   watchId
 } from '../../lib/watch-history'
 import { pullHistory, pushHistory } from '../../lib/history/sync'
@@ -74,8 +75,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   // ---- 偏好与弹层：偏好落 localStorage，弹层是纯 UI 状态不写 URL ----
   const preferences = usePreferences()
   const isDark = preferences.theme === 'dark'
-  const historyCount = useWatchHistoryCount()
-  const [menu, setMenu] = useState<'settings' | 'user' | null>(null)
+  const [menu, setMenu] = useState<'settings' | 'user' | 'searches' | null>(null)
 
   const [showDetail, setShowDetail] = useState(false)
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null)
@@ -331,12 +331,26 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     updateParams(p => { p.delete('q'); clearShareParams(p) })
   }, [updateParams])
 
+  /** 只有用户显式提交（点按钮/回车）才记搜索记录；榜单点片、分享直达不记。 */
+  const submitSearch = useCallback(() => {
+    const kw = keyword.trim()
+    if (!kw) return
+    recordSearch(kw)
+    doSearch(kw)
+  }, [keyword, doSearch])
+
   const autoSearch = useCallback((name: string) => {
     doSearch(name)
     requestAnimationFrame(() => {
       document.getElementById('search-result-anchor')?.scrollIntoView({ behavior: 'smooth' })
     })
   }, [doSearch])
+
+  const openSearchEntry = useCallback((term: string) => {
+    recordSearch(term) // 重搜即刷新时间，置顶
+    autoSearch(term)
+    setMenu(null)
+  }, [autoSearch])
 
   // 进入影展即切换上下文：URL 只表达影展，不带搜索词，也不带上一步的详情线索。
   const openSpace = useCallback(() => updateParams(p => {
@@ -563,8 +577,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           <span className="brand-tag">MAX</span>
         </div>
         <div className="nav-actions">
-          <button type="button" className="space-entry" onClick={openSpace}>
-            <Sparkles className="w-4 h-4" /> AI 策展空间 <ChevronRight className="w-4 h-4" />
+          <button type="button" className="space-entry" onClick={openSpace} aria-label="AI 策展空间">
+            <Sparkles className="w-4 h-4" /> <span className="space-entry-label">AI 策展空间</span>
+            <span className="space-entry-short">策展</span>
+            <ChevronRight className="w-4 h-4" />
           </button>
           <NavMenu
             open={menu === 'settings'}
@@ -575,11 +591,18 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
             <SettingsPanel />
           </NavMenu>
           <NavMenu
+            open={menu === 'searches'}
+            onOpenChange={next => setMenu(next ? 'searches' : null)}
+            label="搜索记录"
+            icon={History}
+          >
+            <SearchHistoryPanel onSelect={openSearchEntry} />
+          </NavMenu>
+          <NavMenu
             open={menu === 'user'}
             onOpenChange={next => setMenu(next ? 'user' : null)}
             label="我的观看"
             icon={UserRound}
-            badge={historyCount}
           >
             <WatchHistoryPanel onOpen={openHistoryEntry} />
           </NavMenu>
@@ -609,14 +632,18 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
       {/* 搜索：按钮独立在左，输入框自身是完整胶囊 */}
       <div className="search-section">
-        <button type="button" className="search-btn" aria-label="搜索" onClick={() => doSearch(keyword)}>
+        <button type="button" className="search-btn" aria-label="搜索" onClick={submitSearch}>
           <Search className="w-5 h-5" />
         </button>
         <input
           type="search"
           value={keyword}
           onChange={e => setKeyword(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && doSearch(keyword)}
+          onKeyDown={e => {
+            // 中文输入法选词时的回车不算提交，否则会拿半截拼音去搜。
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            submitSearch()
+          }}
           className="search-input"
           placeholder="请输入你要查询的内容"
         />
