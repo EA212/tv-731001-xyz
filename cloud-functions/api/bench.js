@@ -14,7 +14,7 @@ import { PROVIDERS, resolveProvider } from '../_lib/models.js'
 import { channelOf, createClient, keyOf, requestModel } from '../_lib/upstream.js'
 
 /** 单次 15 秒还没回完，就当这个模型当前不可用，不拖住后面的模型。 */
-const ATTEMPT_TIMEOUT = 15_000
+const ATTEMPT_TIMEOUT = 25_000
 /** 整轮预算：串行测完六七个模型的上限，到点就把没轮到的标成未测。 */
 const BUDGET = 45_000
 const MAX_MODELS = 8

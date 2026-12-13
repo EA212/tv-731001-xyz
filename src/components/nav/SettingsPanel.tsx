@@ -1,24 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { formatLatency, runBench, type BenchResult } from '../../lib/bench'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  cooldownLeft,
+  formatCooldown,
+  formatLatency,
+  getBenchState,
+  hydrateBench,
+  runBench,
+  subscribeBench
+} from '../../lib/bench'
 import { MODELS } from '../../lib/models'
 import { setModel, setTheme, usePreferences } from '../../lib/prefs'
 import { resetAndReload } from '../../lib/reset'
 
 const CONFIRM_WINDOW_MS = 4_000
-/** 客户端兜底：服务端串行测完最多 45 秒，再给网络留余量。 */
-const BENCH_TIMEOUT_MS = 55_000
-
-type BenchStatus = 'idle' | 'running' | 'done' | 'error'
-
-interface BenchState {
-  status: BenchStatus
-  results: Record<string, BenchResult>
-  error: string
-}
-
-const EMPTY_BENCH: BenchState = { status: 'idle', results: {}, error: '' }
 
 /**
  * 设置浮层：只放「全局」项。
@@ -29,23 +25,16 @@ export function SettingsPanel() {
   const [confirming, setConfirming] = useState(false)
   const confirmTimer = useRef<number | null>(null)
 
-  const [bench, setBench] = useState<BenchState>(EMPTY_BENCH)
-  const benchAbort = useRef<AbortController | null>(null)
-  const benchTimer = useRef<number | null>(null)
+  // 测速状态在模块里：关掉浮层不中断，重新打开接着显示进度和结果。
+  const bench = useSyncExternalStore(subscribeBench, getBenchState, getBenchState)
 
-  const stopBench = useCallback(() => {
-    benchAbort.current?.abort()
-    benchAbort.current = null
-    if (benchTimer.current) {
-      window.clearTimeout(benchTimer.current)
-      benchTimer.current = null
-    }
+  useEffect(() => {
+    hydrateBench()
   }, [])
 
   useEffect(() => () => {
     if (confirmTimer.current) window.clearTimeout(confirmTimer.current)
-    stopBench()
-  }, [stopBench])
+  }, [])
 
   const resetEverything = () => {
     if (!confirming) {
@@ -60,34 +49,20 @@ export function SettingsPanel() {
     resetAndReload()
   }
 
-  const startBench = async () => {
-    if (bench.status === 'running') return
-    stopBench()
-
-    const controller = new AbortController()
-    benchAbort.current = controller
-    benchTimer.current = window.setTimeout(() => controller.abort(), BENCH_TIMEOUT_MS)
-    setBench({ status: 'running', results: {}, error: '' })
-
-    try {
-      const report = await runBench(
-        MODELS.map(model => model.id),
-        controller.signal
-      )
-      if (controller.signal.aborted) return
-      const results = Object.fromEntries(report.results.map(item => [item.id, item]))
-      setBench({ status: 'done', results, error: '' })
-    } catch (error) {
-      if (controller.signal.aborted) return
-      const message = error instanceof Error ? error.message : '测速失败'
-      setBench({ status: 'error', results: {}, error: message })
-    } finally {
-      if (benchTimer.current) {
-        window.clearTimeout(benchTimer.current)
-        benchTimer.current = null
-      }
-    }
+  const startBench = () => {
+    void runBench(MODELS.map(model => model.id))
   }
+
+  // 冷却倒计时：每秒走一格，到点按钮自动恢复。
+  const cooldown = cooldownLeft(bench)
+  const cooling = bench.status !== 'running' && cooldown > 0
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    if (!cooling) return
+    const timer = window.setInterval(() => setTick(value => value + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [cooling])
 
   /** 整段回完用时最短的那个算「最快」；全部失败时不标。 */
   const fastest = useMemo(() => {
@@ -102,16 +77,18 @@ export function SettingsPanel() {
   const failedCount = Object.values(bench.results).filter(item => !item.ok).length
 
   const benchLabel =
-    bench.status === 'running' ? '测速中…' : bench.status === 'error' ? '测速失败' : '测速'
+    bench.status === 'running'
+      ? `测速中 ${bench.done}/${bench.total}`
+      : cooling
+        ? formatCooldown(cooldown)
+        : '测速'
 
   const announcement =
     bench.status === 'done'
       ? fastest
         ? `测速完成，${MODELS.find(m => m.id === fastest)?.label ?? fastest} 最快，用时 ${formatLatency(bench.results[fastest]?.latency)}${failedCount ? `，${failedCount} 个未响应` : ''}`
         : '测速完成，所有模型都没有响应'
-      : bench.status === 'error'
-        ? `测速失败：${bench.error}`
-        : ''
+      : ''
 
   return (
     <div className="panel">
@@ -148,9 +125,14 @@ export function SettingsPanel() {
             type="button"
             className="bench-button"
             data-state={bench.status}
-            aria-busy={bench.status === 'running'}
-            aria-disabled={bench.status === 'running'}
-            title={bench.status === 'error' ? bench.error : '逐个模型发一句话，看多久回完'}
+            disabled={bench.status === 'running' || cooling}
+            title={
+              bench.status === 'running'
+                ? '正在逐个测，关掉面板也会继续'
+                : cooling
+                  ? `测速冷却中，${formatCooldown(cooldown)} 后可再测`
+                  : '逐个模型发一句话，看多久回完'
+            }
             onClick={startBench}
           >
             {benchLabel}
