@@ -36,7 +36,7 @@ export function Gallery({ data, onSelect, onRegenerate }: Props) {
       </div>
 
       <footer className={s.footnote}>
-        <span>共 {data.films.length} 部 · {data.ai ? '私人策展' : '实时片单'}</span>
+        <span>共 {data.films.length} 部 · {data.ai ? 'AI 策展' : '基于关键词搜索'}</span>
         <span>选一部，即刻放映</span>
       </footer>
     </article>

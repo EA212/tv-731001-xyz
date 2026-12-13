@@ -82,7 +82,7 @@ async function searchByKeyword(topic) {
       films.push({
         name,
         year: text(item.vod_year, 8),
-        note: text(item.vod_remarks || item.type_name, 60) || '全网实时检索',
+        note: text(item.vod_remarks || item.type_name, 60) || '关键词检索',
         pic: safePic(item.vod_pic),
         sources: item.vod_id
           ? [{ site_name: SITES[i].name, site_key: SITES[i].key, vod_id: String(item.vod_id), latency: 999 }]
@@ -96,8 +96,8 @@ async function searchByKeyword(topic) {
   return {
     eyebrow: '',
     title: `关于「${topic}」`,
-    subtitle: '这片单由实时检索拼成',
-    tag: '实时检索',
+    subtitle: '这片单由关键词检索拼成，未经过 AI',
+    tag: '关键词检索',
     accent: '',
     layout: 'gallery',
     intro: '',
