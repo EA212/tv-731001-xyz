@@ -1,5 +1,6 @@
 /** 策展数据层：类型、请求、会话缓存。与视图无关。 */
 import { fetchJson } from './api'
+import type { ModelPreference } from './prefs'
 import type { Source } from './types'
 
 export type SpaceLayout = 'gallery' | 'spotlight'
@@ -29,6 +30,9 @@ export interface CuratedSpace {
 
 const PREFIX = 'jilaotv:curate:v2:' // v2 起增加配色与版式，旧缓存作废
 const TTL = 30 * 60_000
+
+/** 缓存按模型分桶：切换模型后必须重新生成，不能把上一家的结果当成这一家的。 */
+const cacheKey = (topic: string, model: ModelPreference) => `${PREFIX}${model}:${topic}`
 
 /** 主题 → 色相，纯函数，用于 AI 没给颜色时的回退。 */
 export function topicHue(topic: string): number {
@@ -109,14 +113,14 @@ const normalize = (data: CuratedSpace): CuratedSpace => ({
   }))
 })
 
-function readCache(topic: string): CuratedSpace | null {
+function readCache(topic: string, model: ModelPreference): CuratedSpace | null {
   if (typeof window === 'undefined') return null
   try {
-    const raw = sessionStorage.getItem(PREFIX + topic)
+    const raw = sessionStorage.getItem(cacheKey(topic, model))
     if (!raw) return null
     const entry = JSON.parse(raw) as { at: number; data: CuratedSpace }
     if (Date.now() - entry.at > TTL) {
-      sessionStorage.removeItem(PREFIX + topic)
+      sessionStorage.removeItem(cacheKey(topic, model))
       return null
     }
     return normalize(entry.data)
@@ -125,17 +129,17 @@ function readCache(topic: string): CuratedSpace | null {
   }
 }
 
-function writeCache(topic: string, data: CuratedSpace): void {
+function writeCache(topic: string, model: ModelPreference, data: CuratedSpace): void {
   try {
-    sessionStorage.setItem(PREFIX + topic, JSON.stringify({ at: Date.now(), data }))
+    sessionStorage.setItem(cacheKey(topic, model), JSON.stringify({ at: Date.now(), data }))
   } catch {
     /* 隐私模式或配额满：缓存失败不影响功能 */
   }
 }
 
-export function clearCurateCache(topic: string): void {
+export function clearCurateCache(topic: string, model: ModelPreference = 'makers'): void {
   try {
-    sessionStorage.removeItem(PREFIX + topic)
+    sessionStorage.removeItem(cacheKey(topic, model))
   } catch {
     /* noop */
   }
@@ -144,15 +148,16 @@ export function clearCurateCache(topic: string): void {
 export async function fetchCurated(
   topic: string,
   signal?: AbortSignal,
-  force = false
+  force = false,
+  model: ModelPreference = 'makers'
 ): Promise<CuratedSpace> {
-  const cached = force ? null : readCache(topic)
+  const cached = force ? null : readCache(topic, model)
   if (cached) return cached
 
   const data = await fetchJson<CuratedSpace & { error?: string }>('/api/curate', signal, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic })
+    body: JSON.stringify({ topic, model })
   })
   if (data.error) throw new Error(data.error)
   if (!Array.isArray(data.films) || data.films.length === 0) {
@@ -160,6 +165,6 @@ export async function fetchCurated(
   }
 
   const result = normalize(data)
-  writeCache(topic, result)
+  writeCache(topic, model, result)
   return result
 }

@@ -10,8 +10,33 @@
  * 2. 长度：主题最多 200 字，超了 413。前端怎么改都绕不过这里。
  */
 
-const BASE_URL = 'https://ai-gateway.edgeone.link/v1'
-const MODEL = '@makers/deepseek-v4-flash'
+/**
+ * 模型白名单。前端只能报一个 id，地址、模型名、密钥变量名全部留在这里：
+ * 否则任何人都能通过请求体把请求指向任意地址，把 key 带去别处。
+ *
+ * - makers：EdgeOne AI Gateway 内置额度，带推理，JSON 输出稳定；
+ * - zhipu：智谱开放平台直连，走自己的 key，不占 Makers 的 50 万 token。
+ *   该模型不支持 response_format，只能靠 prompt 约束 + 解析兜底；
+ *   GLM-4.5 系列默认开思维链，策展不需要，显式关掉省时间也省 token。
+ */
+const PROVIDERS = {
+  makers: {
+    baseURL: 'https://ai-gateway.edgeone.link/v1',
+    model: '@makers/deepseek-v4-flash',
+    keyEnv: 'MAKERS_MODELS_KEY',
+    jsonMode: true,
+    thinking: null
+  },
+  zhipu: {
+    baseURL: 'https://open.bigmodel.cn/api/paas/v4',
+    model: 'GLM-4.5-Flash',
+    keyEnv: 'ZHIPU_API_KEY',
+    jsonMode: false,
+    thinking: { type: 'disabled' }
+  }
+}
+const DEFAULT_PROVIDER = 'makers'
+
 const MAX_FILMS = 12
 const AI_TIMEOUT = 30_000
 const SITE_TIMEOUT = 4_000
@@ -128,15 +153,29 @@ function buildPrompt(topic) {
 
 function parsePlan(raw, topic) {
   const source = String(raw ?? '')
-  let parsed
-  try {
-    parsed = JSON.parse(source)
-  } catch {
+  // 不支持 response_format 的模型（如 GLM-4.5-Flash）常把 JSON 包进代码块，
+  // 或在前后加一句「好的，这是你的影展」。两种都剥掉再解析。
+  const fenced = source.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  const body = (fenced ? fenced[1] : source).trim()
+  const braced = body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1)
+
+  let parsed = null
+  for (const candidate of [body, braced]) {
+    if (!candidate) continue
+    try {
+      parsed = JSON.parse(candidate)
+      break
+    } catch {
+      /* 换下一个候选 */
+    }
+  }
+
+  if (!parsed) {
     // 推理模型可能把 token 预算耗在思考上，正文被截断：截到最后一个完整影片对象再补全数组
-    const cut = source.lastIndexOf('"}')
+    const cut = body.lastIndexOf('"}')
     if (cut < 0) return null
     try {
-      parsed = JSON.parse(`${source.slice(0, cut + 2)}]}`)
+      parsed = JSON.parse(`${body.slice(0, cut + 2)}]}`)
     } catch {
       return null
     }
@@ -175,25 +214,36 @@ function parsePlan(raw, topic) {
   }
 }
 
-async function askModel(topic, key) {
+async function askModel(topic, providerId, key) {
+  const provider = PROVIDERS[providerId]
   // 延迟加载：依赖缺失或打包异常时只让 AI 这一步失败，不会把整个函数拖成 502
   const { default: OpenAI } = await import('openai')
   const client = new OpenAI({
     apiKey: key,
-    baseURL: BASE_URL,
+    baseURL: provider.baseURL,
     timeout: AI_TIMEOUT,
     maxRetries: 0 // 默认重试 2 次，会凭空多烧两次额度
   })
-  const completion = await client.chat.completions.create(
-    {
-      model: MODEL,
-      temperature: 0.8,
-      max_tokens: 4096, // 该模型带推理过程，1400 会被思考耗尽导致正文截断
-      response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content: buildPrompt(topic) }]
-    },
-    { signal: AbortSignal.timeout(AI_TIMEOUT) }
-  )
+
+  const params = {
+    model: provider.model,
+    temperature: 0.8,
+    max_tokens: 4096, // 带推理的模型 1400 会被思考耗尽导致正文截断
+    messages: [{ role: 'user', content: buildPrompt(topic) }]
+  }
+  if (provider.jsonMode) params.response_format = { type: 'json_object' }
+  if (provider.thinking) params.thinking = provider.thinking
+
+  let completion
+  try {
+    completion = await client.chat.completions.create(params, { signal: AbortSignal.timeout(AI_TIMEOUT) })
+  } catch (error) {
+    // thinking 是可选的加速项：只有「参数不合法」(400) 才可能是它引起的，
+    // 去掉重发一次；超时、401 之类原样抛出，别把一次失败变成两次等待。
+    if (!provider.thinking || error?.status !== 400) throw error
+    delete params.thinking
+    completion = await client.chat.completions.create(params, { signal: AbortSignal.timeout(AI_TIMEOUT) })
+  }
   return parsePlan(completion.choices?.[0]?.message?.content, topic)
 }
 
@@ -262,12 +312,13 @@ export async function onRequestPost(context) {
 
   // 闸二：长度。按原文判定，不静默截断——截断会把「写了 300 字」
   // 变成一条查不到片的空结果，用户只会觉得站坏了。
-  let rawTopic = ''
+  let payload = null
   try {
-    rawTopic = (await request.json())?.topic ?? ''
+    payload = await request.json()
   } catch {
     return json({ error: '请求体必须是 JSON' }, 400)
   }
+  const rawTopic = payload?.topic ?? ''
   if (typeof rawTopic !== 'string') return json({ error: '主题必须是字符串' }, 400)
   const topic = text(rawTopic, MAX_TOPIC_LENGTH)
   if (!topic) return json({ error: '请输入导演或主题' }, 400)
@@ -275,21 +326,31 @@ export async function onRequestPost(context) {
     return json({ error: `主题最多 ${MAX_TOPIC_LENGTH} 个字` }, 413)
   }
 
-  const key = context?.env?.MAKERS_MODELS_KEY ?? ''
+  // 未知的 model 一律回落默认，绝不让请求体决定去调哪一家、往哪发。
+  const providerId = Object.hasOwn(PROVIDERS, payload?.model ?? '') ? payload.model : DEFAULT_PROVIDER
+  const provider = PROVIDERS[providerId]
+  const key = context?.env?.[provider.keyEnv] ?? ''
   const deadline = Date.now() + BUDGET
 
   try {
     // AI 与直搜同时起跑：模型慢或失败时，兜底结果已经在路上，不会出现空白 502。
     const [ai, fallback] = await Promise.all([
-      key ? askModel(topic, key).catch(() => null) : Promise.resolve(null),
+      key ? askModel(topic, providerId, key).catch(() => null) : Promise.resolve(null),
       searchByKeyword(topic).catch(() => null)
     ])
 
     const plan = ai ?? fallback
-    if (!plan) return json({ error: '没有找到相关片单，换一个导演或主题试试', films: [] })
+    if (!plan) {
+      // 密钥缺失不该伪装成「查不到片」：用户在设置里切了模型，得知道是没配好。
+      const error = key
+        ? '没有找到相关片单，换一个导演或主题试试'
+        : '当前模型还没有配置密钥，先切回另一个模型试试'
+      return json({ error, films: [], provider: providerId, model: provider.model })
+    }
 
-    return json(await enrich(plan, deadline))
+    // provider 回传实际使用的模型，便于在浏览器网络面板确认切换是否生效
+    return json({ ...(await enrich(plan, deadline)), provider: providerId, model: provider.model })
   } catch {
-    return json({ error: '生成失败，请稍后重试', films: [] })
+    return json({ error: '生成失败，请稍后重试', films: [], provider: providerId, model: provider.model })
   }
 }

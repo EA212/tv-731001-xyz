@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { setTheme, usePreferences } from '../../lib/prefs'
+import { setModel, setTheme, usePreferences } from '../../lib/prefs'
 import { resetAndReload } from '../../lib/reset'
 
 const CONFIRM_WINDOW_MS = 4_000
@@ -58,6 +58,36 @@ export function SettingsPanel() {
             浅色
           </button>
         </div>
+      </div>
+
+      <div className="panel-section">
+        <div className="panel-label" id="settings-model-label">策展模型</div>
+        <div
+          className="segmented-cap"
+          data-value={preferences.model}
+          role="group"
+          aria-labelledby="settings-model-label"
+        >
+          <span className="segmented-cap-thumb" aria-hidden="true" />
+          <span className="segmented-cap-divider" aria-hidden="true" />
+          <button
+            type="button"
+            aria-pressed={preferences.model === 'makers'}
+            onClick={() => setModel('makers')}
+          >
+            DeepSeek
+          </button>
+          <button
+            type="button"
+            aria-pressed={preferences.model === 'zhipu'}
+            onClick={() => setModel('zhipu')}
+          >
+            GLM-4.5
+          </button>
+        </div>
+        <p className="panel-note">
+          切换后重新生成片单才生效，两种模型的缓存互不影响。GLM-4.5 走智谱的独立额度。
+        </p>
       </div>
 
       <div className="panel-section">

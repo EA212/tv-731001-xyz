@@ -11,6 +11,7 @@ import { PullHint } from '../../components/PullHint'
 import { accentFrom, clearCurateCache, fetchCurated, topicHue } from '../../lib/curate'
 import type { CuratedFilm, CuratedSpace } from '../../lib/curate'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
+import { usePreferences } from '../../lib/prefs'
 import { isBadPic, lookupPoster } from '../../lib/poster'
 import s from '../../components/space/space.module.css'
 
@@ -26,6 +27,7 @@ interface Props {
 }
 
 export default function SpaceView({ open, topic, onClose, onTopic, onSelect }: Props) {
+  const { model } = usePreferences()
   const [input, setInput] = useState(topic)
   const [data, setData] = useState<CuratedSpace | null>(null)
   const [error, setError] = useState('')
@@ -46,7 +48,7 @@ export default function SpaceView({ open, topic, onClose, onTopic, onSelect }: P
     setLoading(true)
     setError('')
     setData(null)
-    fetchCurated(value, ctrl.signal, force)
+    fetchCurated(value, ctrl.signal, force, model)
       .then(res => { if (!ctrl.signal.aborted) setData(res) })
       .catch(err => {
         if (ctrl.signal.aborted) return
@@ -54,7 +56,7 @@ export default function SpaceView({ open, topic, onClose, onTopic, onSelect }: P
         setError(/HTTP 5\d\d/.test(message) ? '服务暂时不可用，请稍后重试' : message)
       })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
-  }, [])
+  }, [model])
 
   useEffect(() => {
     setInput(topic)
@@ -102,9 +104,9 @@ export default function SpaceView({ open, topic, onClose, onTopic, onSelect }: P
 
   const regenerate = useCallback(() => {
     if (!topic) return
-    clearCurateCache(topic)
+    clearCurateCache(topic, model)
     load(topic, true)
-  }, [topic, load])
+  }, [topic, load, model])
 
   /** 同一主题再选一次视为换一批；换主题才改 URL。 */
   const choose = useCallback((value: string) => {
