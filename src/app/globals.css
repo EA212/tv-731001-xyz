@@ -606,6 +606,13 @@ input { font: inherit; }
   background: var(--accent);
   color: #fff;
 }
+/* 危险操作的后果说明：比正文再淡一档，不与按钮抢视觉重量 */
+.panel-note {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
 .panel-footer {
   display: flex;
   justify-content: flex-end;

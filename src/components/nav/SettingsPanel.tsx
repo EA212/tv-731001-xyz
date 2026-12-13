@@ -1,11 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { resetPreferences, setTheme, usePreferences } from '../../lib/prefs'
-import { clearHistory } from '../../lib/watch-history'
+import { setTheme, usePreferences } from '../../lib/prefs'
+import { resetAndReload } from '../../lib/reset'
 
 const CONFIRM_WINDOW_MS = 4_000
 
+/**
+ * 设置浮层：只放「全局」项。
+ * 单个 store 的清理（观看历史、搜索记录）留在个人浮层，两边不互相调用。
+ */
 export function SettingsPanel() {
   const preferences = usePreferences()
   const [confirming, setConfirming] = useState(false)
@@ -15,16 +19,17 @@ export function SettingsPanel() {
     if (timerRef.current) window.clearTimeout(timerRef.current)
   }, [])
 
-  const wipeLocalData = () => {
+  const resetEverything = () => {
     if (!confirming) {
       setConfirming(true)
       timerRef.current = window.setTimeout(() => setConfirming(false), CONFIRM_WINDOW_MS)
       return
     }
     if (timerRef.current) window.clearTimeout(timerRef.current)
-    clearHistory()
-    resetPreferences()
     setConfirming(false)
+    // 不再逐个调 clearHistory / clearSearchHistory：那清的是「内容」，
+    // 这里要清的是「这个人」，连偏好与 Cookie 一起换掉，刷新后由服务端重发 UID。
+    resetAndReload()
   }
 
   return (
@@ -56,10 +61,19 @@ export function SettingsPanel() {
       </div>
 
       <div className="panel-section">
-        <div className="panel-label">数据</div>
-        <button type="button" className="panel-danger" data-confirm={confirming} onClick={wipeLocalData}>
-          {confirming ? '再次点击确认清除' : '清除观看历史与偏好'}
+        <div className="panel-label">重置</div>
+        <button
+          type="button"
+          className="panel-danger"
+          data-confirm={confirming}
+          aria-describedby="settings-reset-note"
+          onClick={resetEverything}
+        >
+          {confirming ? '再次点击确认清空' : '清空全部数据并重置身份'}
         </button>
+        <p className="panel-note" id="settings-reset-note">
+          删除本机保存的观看记录、搜索记录、偏好与 Cookie，并生成一个全新的匿名 ID，相当于第一次访问。其他标签页同时失效，无法撤销。
+        </p>
       </div>
     </div>
   )
