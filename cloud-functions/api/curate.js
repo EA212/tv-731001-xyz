@@ -14,8 +14,10 @@
  * 模型白名单。前端只能报一个 id，地址、模型名、密钥变量名全部留在这里：
  * 否则任何人都能通过请求体把请求指向任意地址，把 key 带去别处。
  *
- * - makers：EdgeOne AI Gateway 内置额度，带推理，JSON 输出稳定；
- * - zhipu：智谱开放平台直连，走自己的 key，不占 Makers 的 50 万 token。
+ * 两个都走同一个 Makers 网关，区别只是 model 字符串：
+ * - makers：@makers/ 前缀是平台内置模型，用内置免费额度；
+ * - zhipu：zai/ 前缀是智谱 BYOK，厂商 key 在控制台绑定并由平台托管，
+ *   代码里仍然只带 MAKERS_MODELS_KEY，不需要也不该出现厂商密钥。
  *   该模型不支持 response_format，只能靠 prompt 约束 + 解析兜底；
  *   GLM-4.5 系列默认开思维链，策展不需要，显式关掉省时间也省 token。
  */
@@ -28,13 +30,11 @@ const PROVIDERS = {
     thinking: null
   },
   zhipu: {
-    baseURL: 'https://open.bigmodel.cn/api/paas/v4',
-    model: 'GLM-4.5-Flash',
-    keyEnv: 'ZHIPU_API_KEY',
+    baseURL: 'https://ai-gateway.edgeone.link/v1',
+    model: 'zai/glm-4.5-flash',
+    keyEnv: 'MAKERS_MODELS_KEY',
     jsonMode: false,
-    thinking: { type: 'disabled' },
-    // 实测关掉思考后一次策展仍需 25-30 秒（免费模型有排队），30 秒会被截断
-    timeout: 50_000
+    thinking: { type: 'disabled' }
   }
 }
 const DEFAULT_PROVIDER = 'makers'
@@ -42,7 +42,7 @@ const DEFAULT_PROVIDER = 'makers'
 const MAX_FILMS = 12
 const AI_TIMEOUT = 30_000
 const SITE_TIMEOUT = 4_000
-const BUDGET = 95_000
+const BUDGET = 52_000
 
 /** 主题上限：超长输入既没有业务价值，也是在给 prompt 注入留空间。 */
 export const MAX_TOPIC_LENGTH = 200
@@ -218,13 +218,12 @@ function parsePlan(raw, topic) {
 
 async function askModel(topic, providerId, key) {
   const provider = PROVIDERS[providerId]
-  const timeout = provider.timeout ?? AI_TIMEOUT
   // 延迟加载：依赖缺失或打包异常时只让 AI 这一步失败，不会把整个函数拖成 502
   const { default: OpenAI } = await import('openai')
   const client = new OpenAI({
     apiKey: key,
     baseURL: provider.baseURL,
-    timeout,
+    timeout: AI_TIMEOUT,
     maxRetries: 0 // 默认重试 2 次，会凭空多烧两次额度
   })
 
@@ -239,13 +238,13 @@ async function askModel(topic, providerId, key) {
 
   let completion
   try {
-    completion = await client.chat.completions.create(params, { signal: AbortSignal.timeout(timeout) })
+    completion = await client.chat.completions.create(params, { signal: AbortSignal.timeout(AI_TIMEOUT) })
   } catch (error) {
     // thinking 是可选的加速项：只有「参数不合法」(400) 才可能是它引起的，
     // 去掉重发一次；超时、401 之类原样抛出，别把一次失败变成两次等待。
     if (!provider.thinking || error?.status !== 400) throw error
     delete params.thinking
-    completion = await client.chat.completions.create(params, { signal: AbortSignal.timeout(timeout) })
+    completion = await client.chat.completions.create(params, { signal: AbortSignal.timeout(AI_TIMEOUT) })
   }
   return parsePlan(completion.choices?.[0]?.message?.content, topic)
 }
@@ -303,21 +302,6 @@ async function enrich(plan, deadline) {
 }
 
 // ---------------------------------------------------------------- 出口
-
-/**
- * GET /api/curate —— 自检。只回答「环境变量在不在」，不回传任何值。
- * 线上报「没配置密钥」时打开这个地址，一看就知道是名字写错还是没注入。
- */
-export async function onRequestGet(context) {
-  return json({
-    providers: Object.entries(PROVIDERS).map(([id, p]) => ({
-      id,
-      model: p.model,
-      keyVar: p.keyEnv,
-      configured: Boolean(context?.env?.[p.keyEnv])
-    }))
-  })
-}
 
 export async function onRequestPost(context) {
   const request = context.request
