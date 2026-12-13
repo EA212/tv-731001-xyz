@@ -38,13 +38,13 @@ const message = error => {
 }
 
 /** 跑一次，返回完整往返的毫秒数；没产出任何文本视为失败。 */
-async function measureOnce(client, providerId, skipThinking = false) {
+async function measureOnce(client, providerId, prompt, skipThinking = false) {
   const provider = PROVIDERS[providerId]
   const params = {
     model: provider.model,
     temperature: 0.8,
     max_tokens: MAX_TOKENS,
-    messages: [{ role: 'user', content: benchPrompt() }]
+    messages: [{ role: 'user', content: prompt }]
   }
   if (provider.thinking && !skipThinking) params.thinking = provider.thinking
 
@@ -57,13 +57,16 @@ async function measureOnce(client, providerId, skipThinking = false) {
   return Math.round(performance.now() - startedAt)
 }
 
-/** 个别模型不认 thinking 字段，400 时去掉重发一次——这是参数兜底，不是重复采样。 */
-async function measureWithFallback(client, providerId) {
+/**
+ * 个别模型不认 thinking 字段，400 时去掉重发一次——这是参数兜底，不是重复采样。
+ * 重发用同一句话，两次请求除 thinking 外完全一致，耗时才可比。
+ */
+async function measureWithFallback(client, providerId, prompt) {
   try {
-    return await measureOnce(client, providerId)
+    return await measureOnce(client, providerId, prompt)
   } catch (error) {
     if (error?.status !== 400 || !PROVIDERS[providerId].thinking) throw error
-    return measureOnce(client, providerId, true)
+    return measureOnce(client, providerId, prompt, true)
   }
 }
 
@@ -74,7 +77,7 @@ async function benchModel(client, providerId, deadline) {
   if (Date.now() >= deadline) return { ...base, error: '超出本轮时间预算，未测' }
 
   try {
-    const latency = await measureWithFallback(client, providerId)
+    const latency = await measureWithFallback(client, providerId, benchPrompt())
     if (latency == null) return { ...base, error: '没有返回任何内容' }
     return { ...base, ok: true, latency }
   } catch (error) {
