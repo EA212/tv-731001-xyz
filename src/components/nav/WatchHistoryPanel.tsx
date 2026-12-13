@@ -18,11 +18,9 @@ export function WatchHistoryPanel({ onOpen }: WatchHistoryPanelProps) {
   return (
     <div className="panel">
       <div className="panel-head">
-        <div>
-          <div className="panel-title-lg">我的观看</div>
-          <p className="panel-note">
-            {entries.length > 0 ? `共 ${entries.length} 部 · 仅保存在本机` : '还没有观看记录'}
-          </p>
+        <div className="panel-title-lg">
+          我的观看
+          {entries.length > 0 && <span className="panel-count">{entries.length}</span>}
         </div>
         <label className="switch">
           <input
@@ -52,7 +50,7 @@ export function WatchHistoryPanel({ onOpen }: WatchHistoryPanelProps) {
       ) : (
         <p className="panel-empty">
           <Clock3 className="w-4 h-4" aria-hidden />
-          看过的影片会出现在这里，点一下就能接着播。
+          暂无观看记录
         </p>
       )}
     </div>

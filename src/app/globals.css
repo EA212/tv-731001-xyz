@@ -495,8 +495,18 @@ input { font: inherit; }
   gap: 12px;
   margin-bottom: 14px;
 }
-.panel-title-lg { font-size: 15px; font-weight: 700; }
-.panel-note { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.panel-title-lg { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; }
+.panel-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-align: center;
+}
 .panel-section { padding: 14px 0 0; border-top: 1px solid var(--border); margin-top: 14px; }
 .panel-label {
   margin-bottom: 10px;

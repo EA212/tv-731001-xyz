@@ -30,10 +30,7 @@ export function SettingsPanel() {
   return (
     <div className="panel">
       <div className="panel-head">
-        <div>
-          <div className="panel-title-lg">设置</div>
-          <p className="panel-note">偏好只保存在本机浏览器</p>
-        </div>
+        <div className="panel-title-lg">设置</div>
       </div>
 
       <div className="panel-section">
@@ -59,8 +56,7 @@ export function SettingsPanel() {
       </div>
 
       <div className="panel-section">
-        <div className="panel-label">本地数据</div>
-        <p className="panel-note">观看历史、播放进度与偏好均不上传服务器。</p>
+        <div className="panel-label">数据</div>
         <button type="button" className="panel-danger" data-confirm={confirming} onClick={wipeLocalData}>
           {confirming ? '再次点击确认清除' : '清除观看历史与偏好'}
         </button>
