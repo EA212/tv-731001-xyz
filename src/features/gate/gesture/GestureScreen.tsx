@@ -1,34 +1,48 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import { matchesPattern, GESTURE_PATTERN } from './pattern'
 
 const SIZE = 300
-const HIT = 34
-const PATTERN = [0, 3, 6, 7, 8]
-const DOTS = Array.from({ length: 9 }, (_, i) => ({
-  x: 60 + (i % 3) * 90,
-  y: 60 + Math.floor(i / 3) * 90,
+const HIT_RADIUS = 34
+const RESET_DELAY = 600
+
+const DOTS = Array.from({ length: 9 }, (_, index) => ({
+  x: 60 + (index % 3) * 90,
+  y: 60 + Math.floor(index / 3) * 90,
 }))
 
-export function GestureLock({ onUnlock }: { onUnlock: () => void }) {
+/**
+ * 手势解锁屏幕。
+ * 只负责"画线、判定、回调"，不发请求、不跳转，换掉它不影响门禁其余部分。
+ */
+export function GestureScreen({ onUnlock }: { onUnlock: () => void }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const pathRef = useRef<number[]>([])
   const drawing = useRef(false)
+  const resetTimer = useRef<number | null>(null)
   const [path, setPath] = useState<number[]>([])
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [failed, setFailed] = useState(false)
 
+  useEffect(() => () => {
+    if (resetTimer.current !== null) window.clearTimeout(resetTimer.current)
+  }, [])
+
   const track = (clientX: number, clientY: number) => {
-    if (!drawing.current || !svgRef.current) return
-    const box = svgRef.current.getBoundingClientRect()
+    const svg = svgRef.current
+    if (!drawing.current || !svg) return
+
+    const box = svg.getBoundingClientRect()
     const point = {
-      x: (clientX - box.left) * SIZE / box.width,
-      y: (clientY - box.top) * SIZE / box.height,
+      x: ((clientX - box.left) * SIZE) / box.width,
+      y: ((clientY - box.top) * SIZE) / box.height,
     }
     setCursor(point)
 
+    let nearest = HIT_RADIUS
     let hit = -1
-    let nearest = HIT
     DOTS.forEach((dot, index) => {
       const distance = Math.hypot(dot.x - point.x, dot.y - point.y)
       if (distance < nearest && !pathRef.current.includes(index)) {
@@ -42,12 +56,15 @@ export function GestureLock({ onUnlock }: { onUnlock: () => void }) {
     }
   }
 
-  const start = (clientX: number, clientY: number) => {
+  const start = (event: ReactPointerEvent<SVGSVGElement>) => {
+    // 捕获指针：手指划出画面仍能继续连线，松手时才判定。
+    event.currentTarget.setPointerCapture(event.pointerId)
+    if (resetTimer.current !== null) window.clearTimeout(resetTimer.current)
     drawing.current = true
     pathRef.current = []
     setPath([])
     setFailed(false)
-    track(clientX, clientY)
+    track(event.clientX, event.clientY)
   }
 
   const finish = () => {
@@ -55,19 +72,17 @@ export function GestureLock({ onUnlock }: { onUnlock: () => void }) {
     drawing.current = false
     setCursor(null)
 
-    const matched = pathRef.current.length === PATTERN.length &&
-      pathRef.current.every((value, index) => value === PATTERN[index])
-    if (matched) {
+    if (matchesPattern(pathRef.current)) {
       onUnlock()
       return
     }
 
     setFailed(true)
-    setTimeout(() => {
+    resetTimer.current = window.setTimeout(() => {
       pathRef.current = []
       setPath([])
       setFailed(false)
-    }, 600)
+    }, RESET_DELAY)
   }
 
   return (
@@ -75,21 +90,17 @@ export function GestureLock({ onUnlock }: { onUnlock: () => void }) {
       <svg
         ref={svgRef}
         viewBox="0 0 300 300"
+        role="img"
+        aria-label="手势解锁，按虚线依次连接圆点"
         className="w-[270px] h-[270px] touch-none select-none"
         style={{ touchAction: 'none' }}
-        onMouseDown={event => {
-          event.preventDefault()
-          start(event.clientX, event.clientY)
-        }}
-        onMouseMove={event => track(event.clientX, event.clientY)}
-        onMouseUp={finish}
-        onMouseLeave={finish}
-        onTouchStart={event => start(event.touches[0].clientX, event.touches[0].clientY)}
-        onTouchMove={event => track(event.touches[0].clientX, event.touches[0].clientY)}
-        onTouchEnd={finish}
+        onPointerDown={start}
+        onPointerMove={event => track(event.clientX, event.clientY)}
+        onPointerUp={finish}
+        onPointerCancel={finish}
       >
         <polyline
-          points={PATTERN.map(i => `${DOTS[i].x},${DOTS[i].y}`).join(' ')}
+          points={GESTURE_PATTERN.map(i => `${DOTS[i].x},${DOTS[i].y}`).join(' ')}
           fill="none"
           stroke="rgba(255,255,255,0.18)"
           strokeWidth={2}
