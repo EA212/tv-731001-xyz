@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound, History } from 'lucide-react'
+import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
@@ -17,8 +17,7 @@ import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
 import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
-import { WatchHistoryPanel } from '../../components/nav/WatchHistoryPanel'
-import { SearchHistoryPanel } from '../../components/nav/SearchHistoryPanel'
+import { PersonalPanel } from '../../components/nav/PersonalPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import { usePreferences } from '../../lib/prefs'
 import { ensureUid } from '../../lib/identity'
@@ -75,7 +74,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   // ---- 偏好与弹层：偏好落 localStorage，弹层是纯 UI 状态不写 URL ----
   const preferences = usePreferences()
   const isDark = preferences.theme === 'dark'
-  const [menu, setMenu] = useState<'settings' | 'user' | 'searches' | null>(null)
+  const [menu, setMenu] = useState<'settings' | 'user' | null>(null)
 
   const [showDetail, setShowDetail] = useState(false)
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null)
@@ -578,9 +577,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         </div>
         <div className="nav-actions">
           <button type="button" className="space-entry" onClick={openSpace} aria-label="AI 策展空间">
-            <Sparkles className="w-4 h-4" /> <span className="space-entry-label">AI 策展空间</span>
-            <span className="space-entry-short">策展</span>
-            <ChevronRight className="w-4 h-4" />
+            <Sparkles className="w-4 h-4" /> AI 策展空间 <ChevronRight className="w-4 h-4" />
           </button>
           <NavMenu
             open={menu === 'settings'}
@@ -591,20 +588,12 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
             <SettingsPanel />
           </NavMenu>
           <NavMenu
-            open={menu === 'searches'}
-            onOpenChange={next => setMenu(next ? 'searches' : null)}
-            label="搜索记录"
-            icon={History}
-          >
-            <SearchHistoryPanel onSelect={openSearchEntry} />
-          </NavMenu>
-          <NavMenu
             open={menu === 'user'}
             onOpenChange={next => setMenu(next ? 'user' : null)}
-            label="我的观看"
+            label="我的"
             icon={UserRound}
           >
-            <WatchHistoryPanel onOpen={openHistoryEntry} />
+            <PersonalPanel onOpen={openHistoryEntry} onSearchSelect={openSearchEntry} />
           </NavMenu>
         </div>
       </nav>

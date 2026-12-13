@@ -430,7 +430,6 @@ input { font: inherit; }
   white-space: nowrap;
 }
 .space-entry:hover { border-color: var(--accent); }
-.space-entry-short { display: none; }
 
 /* ============ 顶栏图标按钮与浮层 ============ */
 .nav-menu { position: relative; }
@@ -476,11 +475,36 @@ input { font: inherit; }
 /* ============ 浮层内容 ============ */
 .panel-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
 }
+/* 个人浮层的两个页签：选中态用下划线，未选中保持文字按钮形态 */
+.panel-tabs { display: flex; align-items: center; gap: 12px; margin-left: -1px; }
+.panel-tab {
+  position: relative;
+  padding: 2px 1px 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: color 0.2s;
+}
+.panel-tab:hover { color: var(--text); }
+.panel-tab::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.panel-tab[aria-selected="true"] { color: var(--text); font-weight: 700; }
+.panel-tab[aria-selected="true"]::after { opacity: 1; }
 .panel-title-lg { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; }
 .panel-section { padding: 14px 0 0; border-top: 1px solid var(--border); margin-top: 14px; }
 
@@ -761,7 +785,6 @@ input { font: inherit; }
 @media (max-width: 768px) {
   :root { --gap: 12px; --header-h: 60px; }
   .brand-logo { height: 38px; }
-  .brand-tag { display: none; }
   .hero { height: 56vh; }
   .hero-overlay { background: linear-gradient(0deg, var(--bg) 0%, transparent 80%); }
   .hero-desc { -webkit-line-clamp: 2; }
@@ -769,9 +792,7 @@ input { font: inherit; }
   .video-header { flex-direction: column; align-items: flex-start; }
   .close-btn { top: 12px; right: 12px; }
   .hot-row-nav { display: none; }
-  .space-entry { padding: 8px 10px; font-size: 12px; }
-  .space-entry-label { display: none; }
-  .space-entry-short { display: inline; }
+  .space-entry { padding: 8px 12px; font-size: 12px; }
   .space-entry svg:last-child { display: none; }
   .nav-actions { gap: 8px; }
   .nav-icon-btn { width: 36px; height: 36px; }
