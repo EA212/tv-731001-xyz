@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Loader2, Sun, Moon, Sparkles, ChevronRight } from 'lucide-react'
+import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
@@ -15,7 +15,22 @@ import type { ShareTarget } from '../../lib/deeplink'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
+import { NavMenu } from '../../components/nav/NavMenu'
+import { SettingsPanel } from '../../components/nav/SettingsPanel'
+import { WatchHistoryPanel } from '../../components/nav/WatchHistoryPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
+import { usePreferences } from '../../lib/prefs'
+import {
+  markCompleted,
+  recordProgress,
+  resolveResume,
+  resumeHintFor,
+  useWatchHistoryCount,
+  watchId
+} from '../../lib/watch-history'
+import type { ResumeHint, WatchContext, WatchEntry } from '../../lib/watch-history'
+import { bindPlaybackTracking, seekWhenReady } from '../../lib/playback'
+import { formatDuration } from '../../lib/format'
 import type { CuratedFilm } from '../../lib/curate'
 import type {
   StaticData, SearchResult, Group, Source, Episode, DPlayerInstance
@@ -51,29 +66,52 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [imageMap, setImageMap] = useState<Record<string, string>>({})
   const [scrolled, setScrolled] = useState(false)
   const [heroIndex, setHeroIndex] = useState(0)
-  const [isDark, setIsDark] = useState(true)
+
+  // ---- 偏好与弹层：偏好落 localStorage，弹层是纯 UI 状态不写 URL ----
+  const preferences = usePreferences()
+  const isDark = preferences.theme === 'dark'
+  const historyCount = useWatchHistoryCount()
+  const [menu, setMenu] = useState<'settings' | 'user' | null>(null)
 
   const [showDetail, setShowDetail] = useState(false)
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null)
   const [currentSource, setCurrentSource] = useState<Source | null>(null)
   const [episodeList, setEpisodeList] = useState<Episode[]>([])
+  const [activeEpisode, setActiveEpisode] = useState<{ index: number; name: string }>({
+    index: 0,
+    name: '正片'
+  })
   const [currentUrl, setCurrentUrl] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(false)
+  const [resumeToast, setResumeToast] = useState('')
 
   const pullHint = useRef<HTMLDivElement>(null)
   const dplayerRef = useRef<DPlayerInstance | null>(null)
   const detailAbort = useRef<AbortController | null>(null)
   const speedAbort = useRef<AbortController | null>(null)
+  /** 续播落点按播放地址绑定：只有真正播到那一集才生效，换集/换线路不会串。 */
+  const pendingSeek = useRef<{ url: string; position: number } | null>(null)
   const posterRequested = useRef(new Set<string>())
   const posterAbort = useRef<AbortController | null>(null)
 
   // 静态索引只需在客户端注册一次；数据本身由服务端直出，无额外请求。
   useEffect(() => setStaticPosters(initialData), [initialData])
 
-  // ---- 主题：单一来源，只用 effect 同步到 DOM ----
+  // ---- 主题：单一来源，只用 effect 同步到 DOM（首帧由 layout 的内联脚本兜底防闪） ----
   useEffect(() => {
     document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
   }, [isDark])
+
+  // 详情或影展打开时收起顶栏弹层，避免浮层压在内容之上。
+  useEffect(() => {
+    if (showDetail || spaceOpen) setMenu(null)
+  }, [showDetail, spaceOpen])
+
+  useEffect(() => {
+    if (!resumeToast) return
+    const id = window.setTimeout(() => setResumeToast(''), 3_200)
+    return () => window.clearTimeout(id)
+  }, [resumeToast])
 
   // 空间首次进入才加载 chunk；之后保留实例，退出有滑出动画、回来仍保留上次的影展。
   useEffect(() => { if (spaceOpen) setSpaceLoaded(true) }, [spaceOpen])
@@ -181,12 +219,21 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setCurrentSource(null)
     setEpisodeList([])
     setCurrentUrl('')
+    setActiveEpisode({ index: 0, name: '正片' })
   }, [d])
 
-  // ---- 播放器脚本按需加载：Promise 缓存，无轮询、无泄漏 ----
+  // ---- 播放器：按需加载脚本；就绪后挂载进度采集与断点续播 ----
+  // 依赖刻意只取原始值（名称/站点/集号），避免线路测速回写 group 时重建播放器。
+  const sourceKey = currentSource?.site_key ?? ''
+  const vodId = currentSource?.vod_id ?? ''
+  const sourceName = currentSource?.site_name ?? ''
+  const groupName = currentGroup?.name ?? ''
+  const groupPic = currentGroup?.pic ?? ''
+
   useEffect(() => {
     if (!showDetail || !currentUrl) return
     let cancelled = false
+    let unbind: (() => void) | undefined
     const needed = [loadScript('/js/DPlayer.min.js')]
     if (currentUrl.includes('.m3u8')) needed.push(loadScript('/js/hls.min.js'))
 
@@ -205,15 +252,42 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
             ? { url: currentUrl, type: 'hls' }
             : { url: currentUrl }
         })
+
+        const video = container.querySelector('video')
+        if (!video || !sourceKey || !vodId) return
+
+        const context: WatchContext = {
+          id: watchId(sourceKey, vodId),
+          name: groupName,
+          pic: groupPic,
+          siteKey: sourceKey,
+          vodId,
+          siteName: sourceName || sourceKey,
+          episodeIndex: activeEpisode.index,
+          episodeName: activeEpisode.name
+        }
+
+        unbind = bindPlaybackTracking(video, {
+          onProgress: (position, duration) => recordProgress(context, position, duration),
+          onEnded: () => markCompleted(context)
+        })
+
+        const pending = pendingSeek.current
+        if (!pending || pending.url !== currentUrl) return
+        pendingSeek.current = null
+        seekWhenReady(video, pending.position, () => {
+          setResumeToast(`已从 ${formatDuration(pending.position)} 继续播放`)
+        })
       })
       .catch(() => {})
 
     return () => {
       cancelled = true
+      unbind?.()
       dplayerRef.current?.destroy()
       dplayerRef.current = null
     }
-  }, [showDetail, currentUrl])
+  }, [showDetail, currentUrl, sourceKey, vodId, sourceName, groupName, groupPic, activeEpisode])
 
   useEffect(() => () => {
     detailAbort.current?.abort()
@@ -269,7 +343,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }), [updateParams])
 
   // ---- 线路 / 剧集：统一 abort + 一次 setState ----
-  const switchSource = useCallback(async (source: Source): Promise<boolean> => {
+  const switchSource = useCallback(async (source: Source, resume?: ResumeHint): Promise<boolean> => {
     detailAbort.current?.abort()
     const ctrl = new AbortController()
     detailAbort.current = ctrl
@@ -284,7 +358,18 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       if (ctrl.signal.aborted) return false
       const episodes = parseEpisodes(res.list?.[0]?.vod_play_url)
       setEpisodeList(episodes)
-      if (episodes[0]) setCurrentUrl(episodes[0].url)
+
+      const index =
+        resume && resume.episodeIndex >= 0 && resume.episodeIndex < episodes.length
+          ? resume.episodeIndex
+          : 0
+      const episode = episodes[index]
+      if (episode) {
+        pendingSeek.current =
+          resume && resume.position > 0 ? { url: episode.url, position: resume.position } : null
+        setActiveEpisode({ index, name: episode.name })
+        setCurrentUrl(episode.url)
+      }
       return episodes.length > 0
     } catch {
       if (!ctrl.signal.aborted) setEpisodeList([])
@@ -294,7 +379,31 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     }
   }, [])
 
-  const openDetail = useCallback((group: Group) => {
+  /** 按精确片名兜底一次：仅同名命中才展开，绝不模糊误播。 */
+  const resolveByName = useCallback(async (name: string) => {
+    setLoadingDetail(true)
+    try {
+      const res = await fetchJson<{ list?: SearchResult[] }>(
+        `/api/search?wd=${encodeURIComponent(name)}`
+      )
+      const groups = groupResults(res.list ?? [])
+      const hit = groups.find(g => g.name === name) ?? groups[0]
+      if (!hit) return
+      setCurrentGroup(hit)
+      if (hit.sources[0]) {
+        // 补到真实线路即回写 sid/sn，保证此刻的 URL 可分享、可定位（space/topic 保持不变）。
+        updateParams(p => applyShareParams(p, hit.name, hit.sources[0]))
+        await switchSource(hit.sources[0])
+      }
+    } catch {
+      /* 保持空线路，详情层给出提示 */
+    } finally {
+      setLoadingDetail(false)
+    }
+  }, [switchSource, updateParams])
+
+  const openDetail = useCallback((group: Group, resume?: ResumeHint) => {
+    setMenu(null)
     setCurrentGroup(group)
     setShowDetail(true)
     updateParams(p => applyShareParams(p, group.name, group.sources[0]))
@@ -320,8 +429,15 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       }))
     })
 
-    if (group.sources[0]) switchSource(group.sources[0])
-  }, [updateParams, switchSource])
+    const first = group.sources[0]
+    if (!first) return
+    // 没有显式落点时，按本机历史自动续播：搜索、影展、历史三个入口行为一致。
+    const hint = resume ?? (preferences.resume ? resumeHintFor(watchId(first.site_key, first.vod_id)) : undefined)
+    void switchSource(first, hint).then(ok => {
+      // 历史里的线路可能已失效：兜底重查一次，别把人晾在空列表上。
+      if (!ok && hint) void resolveByName(group.name)
+    })
+  }, [updateParams, switchSource, resolveByName, preferences.resume])
 
   /** 分享落地：定位线索先秒开详情，再用 sid 一次定点查询换当下最新线路。 */
   const resolveShare = useCallback(async (target: ShareTarget) => {
@@ -360,6 +476,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   const closeDetail = useCallback(() => {
     setShowDetail(false)
+    setResumeToast('')
+    pendingSeek.current = null
     updateParams(clearShareParams)
   }, [updateParams])
 
@@ -372,28 +490,30 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
     setCurrentGroup({ name: film.name, pic: film.pic, sources: [] })
     setShowDetail(true)
-    setLoadingDetail(true)
     updateParams(p => applyShareParams(p, film.name))
+    await resolveByName(film.name)
+  }, [openDetail, resolveByName, updateParams])
 
-    try {
-      const res = await fetchJson<{ list?: SearchResult[] }>(
-        `/api/search?wd=${encodeURIComponent(film.name)}`
-      )
-      const groups = groupResults(res.list ?? [])
-      const hit = groups.find(g => g.name === film.name) ?? groups[0]
-      if (!hit) return
-      setCurrentGroup(hit)
-      if (hit.sources[0]) {
-        // 补到真实线路即回写 sid/sn，保证此刻的 URL 可分享、可定位（space/topic 保持不变）。
-        updateParams(p => applyShareParams(p, hit.name, hit.sources[0]))
-        await switchSource(hit.sources[0])
-      }
-    } catch {
-      /* 保持空线路，详情层给出提示 */
-    } finally {
-      setLoadingDetail(false)
-    }
-  }, [openDetail, switchSource, updateParams])
+  /** 历史记录：沿用记住的线路直接进详情，并按需跳到上次的集数与时间点。 */
+  const openHistoryEntry = useCallback((entry: WatchEntry) => {
+    setMenu(null)
+    const position = preferences.resume ? resolveResume(entry) : 0
+    openDetail(
+      {
+        name: entry.name,
+        pic: entry.pic,
+        sources: [{ site_key: entry.siteKey, vod_id: entry.vodId, site_name: entry.siteName }]
+      },
+      { episodeIndex: entry.episodeIndex, position }
+    )
+  }, [openDetail, preferences.resume])
+
+  /** 手动选集：清掉待续播点，避免上一部片的落点串到这一集。 */
+  const playEpisode = useCallback((episode: Episode, index: number) => {
+    pendingSeek.current = null
+    setActiveEpisode({ index, name: episode.name })
+    setCurrentUrl(episode.url)
+  }, [])
 
   const castVideo = useCallback(() => {
     const video = document.querySelector<HTMLVideoElement & {
@@ -422,14 +542,23 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           <button type="button" className="space-entry" onClick={openSpace}>
             <Sparkles className="w-4 h-4" /> AI 策展空间 <ChevronRight className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            className="theme-toggle"
-            onClick={() => setIsDark(v => !v)}
-            aria-label="切换主题"
+          <NavMenu
+            open={menu === 'settings'}
+            onOpenChange={next => setMenu(next ? 'settings' : null)}
+            label="设置"
+            icon={Settings}
           >
-            {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-          </button>
+            <SettingsPanel />
+          </NavMenu>
+          <NavMenu
+            open={menu === 'user'}
+            onOpenChange={next => setMenu(next ? 'user' : null)}
+            label="我的观看"
+            icon={UserRound}
+            badge={historyCount}
+          >
+            <WatchHistoryPanel onOpen={openHistoryEntry} />
+          </NavMenu>
         </div>
       </nav>
 
@@ -577,7 +706,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
                         type="button"
                         key={`${ep.url}-${i}`}
                         className={`ep-btn ${currentUrl === ep.url ? 'active' : ''}`}
-                        onClick={() => setCurrentUrl(ep.url)}
+                        onClick={() => playEpisode(ep, i)}
                       >
                         {ep.name}
                       </button>
@@ -598,6 +727,12 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           onTopic={setSpaceTopic}
           onSelect={openFilm}
         />
+      )}
+
+      {resumeToast && (
+        <div className="playback-toast" role="status" aria-live="polite">
+          {resumeToast}
+        </div>
       )}
     </div>
   )
