@@ -1,6 +1,9 @@
 /**
  * 观看历史云端备份：EdgeOne 边缘函数（V8），读写 KV。
  *
+ * 状态：暂缓启用。KV 开通后按 README 把这个文件放回 edge-functions/api/，
+ * 当前线上由 cloud-functions/api/history.js（Blob 版）接管同一路由。
+ *
  * 路由：GET /api/history（读），PUT /api/history（写）
  *
  * 三条约束，全部在服务端强制，客户端改不了：
