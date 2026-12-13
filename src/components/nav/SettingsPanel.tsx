@@ -7,8 +7,8 @@ import { setModel, setTheme, usePreferences } from '../../lib/prefs'
 import { resetAndReload } from '../../lib/reset'
 
 const CONFIRM_WINDOW_MS = 4_000
-/** 客户端兜底：服务端整轮预算 25 秒，再给 10 秒网络余量。 */
-const BENCH_TIMEOUT_MS = 35_000
+/** 客户端兜底：服务端串行测完最多 45 秒，再给网络留余量。 */
+const BENCH_TIMEOUT_MS = 55_000
 
 type BenchStatus = 'idle' | 'running' | 'done' | 'error'
 
@@ -89,15 +89,17 @@ export function SettingsPanel() {
     }
   }
 
-  /** 中位数最小的那个算「最快」；全部失败时不标。 */
+  /** 整段回完用时最短的那个算「最快」；全部失败时不标。 */
   const fastest = useMemo(() => {
-    let best: { id: string; ttft: number } | null = null
+    let best: { id: string; latency: number } | null = null
     for (const item of Object.values(bench.results)) {
-      if (!item.ok || item.ttft == null) continue
-      if (!best || item.ttft < best.ttft) best = { id: item.id, ttft: item.ttft }
+      if (!item.ok || item.latency == null) continue
+      if (!best || item.latency < best.latency) best = { id: item.id, latency: item.latency }
     }
     return best?.id ?? ''
   }, [bench.results])
+
+  const failedCount = Object.values(bench.results).filter(item => !item.ok).length
 
   const benchLabel =
     bench.status === 'running' ? '测速中…' : bench.status === 'error' ? '测速失败' : '测速'
@@ -105,7 +107,7 @@ export function SettingsPanel() {
   const announcement =
     bench.status === 'done'
       ? fastest
-        ? `测速完成，${MODELS.find(m => m.id === fastest)?.label ?? fastest} 最快，首包 ${formatLatency(bench.results[fastest]?.ttft)}`
+        ? `测速完成，${MODELS.find(m => m.id === fastest)?.label ?? fastest} 最快，用时 ${formatLatency(bench.results[fastest]?.latency)}${failedCount ? `，${failedCount} 个未响应` : ''}`
         : '测速完成，所有模型都没有响应'
       : bench.status === 'error'
         ? `测速失败：${bench.error}`
@@ -148,7 +150,7 @@ export function SettingsPanel() {
             data-state={bench.status}
             aria-busy={bench.status === 'running'}
             aria-disabled={bench.status === 'running'}
-            title={bench.status === 'error' ? bench.error : '并发测一次各模型的首包延迟'}
+            title={bench.status === 'error' ? bench.error : '逐个模型发一句话，看多久回完'}
             onClick={startBench}
           >
             {benchLabel}
@@ -163,7 +165,13 @@ export function SettingsPanel() {
                 type="button"
                 className="model-option"
                 aria-pressed={preferences.model === model.id}
-                title={result?.ok ? `${model.note} · 首包中位数 ${formatLatency(result.ttft)}` : model.note}
+                title={
+                  result
+                    ? result.ok
+                      ? `${model.note} · 用时 ${formatLatency(result.latency)}`
+                      : `${model.note} · ${result.error || '未响应'}`
+                    : model.note
+                }
                 onClick={() => setModel(model.id)}
               >
                 {model.label}
@@ -173,7 +181,7 @@ export function SettingsPanel() {
                     data-state={result.ok ? 'ok' : 'fail'}
                     data-fast={result.ok && fastest === model.id ? '' : undefined}
                   >
-                    {result.ok ? formatLatency(result.ttft) : '—'}
+                    {result.ok ? formatLatency(result.latency) : '失败'}
                   </span>
                 ) : null}
               </button>

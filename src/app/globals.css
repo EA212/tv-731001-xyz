@@ -646,7 +646,7 @@ input { font: inherit; }
   color: var(--text);
   font-weight: 600;
 }
-/* 首包毫秒数：等宽数字，避免三次测速之间标签左右跳动 */
+/* 耗时毫秒数：等宽数字，避免切换模型时标签左右跳动 */
 .model-latency {
   font-size: 10px;
   font-weight: 400;
@@ -654,7 +654,8 @@ input { font: inherit; }
   color: var(--text-dim);
 }
 .model-latency[data-fast] { color: var(--accent); }
-.model-latency[data-state="fail"] { opacity: 0.6; }
+/* 失败用警示色标出来，别让「—」看起来像还没测 */
+.model-latency[data-state="fail"] { color: var(--warning); }
 
 /* 只给读屏器：视觉上不占位，但会被朗读 */
 .sr-only {

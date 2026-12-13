@@ -1,5 +1,6 @@
 /**
- * 首包延迟（TTFT）测速：服务端并发测白名单里的模型，这里只负责发请求与格式化。
+ * 模型响应耗时：服务端逐个模型发一次真实请求，这里只负责发请求与格式化。
+ * 策展接口是非流式的，所以量的是「发出 → 整段回完」，不是首包。
  * 测量口径见 cloud-functions/api/bench.js 顶部注释。
  */
 
@@ -8,12 +9,9 @@ export interface BenchResult {
   /** 网关实际调用的「厂商/模型」，用于排查 id 与模型是否对应 */
   model: string
   ok: boolean
-  /** 中位数毫秒数；ok 为 false 时为 null */
-  ttft: number | null
-  /** 最快一次，用来判断抖动幅度 */
-  min?: number
-  /** 三次正式采样，预热不计入 */
-  samples: number[]
+  /** 这一次「发出 → 完整回复」的毫秒数；ok 为 false 时为 null */
+  latency: number | null
+  /** 失败原因，成功时为空串 */
   error: string
 }
 

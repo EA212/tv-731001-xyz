@@ -1,32 +1,30 @@
 /**
- * POST /api/bench —— 对比白名单里各模型的首包延迟（TTFT）。
+ * POST /api/bench —— 各模型「发一句话 → 整段回完」要多久。
  *
- * 口径按业界压测的通行做法，而不是「点一下看感觉」：
- * 1. 用流式请求量「请求发出 → 第一个文本增量到达」，非流式的 total 里混着整段生成；
- * 2. 每个模型先跑一次不记分的预热，替掉 TLS 握手与网关首次调度的冷启动开销；
- * 3. 正式采样 3 次取中位数，单次异常（抖动、限流）不至于把结论带偏；
- * 4. temperature 0、固定 prompt、固定 max_tokens，且每次带随机编号，
- *    避免命中 prompt 缓存把首包测得偏快；
- * 5. 拿到第一个增量立刻断开，剩下的 token 不生成、不计费。
+ * 口径跟真实策展一致：非流式，一次请求，关掉思维链，短回复。
+ * 策展接口本身不传 stream，前端要等整段 JSON 回完才渲染，
+ * 所以这里不量首包（首包用户根本看不见），量的是完整往返耗时。
  *
- * 各模型并行起跑、单个模型内部串行采样：并行是为了快，串行是为了不自我争抢。
+ * 每个模型只发一次、模型之间串行：策展一次也只发一次请求，
+ * 反复并发只会撞上厂商的并发限额，把「排队」误测成「模型慢」。
  * 只回 id、模型串与毫秒数，不回传任何密钥。
  */
 
 import { GATEWAY, MODEL_KEY_ENV, PROVIDERS, resolveProvider } from '../_lib/models.js'
 
-/** 预热 1 次 + 采样 3 次：再多只是重复，再少分不清抖动和真实差距。 */
-const WARMUP_RUNS = 1
-const SAMPLE_RUNS = 3
-/** 单次 8 秒还没吐字，就当这个模型当前不可用，不拖住整轮测速。 */
-const ATTEMPT_TIMEOUT = 8_000
-/** 整轮预算：预热 + 采样都受它约束，到点就用手上已有的样本出结果。 */
-const BUDGET = 25_000
+/** 单次 15 秒还没回完，就当这个模型当前不可用，不拖住后面的模型。 */
+const ATTEMPT_TIMEOUT = 15_000
+/** 整轮预算：串行测完六七个模型的上限，到点就把没轮到的标成未测。 */
+const BUDGET = 45_000
 const MAX_MODELS = 8
 const MAX_BODY_BYTES = 1024
-const MAX_TOKENS = 256
+/** 只要一句话，跟真实使用一样短；回复越长总耗时越不可比。 */
+const MAX_TOKENS = 128
 
-const BENCH_PROMPT = (nonce) => `【编号 ${nonce}】用一句话介绍黑泽明的电影风格。`
+/** 跟真实使用一样：给一个字，让它短答。 */
+const TOPICS = ['雨', '夜', '海', '雪', '风', '灯']
+const benchPrompt = () =>
+  `用一句话推荐一部和「${TOPICS[Math.floor(Math.random() * TOPICS.length)]}」气质相近的电影，只写片名和一句理由。`
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -34,87 +32,53 @@ const json = (data, status = 200) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
   })
 
-/** 中位数：偶数个样本取中间两个的均值，比平均值更抗单次抖动。 */
-function median(values) {
-  if (!values.length) return null
-  const sorted = values.slice().sort((a, b) => a - b)
-  const mid = sorted.length >> 1
-  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+const message = error => {
+  if (error?.name === 'AbortError' || /abort|timeout/i.test(String(error?.message ?? ''))) return '超时未响应'
+  return String(error?.message ?? error).slice(0, 120)
 }
 
-const nonce = () => Math.random().toString(36).slice(2, 8)
-
-/**
- * 跑一次，返回首包毫秒数；失败抛错，由调用方决定是重试还是记为该模型不可用。
- * 拿到首个文本增量就 break——SDK 会在 break 时中止底层请求。
- */
+/** 跑一次，返回完整往返的毫秒数；没产出任何文本视为失败。 */
 async function measureOnce(client, providerId, skipThinking = false) {
   const provider = PROVIDERS[providerId]
   const params = {
     model: provider.model,
-    temperature: 0,
+    temperature: 0.8,
     max_tokens: MAX_TOKENS,
-    stream: true,
-    messages: [{ role: 'user', content: BENCH_PROMPT(nonce()) }]
+    messages: [{ role: 'user', content: benchPrompt() }]
   }
   if (provider.thinking && !skipThinking) params.thinking = provider.thinking
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT)
   const startedAt = performance.now()
-
-  try {
-    const stream = await client.chat.completions.create(params, { signal: controller.signal })
-    for await (const chunk of stream) {
-      const delta = chunk?.choices?.[0]?.delta
-      // 思维链也算首包：字节开始流动，用户就不再盯着空白。
-      if (delta?.content || delta?.reasoning_content) return performance.now() - startedAt
-    }
-    return null // 流正常结束但一个文本增量都没有，等同于超时
-  } finally {
-    clearTimeout(timer)
-  }
+  const completion = await client.chat.completions.create(params, {
+    signal: AbortSignal.timeout(ATTEMPT_TIMEOUT)
+  })
+  const reply = completion?.choices?.[0]?.message
+  if (!reply?.content && !reply?.reasoning_content) return null
+  return Math.round(performance.now() - startedAt)
 }
 
-/** 个别模型不认 thinking 字段，400 时去掉重跑一次；记住结论，后续样本不再重复试错。 */
-async function measureWithFallback(client, providerId, state) {
+/** 个别模型不认 thinking 字段，400 时去掉重发一次——这是参数兜底，不是重复采样。 */
+async function measureWithFallback(client, providerId) {
   try {
-    return await measureOnce(client, providerId, state.skipThinking)
+    return await measureOnce(client, providerId)
   } catch (error) {
     if (error?.status !== 400 || !PROVIDERS[providerId].thinking) throw error
-    state.skipThinking = true
     return measureOnce(client, providerId, true)
   }
 }
 
 async function benchModel(client, providerId, deadline) {
   const provider = PROVIDERS[providerId]
-  const state = { skipThinking: false }
-  const samples = []
-  let lastError = ''
+  const base = { id: providerId, model: provider.model, ok: false, latency: null, error: '' }
 
-  for (let i = 0; i < WARMUP_RUNS + SAMPLE_RUNS && Date.now() < deadline; i++) {
-    try {
-      const ttft = await measureWithFallback(client, providerId, state)
-      if (i >= WARMUP_RUNS && ttft != null) samples.push(Math.round(ttft))
-    } catch (error) {
-      lastError = String(error?.message ?? error).slice(0, 120)
-      // 预热就失败（缺 key、模型未开通）说明这条链路整体不可用，不必再采样
-      if (i < WARMUP_RUNS) break
-    }
-  }
+  if (Date.now() >= deadline) return { ...base, error: '超出本轮时间预算，未测' }
 
-  if (!samples.length) {
-    return { id: providerId, model: provider.model, ok: false, ttft: null, samples: [], error: lastError || '超时' }
-  }
-  return {
-    id: providerId,
-    model: provider.model,
-    ok: true,
-    ttft: median(samples),
-    min: Math.min(...samples),
-    samples,
-    error: ''
+  try {
+    const latency = await measureWithFallback(client, providerId)
+    if (latency == null) return { ...base, error: '没有返回任何内容' }
+    return { ...base, ok: true, latency }
+  } catch (error) {
+    return { ...base, error: message(error) }
   }
 }
 
@@ -142,10 +106,15 @@ export async function onRequestPost(context) {
   if (!key) return json({ error: '当前环境还没有配置模型密钥' }, 503)
 
   const { default: OpenAI } = await import('openai')
-  // 一个 client 复用连接：同一网关、同一把 key，连池共享，避免每模型各建一次 TCP/TLS。
+  // 一个 client 复用连接：同一网关、同一把 key，连池共享。
   const client = new OpenAI({ apiKey: key, baseURL: GATEWAY, timeout: ATTEMPT_TIMEOUT, maxRetries: 0 })
   const deadline = Date.now() + BUDGET
 
-  const results = await Promise.all(ids.map(id => benchModel(client, id, deadline)))
+  // 串行：一次只打一个模型，不触发厂商的并发限额，也让每个数字都干净。
+  const results = []
+  for (const id of ids) {
+    results.push(await benchModel(client, id, deadline))
+  }
+
   return json({ results, at: Date.now() })
 }
