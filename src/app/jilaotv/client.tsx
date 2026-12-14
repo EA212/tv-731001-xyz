@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Heart, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
+import { Search, Play, X, Tv, Heart, Check, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
@@ -357,11 +357,13 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [autoSearch])
 
   // 进入影展即切换上下文：URL 只表达影展，不带搜索词，也不带上一步的详情线索。
-  const openSpace = useCallback(() => updateParams(p => {
+  // 传入主题即直接开搜（相似推荐复用同一入口，不再另起一套）。
+  const openSpace = useCallback((value?: string) => updateParams(p => {
     clearShareParams(p)
     p.delete('q')
-    p.delete('topic')
     p.set('space', '1')
+    if (value) p.set('topic', value)
+    else p.delete('topic')
   }), [updateParams])
   usePullToContinue(openSpace, !spaceOpen && !showDetail, pullHint)
   const closeSpace = useCallback(() => updateParams(p => {
@@ -577,6 +579,14 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     pushHistory(syncSnapshot())
   }, [currentGroup, activeEpisode])
 
+  /** 相似推荐：把片名当主题带进影展，复用既有入口与关闭逻辑。 */
+  const openSimilar = useCallback(() => {
+    const name = currentGroup?.name?.trim()
+    if (!name) return
+    openSpace(name)
+    closeDetail()
+  }, [currentGroup, openSpace, closeDetail])
+
   const castVideo = useCallback(() => {
     const video = document.querySelector<HTMLVideoElement & {
       webkitShowPlaybackTargetPicker?: () => void
@@ -601,7 +611,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           <span className="brand-tag">MAX</span>
         </div>
         <div className="nav-actions">
-          <button type="button" className="space-entry" onClick={openSpace} aria-label="AI 策展空间">
+          <button type="button" className="space-entry" onClick={() => openSpace()} aria-label="AI 策展空间">
             <Sparkles className="w-4 h-4" /> AI 策展空间 <ChevronRight className="w-4 h-4" />
           </button>
           <NavMenu
@@ -726,16 +736,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
                 <div className="video-meta">正在播放：<strong>{currentSource?.site_name ?? '—'}</strong></div>
               </div>
               <div className="video-actions">
-                <button
-                  type="button"
-                  className="btn-fav"
-                  data-on={favorited ? '' : undefined}
-                  aria-pressed={favorited}
-                  onClick={toggleFav}
-                >
-                  <Heart className="w-4 h-4" fill={favorited ? 'currentColor' : 'none'} aria-hidden />
-                  {favorited ? '已收藏' : '收藏'}
-                </button>
                 <button type="button" className="btn-cast" onClick={castVideo}>
                   <Tv className="w-4 h-4" /> 一键投屏
                 </button>
@@ -743,6 +743,26 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
             </div>
 
             <div className="player-box"><div id="dplayer" /></div>
+
+            {/* 线路选择上方：收藏只看图标，颜色与形状同时变化 */}
+            <div className="detail-tools">
+              <button
+                type="button"
+                className="fav-btn"
+                data-on={favorited ? '' : undefined}
+                aria-pressed={favorited}
+                aria-label={favorited ? '取消收藏' : '收藏'}
+                onClick={toggleFav}
+              >
+                <span className="fav-icon" aria-hidden>
+                  <Heart className="fav-heart" fill={favorited ? 'currentColor' : 'none'} />
+                  {favorited && <Check className="fav-check" strokeWidth={3.4} />}
+                </span>
+              </button>
+              <button type="button" className="btn-similar" onClick={openSimilar}>
+                <Sparkles className="w-4 h-4" /> 相似推荐
+              </button>
+            </div>
 
             <div className="controls-area">
               <div className="control-block">

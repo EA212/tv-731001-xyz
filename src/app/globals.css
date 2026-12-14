@@ -10,6 +10,7 @@
   --text-dim: #9b9b9b;
   --border: rgba(255, 255, 255, 0.1);
   --accent: #e50914;
+  --fav: #ff4d4f;
   --success: #46d369;
   --warning: #e5a00d;
   --radius: 8px;
@@ -306,25 +307,50 @@ input { font: inherit; }
   border-radius: var(--radius-sm);
   white-space: nowrap;
 }
-/* 详情页右上角：收藏与投屏并排，收藏是状态型按钮，按下后保持高亮 */
+/* 详情页右上角：一键投屏 */
 .video-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.btn-fav {
+/* 播放器下方、线路选择上方：收藏（纯图标）+ 相似推荐 */
+.detail-tools { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
+.fav-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-dim);
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+.fav-btn:hover { color: var(--text); border-color: var(--accent); }
+.fav-btn:focus-visible, .btn-similar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 已收藏：红色 + 实心 + 白色对勾——颜色与形状双重变化，不依赖辨色 */
+.fav-btn[data-on] {
+  color: var(--fav);
+  border-color: color-mix(in srgb, var(--fav) 50%, var(--border));
+  background: color-mix(in srgb, var(--fav) 10%, var(--surface));
+}
+.fav-btn[data-on]:hover { color: var(--fav); border-color: var(--fav); }
+.fav-icon { position: relative; display: grid; place-items: center; width: 22px; height: 22px; }
+.fav-heart { width: 22px; height: 22px; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.fav-btn[data-on] .fav-heart { transform: scale(1.04); }
+.fav-check { position: absolute; width: 11px; height: 11px; color: #fff; margin-top: 1px; }
+.btn-similar {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 16px;
+  height: 40px;
+  padding: 0 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  color: var(--text-dim);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
   white-space: nowrap;
-  transition: color 0.18s, border-color 0.18s;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
 }
-.btn-fav:hover { color: var(--text); border-color: var(--accent); }
-.btn-fav[data-on] {
-  color: #f87171;
-  border-color: color-mix(in srgb, #f87171 45%, var(--border));
-}
-.btn-fav[data-on]:hover { color: #f87171; border-color: #f87171; }
+.btn-similar:hover { border-color: var(--accent); }
+.btn-similar svg { color: var(--accent); }
 .player-box {
   width: 100%;
   aspect-ratio: 16 / 9;
