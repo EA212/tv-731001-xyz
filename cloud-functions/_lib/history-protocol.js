@@ -66,14 +66,15 @@ export function isUid(uid) {
 
 /**
  * 只放行符合线格式的行；脏行丢弃，不做猜测性修复。
- * 格式：天 2 位、分钟 1~2 位、集 1~2 位，均为 base36 大写；片名放最后。
+ * 格式：天 2 位（base62，区分大小写 0-9 A-Z a-z）、分钟 1~2 位、
+ * 集 1~2 位（均为 base36 大写）、收藏 0/1；片名放最后。
  */
 export function normalizeHistory(text) {
   const lines = []
   for (const raw of text.split('\n')) {
     const line = raw.trim()
     if (!line || line.length > MAX_LINE_LENGTH) continue
-    if (!/^[0-9A-Z]{2}\|[0-9A-Z]{1,2}\|[0-9A-Z]{1,2}\|/.test(line)) continue
+    if (!/^[0-9A-Za-z]{2}\|[0-9A-Z]{1,2}\|[0-9A-Z]{1,2}\|[01]\|/.test(line)) continue
     lines.push(line)
     if (lines.length >= MAX_ENTRIES) break
   }

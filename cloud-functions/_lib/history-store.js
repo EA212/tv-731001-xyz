@@ -10,7 +10,12 @@
  * 否则客户端合并后会拿旧集合覆盖新集合。写入本身就是主存储，无需额外参数。
  */
 
-export const STORE_NAME = 'jilaotv-history'
+/**
+ * v2：天字段从 base36 改为 base62（区分大小写），线格式不兼容旧数据，
+ * 直接换命名空间重新开始；旧命名空间 jilaotv-history 成为废弃数据，
+ * 可在控制台整体删除。
+ */
+export const STORE_NAME = 'jilaotv-history-v2'
 const KEY_PREFIX = 'h_'
 
 const keyFor = uid => `${KEY_PREFIX}${uid}`

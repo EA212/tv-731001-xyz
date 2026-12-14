@@ -1,30 +1,33 @@
 /**
  * 观看记录的线格式（KV value）：一行一部片，字段用 | 分隔。
  *
- *   N8|3H|0|1|流浪地球2
+ *   PV|3H|0|1|流浪地球2
  *   └┬┘ └┬┘ │ │  └────┬────┘
  *    │   │  │ │       └ 片名，固定最后（可能含 |，解析只切前 4 刀）
  *    │   │  │ └ 是否收藏，1 位：0 否 / 1 是
  *    │   │  └ 第几集，base36 一位，0 == 正片
  *    │   └ 第几分钟，base36（两位上限 1295 分钟 = 21.6 小时）
- *    └ 天序号对 1296 取模，base36 两位
+ *    └ 哪天看的：UTC 天序号对 3844 取模，base62 两位（0-9、A-Z、a-z，区分大小写）
  *
- * 收藏只占一个字符，跟着记录走：收藏一部片就是给它那一行把 0 改成 1，
- * 不再单独开一条 KV。旧的四字段行（没有收藏位）仍然可读，按未收藏处理。
+ * 收藏只占一个字符，跟着记录走：收藏一部片就是给它那一行把 0 改成 1。
  *
- * 为什么不用毫秒时间戳：1266 个字符值构成 1296 天循环，而过期阈值只有 30 天，
- * 余量 3.5 年——即使清理任务长期停跑，回算也不会错位。
+ * 时间基准：Unix 纪元（1970-01-01 UTC）起的天数。写入时对 3844 取模，
+ * 读取时用「今天」的天序号减去余数再取模，得到多少天前。
+ * base62 区分大小写，两位 = 62² = 3844 个取值（≈10.5 年循环）；
+ * 过期阈值 365 天，远小于循环，余数不会歧义。
  * 单条 24 B，200 条约 4.8 KB，一次读写即可取回全部。
  */
 
 const BASE = 36
-const CYCLE = BASE * BASE
-const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const BASE62 = 62
+/** 两位 base62 的取值空间，即天数循环周期。 */
+export const CYCLE = BASE62 * BASE62
+const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 
 /** 单用户记录上限：读取可行性边界，不是存储边界（KV 单值 25 MB）。 */
 export const KV_LIMIT = 200
 /** 超过该天数视为过期，读取时直接丢弃，不做定时清理。 */
-export const EXPIRE_DAYS = 30
+export const EXPIRE_DAYS = 365
 /** 片名最大长度：采集站偶有超长标题，截断避免单行失控。 */
 const MAX_NAME_LENGTH = 60
 
@@ -44,23 +47,23 @@ export function utcDay(at: number = Date.now()): number {
   return Math.floor(at / 86_400_000)
 }
 
-function toBase36(value: number, pad = 0): string {
+function encodeDigits(value: number, radix: number, pad = 0): string {
   let n = Math.max(0, Math.floor(value))
   let out = ''
   do {
-    out = DIGITS[n % BASE] + out
-    n = Math.floor(n / BASE)
+    out = DIGITS[n % radix] + out
+    n = Math.floor(n / radix)
   } while (n > 0)
   return out.padStart(pad, '0')
 }
 
-function fromBase36(text: string): number {
+function decodeDigits(text: string, radix: number): number {
   if (!text) return -1
   let value = 0
   for (const char of text) {
     const digit = DIGITS.indexOf(char)
-    if (digit < 0) return -1
-    value = value * BASE + digit
+    if (digit < 0 || digit >= radix) return -1
+    value = value * radix + digit
   }
   return value
 }
@@ -78,9 +81,9 @@ export function encodeHistory(entries: readonly KvEntry[], today: number = utcDa
     const day = entry.day > 0 ? entry.day : today
     lines.push(
       [
-        toBase36(day % CYCLE, 2),
-        toBase36(entry.minute),
-        toBase36(entry.episode),
+        encodeDigits(day % CYCLE, BASE62, 2),
+        encodeDigits(entry.minute, BASE),
+        encodeDigits(entry.episode, BASE),
         entry.fav ? '1' : '0',
         name
       ].join('|')
@@ -115,19 +118,16 @@ export function decodeHistory(text: string | null | undefined, today: number = u
 
   for (const line of text.split('\n')) {
     if (!line) continue
+    // 字段数不对就是脏行或别的格式，整行丢弃，不做猜测性修复。
     const parts = line.split('|', 5)
-    // 四字段是旧格式（无收藏位），五字段是当前格式；其余整行丢弃，不做猜测性修复。
-    if (parts.length < 4) continue
+    if (parts.length !== 5) continue
 
-    const [rawDay, rawMinute, rawEpisode] = parts
-    const hasFav = parts.length === 5
-    const rawFav = hasFav ? parts[3] : ''
-    const rawName = hasFav ? parts[4] : parts[3]
-    if (rawDay.length !== 2 || (hasFav && rawFav !== '0' && rawFav !== '1')) continue
+    const [rawDay, rawMinute, rawEpisode, rawFav, rawName] = parts
+    if (rawDay.length !== 2 || (rawFav !== '0' && rawFav !== '1')) continue
 
-    const dayMod = fromBase36(rawDay)
-    const minute = fromBase36(rawMinute)
-    const episode = fromBase36(rawEpisode)
+    const dayMod = decodeDigits(rawDay, BASE62)
+    const minute = decodeDigits(rawMinute, BASE)
+    const episode = decodeDigits(rawEpisode, BASE)
     const name = sanitizeName(rawName)
     if (dayMod < 0 || minute < 0 || episode < 0 || !name) continue
 
