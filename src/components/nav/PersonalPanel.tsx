@@ -38,8 +38,8 @@ interface PersonalPanelProps {
 /**
  * 个人浮层：历史、收藏、搜索记录共用一页，用标题旁的标签切换。
  *
- * 页头（标签与断点续播）固定，只有下面的列表滚动——
- * 记录一多，最常点的"切到收藏"不该被顶出可视区。
+ * 页头（标签与断点续播）和页脚（清空）都固定，只有中间的列表滚动——
+ * 记录一多，最常用的「切到收藏」和「清空」都不该被滚出可视区。
  */
 export function PersonalPanel({ onOpen, onSearchSelect }: PersonalPanelProps) {
   const [tab, setTab] = useState<Tab>('watch')

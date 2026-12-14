@@ -711,12 +711,17 @@ input { font: inherit; }
   background: var(--accent);
   color: #fff;
 }
+/* 个人浮层：页脚吸底，与页头 sticky 对称，列表再长也随时能点「清空」 */
 .panel-footer {
+  position: sticky;
+  bottom: -18px;
+  z-index: 3;
   display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
-  padding-top: 12px;
+  margin: 12px -18px -18px;
+  padding: 12px 18px 18px;
   border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 
 /* 开关：原生 checkbox 保留键盘与读屏语义，视觉交给相邻轨道 */
