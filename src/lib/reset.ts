@@ -1,6 +1,6 @@
 'use client'
 
-import { FAVORITES_SYNC_COOKIE, SYNC_COOKIE, UID_COOKIE } from './uid'
+import { SYNC_COOKIE, UID_COOKIE } from './uid'
 
 /**
  * 全量重置：把站点在这台浏览器上留下的东西一次抹掉，回到「第一次访问」的状态。
@@ -16,8 +16,8 @@ import { FAVORITES_SYNC_COOKIE, SYNC_COOKIE, UID_COOKIE } from './uid'
  * 重置数据不该顺带把用户再锁在门外一次。想回到未解锁状态，只能等它自然过期。
  */
 
-/** 脚本可写的 Cookie：uid 是签名身份，sl / fl 是两条同步通道各自的限流时刻。 */
-const RESET_COOKIES = [UID_COOKIE, SYNC_COOKIE, FAVORITES_SYNC_COOKIE]
+/** 脚本可写的 Cookie：uid 是签名身份，sl 是同步通道的限流时刻。 */
+const RESET_COOKIES = [UID_COOKIE, SYNC_COOKIE]
 
 function expireCookie(name: string): void {
   // Cookie 的身份是 (name, domain, path)：这里都写在 Path=/，删除也必须带同一个 path。

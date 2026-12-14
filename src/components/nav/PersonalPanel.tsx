@@ -6,11 +6,17 @@ import type { KeyboardEvent } from 'react'
 import { Clock3, Film, Heart, Search, X } from 'lucide-react'
 import { clearSearchHistory, removeSearch, useSearchHistory } from '../../lib/search-history'
 import type { SearchEntry } from '../../lib/search-history'
-import { clearHistory, removeEntry, useWatchHistory } from '../../lib/watch-history'
+import {
+  clearHistory,
+  mergeRemote,
+  removeEntry,
+  syncSnapshot,
+  toggleFavorite,
+  useFavorites,
+  useWatchHistory
+} from '../../lib/watch-history'
 import type { WatchEntry } from '../../lib/watch-history'
-import { clearFavorites, removeFavorite, toggleFavorite, useFavorites } from '../../lib/favorites'
-import type { FavoriteEntry } from '../../lib/favorites'
-import { queueFavoritesSync, syncFavoritesFromCloud } from '../../lib/favorites/sync'
+import { pullHistory, pushHistory } from '../../lib/history/sync'
 import { setResume, usePreferences } from '../../lib/prefs'
 import { formatRelativeTime } from '../../lib/format'
 
@@ -55,9 +61,9 @@ export function PersonalPanel({ onOpen, onSearchSelect }: PersonalPanelProps) {
     tabRefs.current[next]?.focus()
   }
 
-  // 切到收藏时才拉云端备份：打开「我的」不一定是要看收藏，少打一次接口。
+  // 切到收藏时拉一次云端：收藏位就在历史记录里，一次拉取补齐两者。
   useEffect(() => {
-    if (tab === 'favorites') syncFavoritesFromCloud()
+    if (tab === 'favorites') void pullHistory().then(mergeRemote)
   }, [tab])
 
   return (
@@ -115,7 +121,7 @@ export function PersonalPanel({ onOpen, onSearchSelect }: PersonalPanelProps) {
         aria-labelledby={`${baseId}-tab-favorites`}
         hidden={tab !== 'favorites'}
       >
-        <FavoritesSection onOpen={onOpen} onSelect={onSearchSelect} />
+        <FavoritesSection onOpen={onOpen} />
       </div>
       <div
         role="tabpanel"
@@ -131,20 +137,12 @@ export function PersonalPanel({ onOpen, onSearchSelect }: PersonalPanelProps) {
 
 function WatchSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
   const entries = useWatchHistory()
-  const favorites = useFavorites()
-  // 一次订阅换成一个集合，避免每行各订一次收藏表。
-  const favNames = new Set(favorites.map(item => item.name))
 
   return entries.length > 0 ? (
     <>
       <ul className="history-list">
         {entries.map(entry => (
-          <HistoryRow
-            key={entry.id}
-            entry={entry}
-            favorited={favNames.has(entry.name)}
-            onOpen={onOpen}
-          />
+          <FilmRow key={entry.id} entry={entry} mode="history" onOpen={onOpen} />
         ))}
       </ul>
       <div className="panel-footer">
@@ -161,124 +159,21 @@ function WatchSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
   )
 }
 
-/**
- * 收藏只是一组片名，影片信息（封面、线路、进度）从观看记录里取。
- * 同一部片在历史里已有记录，就没有必要为收藏再抓一遍数据。
- */
-function FavoritesSection({
-  onOpen,
-  onSelect
-}: {
-  onOpen: (entry: WatchEntry) => void
-  onSelect: (term: string) => void
-}) {
+/** 收藏就是历史里带标记的那些记录：同一份数据，换一个视角。 */
+function FavoritesSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
   const entries = useFavorites()
-  const history = useWatchHistory()
-  const films = new Map(history.map(item => [item.name, item]))
-
-  const clearAll = () => {
-    clearFavorites()
-    queueFavoritesSync()
-  }
 
   return entries.length > 0 ? (
-    <>
-      <ul className="history-list">
-        {entries.map(entry => (
-          <FavoriteRow
-            key={entry.name}
-            entry={entry}
-            film={films.get(entry.name)}
-            onOpen={onOpen}
-            onSelect={onSelect}
-          />
-        ))}
-      </ul>
-      <div className="panel-footer">
-        <button type="button" className="panel-danger" onClick={clearAll}>
-          清空收藏
-        </button>
-      </div>
-    </>
+    <ul className="history-list">
+      {entries.map(entry => (
+        <FilmRow key={entry.id} entry={entry} mode="favorite" onOpen={onOpen} />
+      ))}
+    </ul>
   ) : (
     <p className="panel-empty">
       <Heart className="w-4 h-4" aria-hidden />
       暂无收藏，在历史或播放页点爱心即可加入
     </p>
-  )
-}
-
-function FavoriteRow({
-  entry,
-  film,
-  onOpen,
-  onSelect
-}: {
-  entry: FavoriteEntry
-  film?: WatchEntry
-  onOpen: (entry: WatchEntry) => void
-  onSelect: (term: string) => void
-}) {
-  // 有观看记录就直接进详情；只有片名（云端回填、历史已清）才退回按名搜索。
-  const percent =
-    film && film.duration > 0 && !film.completed
-      ? Math.min(100, Math.max(1, Math.round((film.position / film.duration) * 100)))
-      : 0
-
-  const subtitle = film
-    ? film.completed
-      ? '已看完'
-      : percent > 0
-        ? `${film.episodeName} · 已看 ${percent}%`
-        : film.episodeName
-    : entry.at > 0
-      ? formatRelativeTime(entry.at)
-      : '云端同步'
-
-  return (
-    <li className="history-item">
-      <button
-        type="button"
-        className="history-main"
-        onClick={() => (film ? onOpen(film) : onSelect(entry.name))}
-      >
-        <span className="history-thumb">
-          <Film className="history-thumb-fallback" aria-hidden />
-          {film?.pic ? (
-            <img
-              src={film.pic}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={event => { event.currentTarget.style.display = 'none' }}
-            />
-          ) : null}
-          {percent > 0 && (
-            <span className="history-thumb-bar">
-              <span style={{ width: `${percent}%` }} />
-            </span>
-          )}
-        </span>
-        <span className="history-info">
-          <span className="history-name">{entry.name}</span>
-          <span className="history-sub">{subtitle}</span>
-          {film ? <span className="history-sub">{film.siteName}</span> : null}
-        </span>
-      </button>
-      <button
-        type="button"
-        className="history-fav"
-        data-on
-        aria-label={`取消收藏 ${entry.name}`}
-        onClick={() => {
-          removeFavorite(entry.name)
-          queueFavoritesSync()
-        }}
-      >
-        <Heart className="w-4 h-4" fill="currentColor" aria-hidden />
-      </button>
-    </li>
   )
 }
 
@@ -330,13 +225,17 @@ function SearchRow({ entry, onSelect }: { entry: SearchEntry; onSelect: (term: s
   )
 }
 
-function HistoryRow({
+/**
+ * 历史与收藏共用一行：收藏只是记录上的一个标志位，不另存数据。
+ * 收藏视图里爱心本身就是取消按钮，不再重复放一个 ×。
+ */
+function FilmRow({
   entry,
-  favorited,
+  mode,
   onOpen
 }: {
   entry: WatchEntry
-  favorited: boolean
+  mode: 'history' | 'favorite'
   onOpen: (entry: WatchEntry) => void
 }) {
   const percent =
@@ -348,7 +247,14 @@ function HistoryRow({
     ? '已看完'
     : percent > 0
       ? `${entry.episodeName} · 已看 ${percent}%`
-      : entry.episodeName
+      : mode === 'favorite'
+        ? '已收藏'
+        : entry.episodeName
+
+  const toggle = () => {
+    toggleFavorite(entry)
+    pushHistory(syncSnapshot())
+  }
 
   return (
     <li className="history-item">
@@ -375,31 +281,32 @@ function HistoryRow({
           <span className="history-name">{entry.name}</span>
           <span className="history-sub">{subtitle}</span>
           <span className="history-sub">
-            {formatRelativeTime(entry.updatedAt)} · {entry.siteName}
+            {mode === 'history'
+              ? `${formatRelativeTime(entry.updatedAt)} · ${entry.siteName}`
+              : entry.siteName || '云端同步'}
           </span>
         </span>
       </button>
       <button
         type="button"
         className="history-fav"
-        data-on={favorited ? '' : undefined}
-        aria-pressed={favorited}
-        aria-label={favorited ? `取消收藏 ${entry.name}` : `收藏 ${entry.name}`}
-        onClick={() => {
-          toggleFavorite(entry.name)
-          queueFavoritesSync()
-        }}
+        data-on={entry.fav ? '' : undefined}
+        aria-pressed={entry.fav}
+        aria-label={entry.fav ? `取消收藏 ${entry.name}` : `收藏 ${entry.name}`}
+        onClick={toggle}
       >
-        <Heart className="w-4 h-4" fill={favorited ? 'currentColor' : 'none'} aria-hidden />
+        <Heart className="w-4 h-4" fill={entry.fav ? 'currentColor' : 'none'} aria-hidden />
       </button>
-      <button
-        type="button"
-        className="history-remove"
-        aria-label={`移除 ${entry.name}`}
-        onClick={() => removeEntry(entry.id)}
-      >
-        <X className="w-4 h-4" aria-hidden />
-      </button>
+      {mode === 'history' && (
+        <button
+          type="button"
+          className="history-remove"
+          aria-label={`移除 ${entry.name}`}
+          onClick={() => removeEntry(entry.id)}
+        >
+          <X className="w-4 h-4" aria-hidden />
+        </button>
+      )}
     </li>
   )
 }

@@ -8,7 +8,6 @@ export const STORAGE_KEYS = {
   preferences: 'jltv:preferences:v1',
   watchHistory: 'jltv:watch-history:v1',
   searchHistory: 'jltv:search-history:v1',
-  favorites: 'jltv:favorites:v1',
   identity: 'jltv:identity:v1'
 } as const
 

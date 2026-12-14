@@ -14,8 +14,6 @@ export const UID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 export const UID_COOKIE = 'uid'
 /** 上次成功同步时刻的 Cookie 名，值形如 `<秒级时间戳>.<签名>`。 */
 export const SYNC_COOKIE = 'sl'
-/** 收藏那条通道的同步时刻：与 sl 分开，收藏一次不该吃掉观看历史的 10 分钟窗口。 */
-export const FAVORITES_SYNC_COOKIE = 'fl'
 
 const GROUP_SIZE = 5
 

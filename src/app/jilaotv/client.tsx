@@ -29,11 +29,11 @@ import {
   resolveResume,
   resumeHintFor,
   syncSnapshot,
+  toggleFavorite,
+  useIsFavorited,
   watchId
 } from '../../lib/watch-history'
 import { pullHistory, pushHistory } from '../../lib/history/sync'
-import { toggleFavorite, useIsFavorited } from '../../lib/favorites'
-import { queueFavoritesSync, syncFavoritesFromCloud } from '../../lib/favorites/sync'
 import type { ResumeHint, WatchContext, WatchEntry } from '../../lib/watch-history'
 import { bindPlaybackTracking, seekWhenReady } from '../../lib/playback'
 import { formatDuration } from '../../lib/format'
@@ -90,7 +90,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [resumeToast, setResumeToast] = useState('')
 
-  // 收藏只认片名：同一部片多线路、多入口都落到同一条记录上。
+  // 收藏只认片名，就是这条历史记录上的一个标志位。
   const favorited = useIsFavorited(currentGroup?.name ?? '')
 
   const pullHint = useRef<HTMLDivElement>(null)
@@ -439,8 +439,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
     // 云端备份异步回填：只补本地没有的影片，失败静默，不进首屏关键路径。
     void pullHistory().then(mergeRemote)
-    // 收藏同样后台拉一次，避免换设备后这里显示未收藏。
-    syncFavoritesFromCloud()
 
     speedAbort.current?.abort()
     const ctrl = new AbortController()
@@ -559,12 +557,25 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setCurrentUrl(episode.url)
   }, [])
 
-  /** 详情页的爱心：本地立即生效，云端按 10 分钟梯度在后台补写。 */
+  /**
+   * 详情页的爱心：翻这条观看记录上的收藏位，本地立即生效。
+   * 没播放过也能收藏——会建一条 0 进度的记录当书签。
+   */
   const toggleFav = useCallback(() => {
-    if (!currentGroup?.name) return
-    toggleFavorite(currentGroup.name)
-    queueFavoritesSync()
-  }, [currentGroup?.name])
+    const source = currentGroup?.sources[0]
+    if (!currentGroup?.name || !source) return
+    toggleFavorite({
+      id: watchId(source.site_key, source.vod_id),
+      name: currentGroup.name,
+      pic: currentGroup.pic,
+      siteKey: source.site_key,
+      vodId: source.vod_id,
+      siteName: source.site_name,
+      episodeIndex: activeEpisode.index,
+      episodeName: activeEpisode.name
+    })
+    pushHistory(syncSnapshot())
+  }, [currentGroup, activeEpisode])
 
   const castVideo = useCallback(() => {
     const video = document.querySelector<HTMLVideoElement & {

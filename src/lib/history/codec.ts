@@ -1,16 +1,20 @@
 /**
  * 观看记录的线格式（KV value）：一行一部片，字段用 | 分隔。
  *
- *   N8|3H|0|流浪地球2
- *   └┬┘ └┬┘ │  └────┬────┘
- *    │   │  │       └ 片名，固定最后（可能含 |，解析只切前 3 刀）
+ *   N8|3H|0|1|流浪地球2
+ *   └┬┘ └┬┘ │ │  └────┬────┘
+ *    │   │  │ │       └ 片名，固定最后（可能含 |，解析只切前 4 刀）
+ *    │   │  │ └ 是否收藏，1 位：0 否 / 1 是
  *    │   │  └ 第几集，base36 一位，0 == 正片
  *    │   └ 第几分钟，base36（两位上限 1295 分钟 = 21.6 小时）
  *    └ 天序号对 1296 取模，base36 两位
  *
+ * 收藏只占一个字符，跟着记录走：收藏一部片就是给它那一行把 0 改成 1，
+ * 不再单独开一条 KV。旧的四字段行（没有收藏位）仍然可读，按未收藏处理。
+ *
  * 为什么不用毫秒时间戳：1266 个字符值构成 1296 天循环，而过期阈值只有 30 天，
  * 余量 3.5 年——即使清理任务长期停跑，回算也不会错位。
- * 单条 22 B，200 条约 4.4 KB，一次读写即可取回全部。
+ * 单条 24 B，200 条约 4.8 KB，一次读写即可取回全部。
  */
 
 const BASE = 36
@@ -31,6 +35,8 @@ export interface KvEntry {
   minute: number
   /** 第几集，0 == 正片。 */
   episode: number
+  /** 是否收藏：与观看进度共用同一条记录。 */
+  fav: boolean
   name: string
 }
 
@@ -75,6 +81,7 @@ export function encodeHistory(entries: readonly KvEntry[], today: number = utcDa
         toBase36(day % CYCLE, 2),
         toBase36(entry.minute),
         toBase36(entry.episode),
+        entry.fav ? '1' : '0',
         name
       ].join('|')
     )
@@ -88,9 +95,16 @@ export function dedupeEntries(entries: readonly KvEntry[]): KvEntry[] {
   const byName = new Map<string, KvEntry>()
   for (const entry of entries) {
     const prev = byName.get(entry.name)
-    if (!prev || entry.day > prev.day || (entry.day === prev.day && entry.minute > prev.minute)) {
+    if (!prev) {
       byName.set(entry.name, entry)
+      continue
     }
+    const latest =
+      entry.day > prev.day || (entry.day === prev.day && entry.minute > prev.minute)
+        ? entry
+        : prev
+    // 收藏是"或"：任一设备收藏过就算收藏，不因另一台设备进度更靠前而丢失。
+    byName.set(entry.name, { ...latest, fav: latest.fav || prev.fav || entry.fav })
   }
   return [...byName.values()].sort((a, b) => b.day - a.day || b.minute - a.minute)
 }
@@ -101,12 +115,15 @@ export function decodeHistory(text: string | null | undefined, today: number = u
 
   for (const line of text.split('\n')) {
     if (!line) continue
-    const parts = line.split('|', 4)
-    // 字段不足说明是脏行或未来格式，整行丢弃，不做猜测性修复。
+    const parts = line.split('|', 5)
+    // 四字段是旧格式（无收藏位），五字段是当前格式；其余整行丢弃，不做猜测性修复。
     if (parts.length < 4) continue
 
-    const [rawDay, rawMinute, rawEpisode, rawName] = parts
-    if (rawDay.length !== 2) continue
+    const [rawDay, rawMinute, rawEpisode] = parts
+    const hasFav = parts.length === 5
+    const rawFav = hasFav ? parts[3] : ''
+    const rawName = hasFav ? parts[4] : parts[3]
+    if (rawDay.length !== 2 || (hasFav && rawFav !== '0' && rawFav !== '1')) continue
 
     const dayMod = fromBase36(rawDay)
     const minute = fromBase36(rawMinute)
@@ -116,7 +133,7 @@ export function decodeHistory(text: string | null | undefined, today: number = u
 
     const gap = (today - dayMod + CYCLE) % CYCLE
     if (gap > EXPIRE_DAYS) continue
-    out.push({ day: today - gap, minute, episode, name })
+    out.push({ day: today - gap, minute, episode, fav: rawFav === '1', name })
   }
 
   return dedupeEntries(out).slice(0, KV_LIMIT)
