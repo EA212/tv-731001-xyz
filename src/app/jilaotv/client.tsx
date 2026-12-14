@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
+import { Search, Play, X, Tv, Heart, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
@@ -32,6 +32,8 @@ import {
   watchId
 } from '../../lib/watch-history'
 import { pullHistory, pushHistory } from '../../lib/history/sync'
+import { toggleFavorite, useIsFavorited } from '../../lib/favorites'
+import { queueFavoritesSync, syncFavoritesFromCloud } from '../../lib/favorites/sync'
 import type { ResumeHint, WatchContext, WatchEntry } from '../../lib/watch-history'
 import { bindPlaybackTracking, seekWhenReady } from '../../lib/playback'
 import { formatDuration } from '../../lib/format'
@@ -87,6 +89,9 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [currentUrl, setCurrentUrl] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [resumeToast, setResumeToast] = useState('')
+
+  // 收藏只认片名：同一部片多线路、多入口都落到同一条记录上。
+  const favorited = useIsFavorited(currentGroup?.name ?? '')
 
   const pullHint = useRef<HTMLDivElement>(null)
   const dplayerRef = useRef<DPlayerInstance | null>(null)
@@ -434,6 +439,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
     // 云端备份异步回填：只补本地没有的影片，失败静默，不进首屏关键路径。
     void pullHistory().then(mergeRemote)
+    // 收藏同样后台拉一次，避免换设备后这里显示未收藏。
+    syncFavoritesFromCloud()
 
     speedAbort.current?.abort()
     const ctrl = new AbortController()
@@ -551,6 +558,13 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setActiveEpisode({ index, name: episode.name })
     setCurrentUrl(episode.url)
   }, [])
+
+  /** 详情页的爱心：本地立即生效，云端按 10 分钟梯度在后台补写。 */
+  const toggleFav = useCallback(() => {
+    if (!currentGroup?.name) return
+    toggleFavorite(currentGroup.name)
+    queueFavoritesSync()
+  }, [currentGroup?.name])
 
   const castVideo = useCallback(() => {
     const video = document.querySelector<HTMLVideoElement & {
@@ -700,9 +714,21 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
                 <h1 className="video-title">{currentGroup.name}</h1>
                 <div className="video-meta">正在播放：<strong>{currentSource?.site_name ?? '—'}</strong></div>
               </div>
-              <button type="button" className="btn-cast" onClick={castVideo}>
-                <Tv className="w-4 h-4" /> 一键投屏
-              </button>
+              <div className="video-actions">
+                <button
+                  type="button"
+                  className="btn-fav"
+                  data-on={favorited ? '' : undefined}
+                  aria-pressed={favorited}
+                  onClick={toggleFav}
+                >
+                  <Heart className="w-4 h-4" fill={favorited ? 'currentColor' : 'none'} aria-hidden />
+                  {favorited ? '已收藏' : '收藏'}
+                </button>
+                <button type="button" className="btn-cast" onClick={castVideo}>
+                  <Tv className="w-4 h-4" /> 一键投屏
+                </button>
+              </div>
             </div>
 
             <div className="player-box"><div id="dplayer" /></div>

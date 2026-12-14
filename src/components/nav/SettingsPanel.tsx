@@ -13,6 +13,8 @@ import {
 import { MODELS } from '../../lib/models'
 import { setModel, setTheme, usePreferences } from '../../lib/prefs'
 import { resetAndReload } from '../../lib/reset'
+import { useUid } from '../../lib/identity'
+import { IdentityField } from './IdentityField'
 
 const CONFIRM_WINDOW_MS = 4_000
 
@@ -22,6 +24,7 @@ const CONFIRM_WINDOW_MS = 4_000
  */
 export function SettingsPanel() {
   const preferences = usePreferences()
+  const uid = useUid()
   const [confirming, setConfirming] = useState(false)
   const confirmTimer = useRef<number | null>(null)
 
@@ -173,6 +176,11 @@ export function SettingsPanel() {
         <p className="sr-only" role="status" aria-live="polite">
           {announcement}
         </p>
+      </div>
+
+      <div className="panel-section">
+        <div className="panel-label">身份</div>
+        <IdentityField uid={uid} />
       </div>
 
       <div className="panel-section">

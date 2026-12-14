@@ -4,6 +4,7 @@ import { createStoredState, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
 import { UID_COOKIE, generateUid, parseUid, type UidParseResult } from './uid'
 import { resetSync } from './history/sync'
+import { resetFavoritesSync } from './favorites/sync'
 
 export { formatUid, normalizeUid, parseUid } from './uid'
 export type { UidParseResult } from './uid'
@@ -111,6 +112,7 @@ export async function adoptUid(raw: string): Promise<UidParseResult> {
 
   identityStore.set({ uid: parsed.uid, since: Math.floor(Date.now() / 1000) })
   resetSync()
+  resetFavoritesSync()
   return parsed
 }
 

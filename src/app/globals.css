@@ -306,6 +306,25 @@ input { font: inherit; }
   border-radius: var(--radius-sm);
   white-space: nowrap;
 }
+/* 详情页右上角：收藏与投屏并排，收藏是状态型按钮，按下后保持高亮 */
+.video-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.btn-fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  white-space: nowrap;
+  transition: color 0.18s, border-color 0.18s;
+}
+.btn-fav:hover { color: var(--text); border-color: var(--accent); }
+.btn-fav[data-on] {
+  color: #f87171;
+  border-color: color-mix(in srgb, #f87171 45%, var(--border));
+}
+.btn-fav[data-on]:hover { color: #f87171; border-color: #f87171; }
 .player-box {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -480,6 +499,17 @@ input { font: inherit; }
   gap: 12px;
   margin-bottom: 14px;
 }
+/* 个人浮层：标签行吸顶，记录再多也不会把「收藏」顶出可视区 */
+.panel-sticky {
+  position: sticky;
+  /* 浮层有 18px 内边距：向上多贴这一截，滚动内容才不会从头部上方露出来 */
+  top: -18px;
+  z-index: 3;
+  margin: -18px -18px 4px;
+  padding: 18px 18px 10px;
+  background: var(--surface);
+}
+.panel-sticky .panel-head { margin-bottom: 0; }
 /* 个人浮层的两个页签：选中态用下划线，未选中保持文字按钮形态 */
 .panel-tabs { display: flex; align-items: center; gap: 12px; margin-left: -1px; }
 .panel-tab {
@@ -813,6 +843,23 @@ input { font: inherit; }
 .history-item:hover .history-remove,
 .history-remove:focus-visible { opacity: 1; }
 .history-remove:hover { background: var(--surface); color: var(--text); }
+/* 爱心常驻在历史行上：收藏只是给这部片加一个键，不另起一份数据 */
+.history-fav {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-dim);
+  opacity: 0;
+  transition: opacity 0.15s, background-color 0.15s, color 0.15s;
+}
+.history-item:hover .history-fav,
+.history-fav:focus-visible,
+.history-fav[data-on] { opacity: 1; }
+.history-fav[data-on] { color: #f87171; }
+.history-fav:hover { background: var(--surface); }
 
 /* ============ 搜索记录 ============ */
 .search-history-icon {
@@ -825,6 +872,8 @@ input { font: inherit; }
   background: var(--surface-2);
   color: var(--text-dim);
 }
+/* 收藏用实心爱心与暖色，和搜索记录的中性图标区分开 */
+.panel-section .identity { margin-bottom: 0; }
 .panel-empty {
   display: flex;
   align-items: center;
@@ -838,6 +887,7 @@ input { font: inherit; }
 
 @media (hover: none) {
   .history-remove { opacity: 0.65; }
+  .history-fav { opacity: 0.65; }
 }
 
 /* 续播提示：贴在播放器底部，不拦点击 */
@@ -865,6 +915,7 @@ input { font: inherit; }
   .hero-desc { -webkit-line-clamp: 2; }
   .result-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .video-header { flex-direction: column; align-items: flex-start; }
+  .video-actions { width: 100%; justify-content: flex-start; }
   .close-btn { top: 12px; right: 12px; }
   .hot-row-nav { display: none; }
   .space-entry { padding: 8px 12px; font-size: 12px; }
