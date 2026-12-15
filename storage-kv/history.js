@@ -156,19 +156,6 @@ export async function onRequestPut(context) {
   const { uid, secret } = await identify(context)
   if (!uid) return json({ error: 'no-identity' }, 401)
 
-  const now = Date.now()
-  const lastRaw = await readSigned(readCookie(context.request, SYNC_COOKIE), secret)
-  if (lastRaw) {
-    const last = Number(lastRaw)
-    // 签名有效但时间戳不可解析，说明是异常值，直接拒绝而不是放行。
-    if (!Number.isFinite(last) || now - last < MIN_INTERVAL_MS) {
-      const retryAfter = Number.isFinite(last)
-        ? Math.max(1, Math.ceil((MIN_INTERVAL_MS - (now - last)) / 1000))
-        : 600
-      return json({ error: 'too-frequent', retryAfter }, 429)
-    }
-  }
-
   let body = ''
   try {
     body = await context.request.text()
@@ -177,8 +164,24 @@ export async function onRequestPut(context) {
   }
   if (body.length > MAX_BODY_BYTES) return json({ error: 'payload-too-large' }, 413)
 
+  const now = Date.now()
+  const history = normalize(body)
+  if (history) {
+    const lastRaw = await readSigned(readCookie(context.request, SYNC_COOKIE), secret)
+    if (lastRaw) {
+      const last = Number(lastRaw)
+      // 签名有效但时间戳不可解析，说明是异常值，直接拒绝而不是放行。
+      if (!Number.isFinite(last) || now - last < MIN_INTERVAL_MS) {
+        const retryAfter = Number.isFinite(last)
+          ? Math.max(1, Math.ceil((MIN_INTERVAL_MS - (now - last)) / 1000))
+          : 600
+        return json({ error: 'too-frequent', retryAfter }, 429)
+      }
+    }
+  }
+
   try {
-    await getKv().put(`h_${uid}`, normalize(body))
+    await getKv().put(`h_${uid}`, history)
   } catch {
     return json({ error: 'storage-unavailable' }, 503)
   }

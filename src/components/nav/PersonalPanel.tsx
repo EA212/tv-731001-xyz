@@ -7,6 +7,7 @@ import { Clock3, Film, Heart, Search, X } from 'lucide-react'
 import { clearSearchHistory, removeSearch, useSearchHistory } from '../../lib/search-history'
 import type { SearchEntry } from '../../lib/search-history'
 import {
+  clearFavorites,
   clearHistory,
   mergeRemote,
   removeEntry,
@@ -138,6 +139,11 @@ export function PersonalPanel({ onOpen, onSearchSelect }: PersonalPanelProps) {
 function WatchSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
   const entries = useWatchHistory()
 
+  const clearAll = () => {
+    clearHistory()
+    pushHistory(syncSnapshot())
+  }
+
   return entries.length > 0 ? (
     <>
       <ul className="history-list">
@@ -146,7 +152,7 @@ function WatchSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
         ))}
       </ul>
       <div className="panel-footer">
-        <button type="button" className="panel-danger" onClick={clearHistory}>
+        <button type="button" className="panel-danger" onClick={clearAll}>
           清空历史
         </button>
       </div>
@@ -163,12 +169,24 @@ function WatchSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
 function FavoritesSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
   const entries = useFavorites()
 
+  const clearAll = () => {
+    clearFavorites()
+    pushHistory(syncSnapshot())
+  }
+
   return entries.length > 0 ? (
-    <ul className="history-list">
-      {entries.map(entry => (
-        <FilmRow key={entry.id} entry={entry} mode="favorite" onOpen={onOpen} />
-      ))}
-    </ul>
+    <>
+      <ul className="history-list">
+        {entries.map(entry => (
+          <FilmRow key={entry.id} entry={entry} mode="favorite" onOpen={onOpen} />
+        ))}
+      </ul>
+      <div className="panel-footer">
+        <button type="button" className="panel-danger" onClick={clearAll}>
+          清空收藏
+        </button>
+      </div>
+    </>
   ) : (
     <p className="panel-empty">
       <Heart className="w-4 h-4" aria-hidden />

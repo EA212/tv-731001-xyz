@@ -173,16 +173,21 @@ export function removeEntry(id: string): void {
   })
 }
 
-/**
- * 清空历史时保留收藏：收藏是书签，历史是进度。
- * 留下被收藏的片，但把进度归零——"清空"清掉的是看到哪了，不是喜欢什么。
- */
+/** 清空全部观看记录。 */
 export function clearHistory(): void {
+  watchHistoryStore.reset()
+}
+
+/** 清空收藏：有观看进度的记录保留为历史，仅作书签的记录一并删除。 */
+export function clearFavorites(): void {
   watchHistoryStore.set(prev => {
-    const kept = prev.entries
-      .filter(entry => entry.fav)
-      .map(entry => ({ ...entry, position: 0, duration: 0, completed: false }))
-    return kept.length > 0 ? { entries: kept } : EMPTY
+    if (!prev.entries.some(entry => entry.fav)) return prev
+    const entries: WatchEntry[] = []
+    for (const entry of prev.entries) {
+      if (!entry.fav) entries.push(entry)
+      else if (entry.position > 0 || entry.completed) entries.push({ ...entry, fav: false })
+    }
+    return { entries }
   })
 }
 

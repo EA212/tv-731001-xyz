@@ -3,7 +3,7 @@
  *
  * 三条约束全部在服务端强制，客户端改不了：
  * 1. 身份：UID 从签名 Cookie 取，签名不对 401；前端算不出签名。
- * 2. 限流：上次成功写入时刻记在签名 Cookie `sl` 里，不足 10 分钟 429；
+ * 2. 限流：上次成功写入时刻记在签名 Cookie `sl` 里，不足 10 分钟 429（清空除外）；
  *    改时间戳会破坏签名，想拿合法签名只能等下一次真实写入。
  * 3. 载荷：行格式、条数、字节数校验，脏行丢弃而不是尝试修复。
  *
@@ -73,10 +73,6 @@ export function createHistoryHandlers(resolveStore) {
     const { uid, secret } = await identify(context)
     if (!uid) return json({ error: 'no-identity' }, 401)
 
-    const now = Date.now()
-    const retryAfter = retryAfterSeconds(now, readSigned(readCookie(context.request, SYNC_COOKIE), secret))
-    if (retryAfter > 0) return json({ error: 'too-frequent', retryAfter }, 429)
-
     let body = ''
     try {
       body = await context.request.text()
@@ -85,11 +81,18 @@ export function createHistoryHandlers(resolveStore) {
     }
     if (body.length > MAX_BODY_BYTES) return json({ error: 'payload-too-large' }, 413)
 
+    const now = Date.now()
+    const history = normalizeHistory(body)
+    if (history) {
+      const retryAfter = retryAfterSeconds(now, readSigned(readCookie(context.request, SYNC_COOKIE), secret))
+      if (retryAfter > 0) return json({ error: 'too-frequent', retryAfter }, 429)
+    }
+
     const store = await open()
     if (!store) return json({ error: 'storage-unavailable' }, 503)
 
     try {
-      await store.write(uid, normalizeHistory(body))
+      await store.write(uid, history)
     } catch {
       return json({ error: 'storage-unavailable' }, 503)
     }

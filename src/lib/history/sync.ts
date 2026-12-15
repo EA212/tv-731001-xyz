@@ -40,11 +40,9 @@ async function drain(): Promise<void> {
   }
 }
 
-/** 触发一次上行；重复调用会合并成"最后一份内容"。 */
+/** 触发一次上行；重复调用会合并成"最后一份内容"。空快照同样上行，用于清空云端。 */
 export function pushHistory(entries: readonly KvEntry[]): void {
-  const body = encodeHistory(entries)
-  if (!body) return
-  pending = body
+  pending = encodeHistory(entries)
   if (!pushing) void drain()
 }
 
