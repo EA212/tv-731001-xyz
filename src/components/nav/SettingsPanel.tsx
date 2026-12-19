@@ -17,11 +17,13 @@ import {
   setPosterLoadMode,
   setTheme,
   usePreferences,
-  type ImageSource,
   type ThemePreference
 } from '../../lib/prefs'
-import { IMAGE_LOAD_MODE_OPTIONS, IMAGE_SCENES } from '../../lib/image-loading/scenes'
-import type { ImageScene } from '../../lib/image-loading/scenes'
+import {
+  IMAGE_LOAD_MODE_OPTIONS,
+  IMAGE_SCENES,
+  IMAGE_SOURCE_OPTIONS
+} from '../../lib/image-loading/scenes'
 import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
@@ -32,15 +34,6 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: '深色' },
   { value: 'light', label: '浅色' }
 ]
-const IMAGE_SOURCE_OPTIONS: { value: ImageSource; label: string }[] = [
-  { value: 'vod', label: '图床' },
-  { value: 'tmdb', label: 'TMDB' }
-]
-
-const SCENE_LABEL = Object.fromEntries(
-  IMAGE_SCENES.map(scene => [scene.id, scene.label])
-) as Record<ImageScene, string>
-
 /** 通用二选一分段控件：主题 / 图源 / 加载方式共用。 */
 function SegmentedControl<T extends string>({
   labelledBy,
@@ -200,33 +193,30 @@ export function SettingsPanel() {
         onChange={setTheme}
       />
 
-      <div className="panel-section">
-        <div className="panel-label">{SCENE_LABEL.poster}</div>
-        <div className="panel-fields">
-          <SegmentedField
-            label="图片源"
-            value={preferences.posterImageSource}
-            options={IMAGE_SOURCE_OPTIONS}
-            onChange={setPosterImageSource}
-          />
-          <SegmentedField
-            label="加载方式"
-            value={preferences.posterLoadModes.poster}
-            options={IMAGE_LOAD_MODE_OPTIONS}
-            onChange={mode => setPosterLoadMode('poster', mode)}
-          />
-        </div>
-      </div>
-
-      <div className="panel-section">
-        <div className="panel-label">{SCENE_LABEL.search}</div>
-        <SegmentedField
-          label="加载方式"
-          value={preferences.posterLoadModes.search}
-          options={IMAGE_LOAD_MODE_OPTIONS}
-          onChange={mode => setPosterLoadMode('search', mode)}
-        />
-      </div>
+      {IMAGE_SCENES.map(scene => {
+        const sourceScene = scene.id === 'search' ? null : scene.id
+        return (
+          <div className="panel-section" key={scene.id}>
+            <div className="panel-label">{scene.label}</div>
+            <div className="panel-fields">
+              {sourceScene && (
+                <SegmentedField
+                  label="图片源"
+                  value={preferences.posterImageSources[sourceScene]}
+                  options={IMAGE_SOURCE_OPTIONS}
+                  onChange={source => setPosterImageSource(sourceScene, source)}
+                />
+              )}
+              <SegmentedField
+                label="加载方式"
+                value={preferences.posterLoadModes[scene.id]}
+                options={IMAGE_LOAD_MODE_OPTIONS}
+                onChange={mode => setPosterLoadMode(scene.id, mode)}
+              />
+            </div>
+          </div>
+        )
+      })}
 
       <div className="panel-section">
         <div className="panel-section-head">

@@ -3,11 +3,11 @@
 import { useEffect, useState } from 'react'
 import { lookupPoster, lookupVodPoster } from './poster'
 
-type PosterLookup = (name: string, signal?: AbortSignal) => Promise<string | null>
+type PosterLookup = (name: string) => Promise<string | null>
 
 /**
  * 按片名批量解析海报地址：lookup 自带缓存 / 请求合并 / TTL，
- * 本 hook 只负责组件生命周期内的竞态取消与结果回填。
+ * 本 hook 只负责组件生命周期内的结果回填，不中断共享请求。
  * 返回值 undefined 表示加载中、null 表示已确认无图、字符串为地址。
  * names 用 join 后的字符串做依赖，避免每次渲染的新数组触发重取。
  */
@@ -21,14 +21,18 @@ export function usePosterLookup(
 
   useEffect(() => {
     if (!enabled || names.length === 0) return
-    const ctrl = new AbortController()
+    let cancelled = false
     for (const name of names) {
-      lookup(name, ctrl.signal).then(url => {
-        if (ctrl.signal.aborted) return
-        setMap(prev => (prev[name] === url ? prev : { ...prev, [name]: url }))
-      })
+      lookup(name)
+        .then(url => {
+          if (cancelled) return
+          setMap(prev => (prev[name] === url ? prev : { ...prev, [name]: url }))
+        })
+        .catch(() => {})
     }
-    return () => ctrl.abort()
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled])
 

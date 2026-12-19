@@ -1,22 +1,26 @@
-import type { ImageLoadMode } from './types'
+import type { ImageLoadMode, ImageSource } from './types'
 
 /**
- * 支持独立配置加载策略的场景注册表。
+ * 支持独立配置加载策略与图源的场景注册表。
  * 新增场景只需在这里补一条：设置面板与偏好默认值会自动跟随，无需改其他代码。
  */
-export type ImageScene = 'poster' | 'search'
+export type ImageScene = 'detail' | 'similar' | 'search'
+export type ImageSourceScene = 'detail' | 'similar'
 
 export interface ImageSceneDefinition {
   id: ImageScene
-  /** 设置面板里展示的标题。 */
+  /** 设置面板里的分组标题。 */
   label: string
   /** 默认策略：统一直接出大图。 */
   defaultMode: ImageLoadMode
+  /** 提供默认图源的场景，设置面板会展示独立的「图片源」选项。 */
+  defaultSource?: ImageSource
 }
 
 export const IMAGE_SCENES: readonly ImageSceneDefinition[] = [
-  { id: 'poster', label: '影片详情与相似推荐的海报', defaultMode: 'direct' },
-  { id: 'search', label: '搜索结果的海报', defaultMode: 'direct' }
+  { id: 'detail', label: '影片详情', defaultMode: 'direct', defaultSource: 'vod' },
+  { id: 'similar', label: '相似推荐', defaultMode: 'direct', defaultSource: 'vod' },
+  { id: 'search', label: '搜索结果', defaultMode: 'direct' }
 ]
 
 export const IMAGE_LOAD_MODE_OPTIONS: readonly { value: ImageLoadMode; label: string }[] = [
@@ -24,6 +28,15 @@ export const IMAGE_LOAD_MODE_OPTIONS: readonly { value: ImageLoadMode; label: st
   { value: 'progressive', label: '先小图后大图' }
 ]
 
+export const IMAGE_SOURCE_OPTIONS: readonly { value: ImageSource; label: string }[] = [
+  { value: 'vod', label: '图床' },
+  { value: 'tmdb', label: 'TMDB' }
+]
+
 export const DEFAULT_IMAGE_LOAD_MODES = Object.fromEntries(
   IMAGE_SCENES.map(scene => [scene.id, scene.defaultMode])
 ) as Record<ImageScene, ImageLoadMode>
+
+export const DEFAULT_IMAGE_SOURCES = Object.fromEntries(
+  IMAGE_SCENES.filter(scene => scene.defaultSource).map(scene => [scene.id, scene.defaultSource])
+) as Record<ImageSourceScene, ImageSource>

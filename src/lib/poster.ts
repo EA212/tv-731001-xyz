@@ -1,21 +1,18 @@
 /**
- * 海报解析：静态索引优先 → 缓存 → 同名请求合并 → TMDb 兜底。
+ * 海报解析：静态索引优先 → 共享缓存 → 同名请求合并 → 失败自动重试。
  *
- * 与页面组件完全解耦：缓存有 TTL 和容量上限，失败结果会过期重试，
- * 不会像永久 null 缓存那样"网络抖一次就永远缺图"。
+ * 与页面组件完全解耦：图源、片名搜索与详情查询共用同一套缓存层，
+ * 失败结果不落缓存，网络恢复后下次请求可自动重试。
  */
-import { fetchJson } from './api'
 import { buildTmdbUrl, TMDB_IMG_URL, toStaticImage } from './tmdb'
+import { createCachedResource } from './cache/request-cache'
+import { filmSearchResource } from './search-query'
 import type { MovieItem, StaticData } from './types'
 
-const TTL = 5 * 60_000
+const POSTER_TTL = 30 * 60_000
 const MAX_ENTRIES = 300
 const FALLBACK = '/static-images/jilaoTV.jpg'
 
-type Entry = { url: string | null; at: number }
-
-const cache = new Map<string, Entry>()
-const inflight = new Map<string, Promise<string | null>>()
 let staticIndex = new Map<string, string>()
 
 export { FALLBACK }
@@ -44,72 +41,43 @@ const cleanTitle = (name: string): string =>
     .replace(/(HD|BD|1080P|720P|4K|202\d|TC|TS).*/i, '')
     .trim()
 
-function remember(name: string, url: string | null): void {
-  if (cache.size >= MAX_ENTRIES) {
-    const oldest = cache.keys().next().value
-    if (oldest !== undefined) cache.delete(oldest)
-  }
-  cache.set(name, { url, at: Date.now() })
-}
-
-/** 统一缓存 / 合并 / TTL 外壳，两种图源共用；key 自带来源前缀互不干扰。 */
-function resolve(
-  key: string,
-  load: (signal?: AbortSignal) => Promise<string | null>,
-  signal?: AbortSignal
-): Promise<string | null> {
-  const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < TTL) return Promise.resolve(hit.url)
-
-  const pending = inflight.get(key)
-  if (pending) return pending
-
-  const task = (async () => {
-    try {
-      const url = await load(signal)
-      remember(key, url)
-      return url
-    } catch {
-      remember(key, null)
-      return null
-    } finally {
-      inflight.delete(key)
-    }
-  })()
-
-  inflight.set(key, task)
-  return task
-}
-
-/** TMDB 兜底：按片名查海报，静态索引优先。 */
-export function lookupPoster(name: string, signal?: AbortSignal): Promise<string | null> {
-  const local = staticIndex.get(name)
-  if (local) return Promise.resolve(local)
-
-  return resolve(`tmdb:${name}`, async s => {
-    // URL 内含 api_key，不要打印或写入日志
+const tmdbPoster = createCachedResource<string | null>({
+  ttl: POSTER_TTL,
+  maxEntries: MAX_ENTRIES,
+  load: async title => {
     const res = await fetch(
-      buildTmdbUrl('/search/multi', { query: cleanTitle(name), language: 'zh-CN' }),
-      { signal: s }
+      buildTmdbUrl('/search/multi', { query: title, language: 'zh-CN' })
     )
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     const results: { poster_path?: string }[] = data.results ?? []
     const found = results.find(r => r.poster_path) ?? results[0]
     return found?.poster_path ? `${TMDB_IMG_URL}${found.poster_path}` : null
-  }, signal)
-}
+  }
+})
 
-/** 图床源：按片名查采集站搜索结果的首张有效 vod_pic，复用同一套缓存机制。 */
-export function lookupVodPoster(name: string, signal?: AbortSignal): Promise<string | null> {
-  return resolve(`vod:${name}`, async s => {
-    const data = await fetchJson<{ list?: { vod_name?: string; vod_pic?: string }[] }>(
-      `/api/search?wd=${encodeURIComponent(cleanTitle(name))}`,
-      s
-    )
+const vodPoster = createCachedResource<string | null>({
+  ttl: POSTER_TTL,
+  maxEntries: MAX_ENTRIES,
+  load: async name => {
+    const data = await filmSearchResource.load(cleanTitle(name))
     const list = data.list ?? []
-    const found = list.find(i => i.vod_name === name) ?? list.find(i => i.vod_pic && !isBadPic(i.vod_pic))
+    const found =
+      list.find(i => i.vod_name === name) ??
+      list.find(i => i.vod_pic && !isBadPic(i.vod_pic))
     const pic = found?.vod_pic
     return pic && !isBadPic(pic) ? pic : null
-  }, signal)
+  }
+})
+
+/** TMDB 兜底：按片名查海报，静态索引优先。 */
+export function lookupPoster(name: string): Promise<string | null> {
+  const local = staticIndex.get(name)
+  if (local) return Promise.resolve(local)
+  return tmdbPoster.load(cleanTitle(name)).catch(() => null)
+}
+
+/** 图床源：按片名查采集站搜索结果的首张有效 vod_pic，复用搜索缓存。 */
+export function lookupVodPoster(name: string): Promise<string | null> {
+  return vodPoster.load(name).catch(() => null)
 }

@@ -9,6 +9,7 @@ import { Search, Play, X, Tv, Heart, Check, Loader2, Sparkles, ChevronRight, Set
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
+import { filmSearchResource } from '../../lib/search-query'
 import { useSmallPosters } from '../../lib/use-poster-lookup'
 import { groupResults, parseEpisodes } from '../../lib/data'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
@@ -218,7 +219,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     if (names.length === 0) return
     names.forEach(name => posterRequested.current.add(name))
     names.forEach(name => {
-      lookupPoster(name, ctrl.signal)
+      lookupPoster(name)
         .then(url => {
           if (url && !ctrl.signal.aborted) setImageMap(prev => ({ ...prev, [name]: url }))
         })
@@ -424,9 +425,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const resolveByName = useCallback(async (name: string, resume?: ResumeHint) => {
     setLoadingDetail(true)
     try {
-      const res = await fetchJson<{ list?: SearchResult[] }>(
-        `/api/search?wd=${encodeURIComponent(name)}`
-      )
+      const res = await filmSearchResource.load(name)
       const groups = groupResults(res.list ?? [])
       const hit = groups.find(g => g.name === name) ?? groups[0]
       if (!hit) return
@@ -499,9 +498,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
     // sid 失效才按精确片名兜底一次；仅同名命中才展开，绝不模糊误播。
     try {
-      const res = await fetchJson<{ list?: SearchResult[] }>(
-        `/api/search?wd=${encodeURIComponent(target.name)}`
-      )
+      const res = await filmSearchResource.load(target.name)
       const hit = groupResults(res.list ?? []).find(g => g.name === target.name)
       if (hit?.sources[0]) {
         setCurrentGroup(hit)

@@ -3,15 +3,24 @@
 import { createStoredState, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
 import { DEFAULT_MODEL, resolveModelId } from './models'
-import { DEFAULT_IMAGE_LOAD_MODES, IMAGE_SCENES, type ImageScene } from './image-loading/scenes'
+import {
+  DEFAULT_IMAGE_LOAD_MODES,
+  DEFAULT_IMAGE_SOURCES,
+  IMAGE_SCENES,
+  type ImageScene,
+  type ImageSourceScene
+} from './image-loading/scenes'
 import type { ImageLoadMode, ImageSource } from './image-loading/types'
 
 export type { ImageSource } from './image-loading/types'
 
 export type ThemePreference = 'dark' | 'light'
 
-/** 每个展示场景独立的加载策略。 */
+/** 每个场景独立的加载策略。 */
 export type PosterLoadModes = Record<ImageScene, ImageLoadMode>
+
+/** 影片详情与相似推荐各自独立的图源。 */
+export type PosterImageSources = Record<ImageSourceScene, ImageSource>
 
 /**
  * 策展用的模型。这里只存一个 id，不带任何地址或密钥：
@@ -19,8 +28,8 @@ export type PosterLoadModes = Record<ImageScene, ImageLoadMode>
  */
 export type ModelPreference = string
 
-/** 海报设置结构版本：升级时把旧的默认加载方式重置为新默认（直接出大图）。 */
-const POSTER_SETTINGS_REVISION = 2
+/** 海报设置结构版本：v3 恢复详情 / 相似各自独立的图源与加载方式。 */
+const POSTER_SETTINGS_REVISION = 3
 
 export interface Preferences {
   theme: ThemePreference
@@ -28,8 +37,8 @@ export interface Preferences {
   resume: boolean
   /** 默认用平台内置模型，切到 GLM 后走智谱的绑定额度。 */
   model: ModelPreference
-  /** 影片详情与相似推荐共用的海报来源，默认采集站图床。 */
-  posterImageSource: ImageSource
+  /** 各场景独立的海报图源，默认采集站图床。 */
+  posterImageSources: PosterImageSources
   /** 各场景独立的海报加载方式。 */
   posterLoadModes: PosterLoadModes
   posterSettingsRevision: number
@@ -39,45 +48,64 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
   resume: true,
   model: DEFAULT_MODEL,
-  posterImageSource: 'vod',
+  posterImageSources: { ...DEFAULT_IMAGE_SOURCES },
   posterLoadModes: { ...DEFAULT_IMAGE_LOAD_MODES },
   posterSettingsRevision: POSTER_SETTINGS_REVISION
 }
 
-function sanitizeLoadModes(value: unknown): PosterLoadModes {
-  const modes = { ...DEFAULT_IMAGE_LOAD_MODES }
-  const raw = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
-  for (const scene of IMAGE_SCENES) {
-    const mode = raw[scene.id]
-    if (mode === 'progressive' || mode === 'direct') modes[scene.id] = mode
+const validSource = (value: unknown): ImageSource | undefined =>
+  value === 'vod' || value === 'tmdb' ? value : undefined
+
+const validMode = (value: unknown): ImageLoadMode | undefined =>
+  value === 'progressive' || value === 'direct' ? value : undefined
+
+function sanitizeImageSources(raw: Record<string, unknown>): PosterImageSources {
+  const stored =
+    raw.posterImageSources && typeof raw.posterImageSources === 'object'
+      ? (raw.posterImageSources as Record<string, unknown>)
+      : {}
+  const shared = validSource(raw.posterImageSource)
+  return {
+    detail:
+      validSource(stored.detail) ??
+      shared ??
+      validSource(raw.detailImageSource) ??
+      DEFAULT_IMAGE_SOURCES.detail,
+    similar:
+      validSource(stored.similar) ??
+      shared ??
+      validSource(raw.similarImageSource) ??
+      DEFAULT_IMAGE_SOURCES.similar
   }
-  return modes
 }
 
-/** 兼容旧版：详情与相似各自的图源合并为一个共用设置。 */
-function sanitizeImageSource(raw: Record<string, unknown>): ImageSource {
-  if (raw.posterImageSource === 'tmdb' || raw.posterImageSource === 'vod') {
-    return raw.posterImageSource
+function sanitizeLoadModes(raw: Record<string, unknown>): PosterLoadModes {
+  const modes = { ...DEFAULT_IMAGE_LOAD_MODES }
+  const stored =
+    raw.posterLoadModes && typeof raw.posterLoadModes === 'object'
+      ? (raw.posterLoadModes as Record<string, unknown>)
+      : {}
+  const legacyShared = validMode(stored.poster)
+  for (const scene of IMAGE_SCENES) {
+    const mode = validMode(stored[scene.id]) ?? (scene.id === 'search' ? undefined : legacyShared)
+    if (mode) modes[scene.id] = mode
   }
-  if (raw.detailImageSource === 'tmdb' || raw.similarImageSource === 'tmdb') return 'tmdb'
-  return DEFAULT_PREFERENCES.posterImageSource
+  return modes
 }
 
 function sanitizePreferences(value: unknown): Preferences | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
-  const migrated = raw.posterSettingsRevision === POSTER_SETTINGS_REVISION
+  // v2 曾把详情/相似合并成一套设置；v3 恢复独立控制并兼容迁移。
+  const revision = raw.posterSettingsRevision
+  const migrated = revision === 2 || revision === POSTER_SETTINGS_REVISION
   return {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : DEFAULT_PREFERENCES.theme,
     resume: typeof raw.resume === 'boolean' ? raw.resume : DEFAULT_PREFERENCES.resume,
     model: resolveModelId(raw.model),
-    // 老数据缺字段时补默认值，无需升版本号。
-    posterImageSource: sanitizeImageSource(raw),
-    // 旧版默认「先小图后大图」，新版统一默认「直接出大图」：升级时重置一次，
-    // 之后保留用户自己的选择。
-    posterLoadModes: migrated
-      ? sanitizeLoadModes(raw.posterLoadModes)
-      : { ...DEFAULT_IMAGE_LOAD_MODES },
+    posterImageSources: sanitizeImageSources(raw),
+    // 更早版本默认「先小图后大图」，升级时重置一次为新默认「直接出大图」。
+    posterLoadModes: migrated ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
     posterSettingsRevision: POSTER_SETTINGS_REVISION
   }
 }
@@ -101,9 +129,11 @@ export function setResume(enabled: boolean): void {
   preferencesStore.set(prev => (prev.resume === enabled ? prev : { ...prev, resume: enabled }))
 }
 
-export function setPosterImageSource(source: ImageSource): void {
+export function setPosterImageSource(scene: ImageSourceScene, source: ImageSource): void {
   preferencesStore.set(prev =>
-    prev.posterImageSource === source ? prev : { ...prev, posterImageSource: source }
+    prev.posterImageSources[scene] === source
+      ? prev
+      : { ...prev, posterImageSources: { ...prev.posterImageSources, [scene]: source } }
   )
 }
 

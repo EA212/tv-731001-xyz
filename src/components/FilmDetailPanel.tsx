@@ -2,7 +2,8 @@
 
 import { memo, useEffect, useState } from 'react'
 import { usePreferences } from '../lib/prefs'
-import { useFilmDetail } from '../lib/use-film-detail'
+import { filmDetailResource } from '../lib/film-detail'
+import { useCachedQuery } from '../lib/use-cached-query'
 import { useVodPosters } from '../lib/use-poster-lookup'
 import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
 import { ProgressiveImage } from './media/ProgressiveImage'
@@ -32,9 +33,10 @@ const Row = ({ label, values }: { label: string; values: string[] }) =>
   ) : null
 
 function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
-  const { film, loading, error } = useFilmDetail(name, open)
-  const { posterImageSource: source, posterLoadModes } = usePreferences()
-  const mode = posterLoadModes.poster
+  const { data: film, loading, error } = useCachedQuery(filmDetailResource, name, open)
+  const { posterImageSources, posterLoadModes } = usePreferences()
+  const source = posterImageSources.detail
+  const mode = posterLoadModes.detail
   const useVod = source === 'vod'
   const vod = useVodPosters([name], open && useVod)
   const vodPoster = vod[name]

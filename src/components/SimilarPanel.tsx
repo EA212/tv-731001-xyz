@@ -1,8 +1,8 @@
 'use client'
 
 import { memo, useEffect, useMemo, useState } from 'react'
-import type { SimilarFilm } from '../lib/film-similar'
-import { useFilmSimilar } from '../lib/use-film-similar'
+import { filmSimilarResource, type SimilarFilm } from '../lib/film-similar'
+import { useCachedQuery } from '../lib/use-cached-query'
 import { usePreferences } from '../lib/prefs'
 import { useVodPosters } from '../lib/use-poster-lookup'
 import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
@@ -18,7 +18,7 @@ interface Props {
   onSelect: (title: string) => void
 }
 
-const SKELETON_ITEMS = Array.from({ length: 8 }, (_, i) => i)
+const SKELETON_ITEMS = Array.from({ length: 6 }, (_, i) => i)
 
 const Card = ({
   film,
@@ -61,9 +61,10 @@ const Card = ({
 )
 
 function SimilarPanelBase({ name, open, onSelect }: Props) {
-  const { result, loading, error } = useFilmSimilar(name, open)
-  const { posterImageSource: source, posterLoadModes } = usePreferences()
-  const mode = posterLoadModes.poster
+  const { data: result, loading, error } = useCachedQuery(filmSimilarResource, name, open)
+  const { posterImageSources, posterLoadModes } = usePreferences()
+  const source = posterImageSources.similar
+  const mode = posterLoadModes.similar
   const useVod = source === 'vod'
   const names = useMemo(() => (result?.films ?? []).map(f => f.title), [result])
   const vod = useVodPosters(names, open && useVod)

@@ -5,6 +5,7 @@
  * 客户端只传片名。字段与 cloud-functions/api/film-similar.js 的 mapSimilar 对应。
  */
 import { fetchJson } from './api'
+import { createCachedResource } from './cache/request-cache'
 
 export interface SimilarFilm {
   id: number
@@ -21,11 +22,16 @@ export interface SimilarResult {
   films: SimilarFilm[]
 }
 
-/** 请求相似影片；调用方负责传入 signal 以取消竞态请求。 */
-export function fetchSimilar(name: string, signal?: AbortSignal): Promise<SimilarResult> {
-  return fetchJson<SimilarResult>(
-    `/api/film-similar?name=${encodeURIComponent(name)}`,
-    signal,
-    { headers: { accept: 'application/json' } }
-  )
-}
+const SIMILAR_TTL = 30 * 60_000
+
+/** 会话内共享缓存：同一片名反复展开相似推荐不重复请求。 */
+export const filmSimilarResource = createCachedResource<SimilarResult>({
+  ttl: SIMILAR_TTL,
+  maxEntries: 200,
+  load: name =>
+    fetchJson<SimilarResult>(
+      `/api/film-similar?name=${encodeURIComponent(name)}`,
+      undefined,
+      { headers: { accept: 'application/json' } }
+    )
+})
