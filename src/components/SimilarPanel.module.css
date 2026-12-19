@@ -67,10 +67,7 @@
   padding: 3px 6px; font-size: 11px; color: #fff;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
 }
-.title {
-  font-size: 12px; line-height: 1.35; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis;
-}
+.title { font-size: 12px; line-height: 1.35; }
 .year { font-size: 11px; color: var(--text-dim); }
 
 .src { margin-top: 14px; font-size: 11px; color: var(--text-dim); opacity: 0.7; }

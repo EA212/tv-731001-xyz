@@ -5,7 +5,9 @@ import { Star, ChevronLeft, ChevronRight, Film, Tv, Globe, Sparkles } from 'luci
 import type { LucideIcon } from 'lucide-react'
 import { Poster } from './Poster'
 import { ProgressiveImage } from './media/ProgressiveImage'
-import { FALLBACK } from '../lib/poster'
+import { ZoomButton } from './media/ZoomButton'
+import { FALLBACK, isBadPic } from '../lib/poster'
+import { resolveZoomPoster } from '../lib/image-loading/resolve'
 import { toStaticImage } from '../lib/tmdb'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
@@ -30,7 +32,7 @@ export const HotCard = memo(function HotCard({
           {item.vote_average.toFixed(1)}
         </span>
       </div>
-      <div className="movie-name">{name}</div>
+      <div className="movie-name text-clamp-2">{name}</div>
       <div className="movie-date">{date}</div>
     </button>
   )
@@ -41,29 +43,36 @@ export const ResultCard = memo(function ResultCard({
   poster,
   placeholder,
   mode,
-  onOpen
+  onOpen,
+  onZoom
 }: {
   group: Group
   poster?: string
   placeholder?: string | null
   mode: ImageLoadMode
   onOpen: (group: Group) => void
+  onZoom: (src: string, alt: string) => void
 }) {
+  const zoomSrc = resolveZoomPoster(poster, isBadPic(group.pic) ? null : group.pic)
+
   return (
-    <button type="button" className="result-card" onClick={() => onOpen(group)}>
-      <div className="poster-wrap">
-        <ProgressiveImage
-          src={poster ?? group.pic}
-          placeholder={placeholder}
-          mode={mode}
-          alt={group.name}
-          referrerPolicy="no-referrer"
-          fallback={<Poster src={FALLBACK} alt={group.name} />}
-        />
-        <span className="rating-badge source-badge">{group.sources.length} 源</span>
-      </div>
-      <div className="movie-name">{group.name}</div>
-    </button>
+    <div className="result-card">
+      <button type="button" className="result-hit" onClick={() => onOpen(group)}>
+        <div className="poster-wrap">
+          <ProgressiveImage
+            src={poster ?? group.pic}
+            placeholder={placeholder}
+            mode={mode}
+            alt={group.name}
+            referrerPolicy="no-referrer"
+            fallback={<Poster src={FALLBACK} alt={group.name} />}
+          />
+          <span className="rating-badge source-badge">{group.sources.length} 源</span>
+        </div>
+        <div className="movie-name text-clamp-2">{group.name}</div>
+      </button>
+      {zoomSrc && <ZoomButton onClick={() => onZoom(zoomSrc, group.name)} />}
+    </div>
   )
 })
 

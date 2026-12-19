@@ -1,7 +1,7 @@
 .zoom {
   position: absolute;
   top: 6px;
-  right: 6px;
+  left: 6px;
   z-index: 2;
   display: grid;
   place-items: center;

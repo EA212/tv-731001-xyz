@@ -236,13 +236,20 @@ input { font: inherit; }
   color: var(--success);
 }
 .source-badge { background: var(--accent); color: #fff; }
+/* 卡片标题统一两行展示：长片名不再挤成一行被截断，也不互相重叠 */
+.text-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.35;
+  min-height: 2.7em;
+}
 .movie-name {
   margin-top: 8px;
   font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .movie-date { font-size: 12px; color: var(--text-dim); }
 
@@ -287,7 +294,17 @@ input { font: inherit; }
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: var(--gap);
 }
-.result-card { width: 100%; }
+.result-card { position: relative; width: 100%; }
+.result-hit {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .loading-row { display: grid; place-items: center; padding: 48px 0; }
 .empty-hint { text-align: center; color: var(--text-dim); padding: 40px 0; }
 
@@ -835,7 +852,7 @@ input { font: inherit; }
 
 /* ============ 观看历史 ============ */
 .history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.history-item { display: flex; align-items: center; gap: 2px; border-radius: 10px; }
+.history-item { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 10px; }
 .history-item:hover { background: var(--surface-2); }
 .history-main {
   flex: 1;

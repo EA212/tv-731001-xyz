@@ -53,7 +53,7 @@ const Card = ({
           <span className={s.score}>★ {film.voteAverage.toFixed(1)}</span>
         )}
       </span>
-      <span className={s.title}>{film.title}</span>
+      <span className={`${s.title} text-clamp-2`}>{film.title}</span>
       <span className={s.year}>{film.year || '—'}</span>
     </button>
     {!pending && (src || placeholder) && <ZoomButton onClick={onZoom} />}

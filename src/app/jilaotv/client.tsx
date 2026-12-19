@@ -19,6 +19,7 @@ import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
 import { FilmDetailPanel } from '../../components/FilmDetailPanel'
 import { SimilarPanel } from '../../components/SimilarPanel'
+import { ImageLightbox } from '../../components/media/ImageLightbox'
 import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { PersonalPanel } from '../../components/nav/PersonalPanel'
@@ -95,6 +96,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [currentUrl, setCurrentUrl] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [resumeToast, setResumeToast] = useState('')
+  const [zoomPoster, setZoomPoster] = useState<{ src: string; alt: string } | null>(null)
 
   // 收藏只认片名，就是这条历史记录上的一个标志位。
   const favorited = useIsFavorited(currentGroup?.name ?? '')
@@ -346,6 +348,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     updateParams(p => { p.delete('q'); clearShareParams(p) })
   }, [updateParams])
 
+  const openPosterZoom = useCallback((src: string, alt: string) => {
+    setZoomPoster({ src, alt })
+  }, [])
+
   /** 只有用户显式提交（点按钮/回车）才记搜索记录；榜单点片、分享直达不记。 */
   const submitSearch = useCallback(() => {
     const kw = keyword.trim()
@@ -376,7 +382,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     if (value) p.set('topic', value)
     else p.delete('topic')
   }), [updateParams])
-  usePullToContinue(openSpace, !spaceOpen && !showDetail, pullHint)
+  // 顶栏浮层打开时只让浮层自己滚动，不把滑动交给进入策展空间的全局手势。
+  usePullToContinue(openSpace, !spaceOpen && !showDetail && !menu && !zoomPoster, pullHint)
   const closeSpace = useCallback(() => updateParams(p => {
     p.delete('space'); p.delete('topic'); clearShareParams(p)
   }), [updateParams])
@@ -726,6 +733,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
                 placeholder={smallPosters[group.name]}
                 mode={searchLoadMode}
                 onOpen={openDetail}
+                onZoom={openPosterZoom}
               />
             ))}
           </div>
@@ -865,6 +873,13 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           onSelect={openFilm}
         />
       )}
+
+      <ImageLightbox
+        open={!!zoomPoster}
+        src={zoomPoster?.src ?? null}
+        alt={zoomPoster?.alt}
+        onClose={() => setZoomPoster(null)}
+      />
 
       {resumeToast && (
         <div className="playback-toast" role="status" aria-live="polite">
