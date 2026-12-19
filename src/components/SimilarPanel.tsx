@@ -5,7 +5,8 @@ import { ArrowDown, ArrowUp, ChevronDown, Star } from 'lucide-react'
 import { filmSimilarResource, type SimilarFilm } from '../lib/film-similar'
 import { useCachedQuery } from '../lib/use-cached-query'
 import { usePreferences } from '../lib/prefs'
-import { useVodPosters } from '../lib/use-poster-lookup'
+import { seedPoster } from '../lib/posters/store'
+import { usePosterMap } from '../lib/posters/hooks'
 import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import { ProgressiveImage } from './media/ProgressiveImage'
@@ -116,7 +117,8 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
   const size = posterImageSizes.similar
   const useVod = source === 'vod'
   const names = useMemo(() => (result?.films ?? []).map(f => f.title), [result])
-  const vod = useVodPosters(names, open && useVod)
+  const vod = usePosterMap(names, 'vod', open && useVod)
+  const tmdb = usePosterMap(names, 'tmdb', false)
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null)
   const [sort, setSort] = useState<SimilarSort>('original')
   const [direction, setDirection] = useState<SortDirection>(DEFAULT_DIRECTIONS.original)
@@ -160,17 +162,26 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
     setZoom(null)
   }, [name, open])
 
+  useEffect(() => {
+    if (!result) return
+    for (const film of result.films) seedPoster(film.title, 'tmdb', film.poster)
+  }, [result])
+
   const imageOf = (film: SimilarFilm) =>
     resolvePosterSources({
       source,
       mode,
       size,
-      tmdbPoster: film.poster,
-      vodPoster: useVod ? vod[film.title] : undefined
+      tmdbPoster: film.poster ?? tmdb[film.title] ?? null,
+      vodPoster: vod[film.title]
     })
 
   const openZoom = (film: SimilarFilm) => {
-    const zoomSrc = resolveZoomPoster(film.poster, useVod ? vod[film.title] : null, size)
+    const zoomSrc = resolveZoomPoster(
+      film.poster ?? tmdb[film.title] ?? null,
+      useVod ? vod[film.title] ?? null : null,
+      size
+    )
     if (zoomSrc) setZoom({ src: zoomSrc, alt: film.title })
   }
 

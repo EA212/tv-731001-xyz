@@ -8,9 +8,10 @@ import { useSearchParams } from 'next/navigation'
 import { Search, Play, X, Tv, Heart, Check, Loader2, Sparkles, ChevronRight, Settings, UserRound, Info } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
-import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
+import { isBadPic, setStaticPosters } from '../../lib/poster'
+import { usePosterMap } from '../../lib/posters/hooks'
+import { getPoster, loadPoster, seedPoster } from '../../lib/posters/store'
 import { filmSearchResource } from '../../lib/search-query'
-import { useSmallPosters } from '../../lib/use-poster-lookup'
 import { resolvePosterSources, resolveZoomPoster } from '../../lib/image-loading/resolve'
 import { groupResults, parseEpisodes } from '../../lib/data'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
@@ -77,7 +78,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [rawList, setRawList] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)   // 首批尚未到达
   const [streaming, setStreaming] = useState(false) // 首批已到，仍在收后续站点
-  const [imageMap, setImageMap] = useState<Record<string, string>>({})
   const [scrolled, setScrolled] = useState(false)
   const [heroIndex, setHeroIndex] = useState(0)
 
@@ -110,8 +110,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const speedAbort = useRef<AbortController | null>(null)
   /** 续播落点按播放地址绑定：只有真正播到那一集才生效，换集/换线路不会串。 */
   const pendingSeek = useRef<{ url: string; position: number } | null>(null)
-  const posterRequested = useRef(new Set<string>())
-  const posterAbort = useRef<AbortController | null>(null)
 
   // 静态索引只需在客户端注册一次；数据本身由服务端直出，无额外请求。
   useEffect(() => setStaticPosters(initialData), [initialData])
@@ -175,10 +173,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   useEffect(() => {
     setKeyword(q)
     setRawList([])
-    setImageMap({})
-    posterRequested.current.clear()
-    posterAbort.current?.abort()
-    posterAbort.current = null
 
     // 搜索只由 q 驱动：详情开合不改 q，所以开/关详情永不重搜；
     // 分享落地也照常补齐列表，接收者关掉详情就能看到同一批结果。
@@ -189,7 +183,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     }
 
     const ctrl = new AbortController()
-    posterAbort.current = new AbortController()
     setLoading(true)
     setStreaming(true)
     streamSearch(q, {
@@ -209,25 +202,19 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         setStreaming(false)
       }
     })
-    return () => { ctrl.abort(); posterAbort.current?.abort() }
+    return () => ctrl.abort()
   }, [q])
 
-  // ---- 缺图补图：按片名去重，流式每批只对新片名请求一次，不重复打 TMDb ----
+  // ---- 缺图补图：流式每批只对缺图片名触发一次 TMDB 查询，结果进统一海报仓库 ----
   useEffect(() => {
     if (!ENABLE_TMDB_POSTER_FALLBACK || rawList.length === 0) return
-    const ctrl = posterAbort.current
-    if (!ctrl) return
-    const names = [...new Set(rawList.filter(i => isBadPic(i.vod_pic)).map(i => i.vod_name))]
-      .filter(name => name && !posterRequested.current.has(name))
-    if (names.length === 0) return
-    names.forEach(name => posterRequested.current.add(name))
-    names.forEach(name => {
-      lookupPoster(name)
-        .then(url => {
-          if (url && !ctrl.signal.aborted) setImageMap(prev => ({ ...prev, [name]: url }))
-        })
-        .catch(() => posterRequested.current.delete(name))
-    })
+    const names = new Set<string>()
+    for (const item of rawList) {
+      if (item.vod_name && isBadPic(item.vod_pic)) names.add(item.vod_name)
+    }
+    for (const name of names) {
+      if (getPoster(name, 'tmdb') === undefined) void loadPoster(name, 'tmdb')
+    }
   }, [rawList])
 
   // ---- 派生数据：只在 rawList 变化时重算 ----
@@ -238,10 +225,16 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const searchSource = preferences.posterImageSources.search
   const searchSize = preferences.posterImageSizes.search
   const searchNames = useMemo(() => groups.map(group => group.name), [groups])
-  const smallPosters = useSmallPosters(
+  const tmdbPosters = usePosterMap(
     searchNames,
+    'tmdb',
     searched && (searchSource === 'tmdb' || searchLoadMode === 'progressive')
   )
+
+  // 搜索结果的采集站封面同步进仓库：详情/相似若图源一致可直接复用，不再补查。
+  useEffect(() => {
+    for (const group of groups) seedPoster(group.name, 'vod', group.pic)
+  }, [groups])
 
   // ---- 浏览器后退关掉详情（d 参数由 URL 驱动） ----
   useEffect(() => {
@@ -457,6 +450,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   const openDetail = useCallback((group: Group, resume?: ResumeHint) => {
     setMenu(null)
+    seedPoster(group.name, 'vod', group.pic)
     setCurrentGroup(group)
     setDetailExpanded(false)
     setSimilarExpanded(false)
@@ -743,7 +737,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         ) : groups.length > 0 ? (
           <div className="result-grid">
             {groups.map(group => {
-              const tmdbPoster = smallPosters[group.name] ?? imageMap[group.name] ?? null
+              const tmdbPoster = tmdbPosters[group.name] ?? null
               const vodPoster = isBadPic(group.pic) ? null : group.pic
               const { src, placeholder } = resolvePosterSources({
                 source: searchSource,
@@ -847,6 +841,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
               name={currentGroup.name}
               open={detailExpanded && showDetail}
               vodFields={currentGroup.vod}
+              vodPoster={currentGroup.pic}
             />
             <SimilarPanel name={currentGroup.name} open={similarExpanded && showDetail} onSelect={selectSimilar} />
 

@@ -27,20 +27,17 @@ interface Options {
   scene: FilmProfileScene
   vodFields?: VodFields
   enabled?: boolean
-  /** 海报源选了 TMDB 时，即使档案来自采集站也要顺带取 TMDB 海报。 */
-  requireTmdb?: boolean
 }
 
 export function useFilmProfile({
   name,
   scene,
   vodFields,
-  enabled = true,
-  requireTmdb = false
+  enabled = true
 }: Options): FilmProfileState {
   const source = usePreferences().filmProfileSources[scene]
   const vod = useMemo(() => vodToProfile(vodFields, name), [vodFields, name])
-  const tmdbEnabled = enabled && (source === 'tmdb' || requireTmdb || !vod)
+  const tmdbEnabled = enabled && (source === 'tmdb' || !vod)
   const { data: tmdbFilm, loading: tmdbLoading, error: tmdbError } = useCachedQuery(
     filmDetailResource,
     name,

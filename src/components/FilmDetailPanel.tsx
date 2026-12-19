@@ -3,9 +3,9 @@
 import { memo, useEffect, useState } from 'react'
 import { usePreferences } from '../lib/prefs'
 import { useFilmProfile } from '../lib/film-profile/use-film-profile'
+import { hasVodProfile } from '../lib/film-profile/from-vod'
 import type { VodFields } from '../lib/film-profile/types'
-import { useVodPosters } from '../lib/use-poster-lookup'
-import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
+import { useScenePoster } from '../lib/image-loading/use-scene-poster'
 import { ProgressiveImage } from './media/ProgressiveImage'
 import { ZoomButton } from './media/ZoomButton'
 import { ImageLightbox } from './media/ImageLightbox'
@@ -17,34 +17,28 @@ interface Props {
   open: boolean
   /** 当前影片随搜索结果带来的采集站原生字段。 */
   vodFields?: VodFields
+  /** 搜索/历史/分享入口已持有的采集站封面：图源一致时直接复用。 */
+  vodPoster?: string | null
 }
 
-function FilmDetailPanelBase({ name, open, vodFields }: Props) {
-  const { posterImageSources, posterLoadModes, posterImageSizes } = usePreferences()
-  const source = posterImageSources.detail
-  const mode = posterLoadModes.detail
-  const size = posterImageSizes.detail
-  const useVod = source === 'vod'
+function FilmDetailPanelBase({ name, open, vodFields, vodPoster }: Props) {
+  const preferences = usePreferences()
+  const willLoadTmdbProfile =
+    preferences.filmProfileSources.detail === 'tmdb' || !hasVodProfile(vodFields)
 
   const { profile, tmdbFilm, loading, error } = useFilmProfile({
     name,
     scene: 'detail',
     vodFields,
-    enabled: open,
-    requireTmdb: !useVod
+    enabled: open
   })
 
-  const vod = useVodPosters([name], open && useVod)
-  const vodPoster = vod[name]
-  const tmdbPoster = tmdbFilm?.poster ?? null
-  const { src, placeholder, pending } = resolvePosterSources({
-    source,
-    mode,
-    size,
-    tmdbPoster,
-    vodPoster
+  const { src, placeholder, pending, zoomSrc, mode, source } = useScenePoster(name, 'detail', {
+    enabled: open,
+    vodSeed: vodPoster,
+    tmdbSeed: tmdbFilm ? tmdbFilm.poster : undefined,
+    deferTmdbLoad: willLoadTmdbProfile && loading
   })
-  const zoomSrc = resolveZoomPoster(tmdbPoster, useVod ? vodPoster : null, size)
   const [zoomed, setZoomed] = useState(false)
 
   useEffect(() => {
@@ -87,7 +81,7 @@ function FilmDetailPanelBase({ name, open, vodFields }: Props) {
             {!loading && !error && profile && (
               <FilmProfileCard
                 profile={profile}
-                footerNote={useVod ? ' · 海报来自采集站' : ''}
+                footerNote={source === 'vod' ? ' · 海报来自采集站' : ''}
                 poster={
                   pending ? (
                     <span />
