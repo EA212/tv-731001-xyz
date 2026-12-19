@@ -11,12 +11,55 @@ import {
   subscribeBench
 } from '../../lib/bench'
 import { MODELS } from '../../lib/models'
-import { setModel, setTheme, usePreferences } from '../../lib/prefs'
+import {
+  setDetailImageSource,
+  setModel,
+  setSimilarImageSource,
+  setTheme,
+  usePreferences,
+  type ImageSource
+} from '../../lib/prefs'
 import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
 
 const CONFIRM_WINDOW_MS = 4_000
+
+/** 图源二选一：详情 / 相似各用一份，互不干扰。 */
+function ImageSourceOption({
+  label,
+  value,
+  onChange
+}: {
+  label: string
+  value: ImageSource
+  onChange: (source: ImageSource) => void
+}) {
+  const id = `settings-${label}-label`
+  return (
+    <div className="panel-section">
+      <div className="panel-label" id={id}>{label}</div>
+      <div className="segmented" role="group" aria-labelledby={id}>
+        <button
+          type="button"
+          data-autofocus={value === 'vod' ? '' : undefined}
+          aria-pressed={value === 'vod'}
+          onClick={() => onChange('vod')}
+        >
+          图传
+        </button>
+        <button
+          type="button"
+          data-autofocus={value === 'tmdb' ? '' : undefined}
+          aria-pressed={value === 'tmdb'}
+          onClick={() => onChange('tmdb')}
+        >
+          TMDB
+        </button>
+      </div>
+    </div>
+  )
+}
 
 /**
  * 设置浮层：只放「全局」项。
@@ -120,6 +163,17 @@ export function SettingsPanel() {
           </button>
         </div>
       </div>
+
+      <ImageSourceOption
+        label="详情海报来源"
+        value={preferences.detailImageSource}
+        onChange={setDetailImageSource}
+      />
+      <ImageSourceOption
+        label="相似海报来源"
+        value={preferences.similarImageSource}
+        onChange={setSimilarImageSource}
+      />
 
       <div className="panel-section">
         <div className="panel-section-head">

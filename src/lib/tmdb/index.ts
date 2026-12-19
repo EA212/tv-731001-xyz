@@ -16,9 +16,11 @@ import { SEED_B, SHARE_B } from './share-b'
 
 export const TMDB_PROXY = 'https://daili.smdhb.com'
 export const TMDB_BASE_URL = `${TMDB_PROXY}/3`
-export const TMDB_IMG_URL = `${TMDB_PROXY}/t/p/w500`
-export const TMDB_BACKDROP_URL = `${TMDB_PROXY}/t/p/original`
-export const TMDB_POSTER_SMALL = `${TMDB_PROXY}/t/p/w300`
+// 图片统一用最小档 w92（约 17KB）：搜索补图、详情、相似卡片共用，
+// 卡片显示宽度均在 104px 级别，w92 足够且最省流量，降低被限流风险。
+export const TMDB_IMG_URL = `${TMDB_PROXY}/t/p/w92`
+export const TMDB_BACKDROP_URL = `${TMDB_PROXY}/t/p/w92`
+export const TMDB_POSTER_SMALL = `${TMDB_PROXY}/t/p/w92`
 
 /** 与 scripts/generate-key-shares.js 中完全一致的伪随机字节流 */
 function stream(seed: number, n: number): number[] {

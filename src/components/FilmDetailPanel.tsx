@@ -1,7 +1,9 @@
 'use client'
 
 import { memo } from 'react'
+import { usePreferences } from '../lib/prefs'
 import { useFilmDetail } from '../lib/use-film-detail'
+import { useVodPosters } from '../lib/use-vod-posters'
 import s from './FilmDetailPanel.module.css'
 
 const CN_COUNTRY: Record<string, string> = {
@@ -27,6 +29,10 @@ const Row = ({ label, values }: { label: string; values: string[] }) =>
 
 function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
   const { film, loading, error } = useFilmDetail(name, open)
+  const source = usePreferences().detailImageSource
+  const vod = useVodPosters([name], open && source === 'vod')
+  // 图传优先，取不到则回退 TMDB 图，避免空图。
+  const poster = source === 'vod' ? (vod[name] ?? film?.poster ?? null) : (film?.poster ?? null)
 
   return (
     <div className={`${s.panel} ${open ? s.open : ''}`} aria-hidden={!open}>
@@ -41,9 +47,9 @@ function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
           {!loading && !error && film && (
             <div className={s.card}>
               <div className={s.head}>
-                {film.poster && (
+                {poster && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className={s.poster} src={film.poster} alt="" loading="lazy" />
+                  <img className={s.poster} src={poster} alt="" loading="lazy" />
                 )}
                 <div className={s.headText}>
                   <h2 className={s.title}>{film.title}</h2>
@@ -82,7 +88,7 @@ function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
                   {film.keywords.map(k => <span className={s.keyword} key={k}>{k}</span>)}
                 </div>
               )}
-              <div className={s.src}>数据来源 · TMDB</div>
+              <div className={s.src}>数据来源 · TMDB{source === 'vod' && ' · 海报来自采集站'}</div>
             </div>
           )}
         </div>

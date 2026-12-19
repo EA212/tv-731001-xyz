@@ -7,7 +7,8 @@
 import { SEED_A, SHARE_A, SEED_B, SHARE_B } from './tmdb-shares.js'
 
 const BASE = 'https://daili.smdhb.com/3'
-export const IMG_BASE = 'https://daili.smdhb.com/t/p/w500'
+// 卡片显示宽度在 104px 级别，统一用最小档 w92（约 17KB），最省流量。
+export const IMG_BASE = 'https://daili.smdhb.com/t/p/w92'
 
 const TIMEOUT_MS = 8000
 
