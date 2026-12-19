@@ -16,6 +16,7 @@ import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
 import { FilmDetailPanel } from '../../components/FilmDetailPanel'
+import { SimilarPanel } from '../../components/SimilarPanel'
 import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { PersonalPanel } from '../../components/nav/PersonalPanel'
@@ -81,6 +82,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   const [showDetail, setShowDetail] = useState(false)
   const [detailExpanded, setDetailExpanded] = useState(false)
+  const [similarExpanded, setSimilarExpanded] = useState(false)
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null)
   const [currentSource, setCurrentSource] = useState<Source | null>(null)
   const [episodeList, setEpisodeList] = useState<Episode[]>([])
@@ -439,6 +441,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setMenu(null)
     setCurrentGroup(group)
     setDetailExpanded(false)
+    setSimilarExpanded(false)
     setShowDetail(true)
     updateParams(p => applyShareParams(p, group.name, group.sources[0]))
 
@@ -582,13 +585,19 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     pushHistory(syncSnapshot())
   }, [currentGroup, activeEpisode])
 
-  /** 相似推荐：把片名当主题带进影展，复用既有入口与关闭逻辑。 */
-  const openSimilar = useCallback(() => {
-    const name = currentGroup?.name?.trim()
-    if (!name) return
-    openSpace(name)
-    closeDetail()
-  }, [currentGroup, openSpace, closeDetail])
+  /**
+   * 相似推荐：展开 TMDB 相似影片面板（不走 AI 策展）。
+   * 与「影片详情」互斥展开，避免两个面板同时撑开详情页。
+   */
+  const toggleSimilar = useCallback(() => {
+    setSimilarExpanded(v => !v)
+    setDetailExpanded(false)
+  }, [])
+
+  /** 相似卡片点击：按片名在详情层内解析播放，不跳出当前页。 */
+  const selectSimilar = useCallback((title: string) => {
+    void resolveByName(title)
+  }, [resolveByName])
 
   const castVideo = useCallback(() => {
     const video = document.querySelector<HTMLVideoElement & {
@@ -762,7 +771,13 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
                   {favorited && <Check className="fav-check" strokeWidth={3.4} />}
                 </span>
               </button>
-              <button type="button" className="btn-similar" onClick={openSimilar}>
+              <button
+                type="button"
+                className="btn-similar"
+                data-on={similarExpanded ? '' : undefined}
+                aria-expanded={similarExpanded}
+                onClick={toggleSimilar}
+              >
                 <Sparkles className="w-4 h-4" /> 相似推荐
               </button>
               <button
@@ -770,13 +785,14 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
                 className="btn-similar"
                 data-on={detailExpanded ? '' : undefined}
                 aria-expanded={detailExpanded}
-                onClick={() => setDetailExpanded(v => !v)}
+                onClick={() => { setDetailExpanded(v => !v); setSimilarExpanded(false) }}
               >
                 <Info className="w-4 h-4" /> 影片详情
               </button>
             </div>
 
             <FilmDetailPanel name={currentGroup.name} open={detailExpanded && showDetail} />
+            <SimilarPanel name={currentGroup.name} open={similarExpanded && showDetail} onSelect={selectSimilar} />
 
             <div className="controls-area">
               <div className="control-block">
