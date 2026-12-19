@@ -22,7 +22,9 @@ export const MODELS: ModelOption[] = [
   { id: 'glm-4.1v', label: 'GLM-4.1V', note: '智谱 4.1 视觉思考版' }
 ]
 
-export const DEFAULT_MODEL = MODELS[0].id
+// 默认策展模型：智谱 GLM-4 Flash（免费档，走智谱直连通道）。
+// 显式写 id，不再依赖数组顺序，避免调整列表时把默认值带跑。
+export const DEFAULT_MODEL = 'glm-4-flash'
 
 /** 旧版本存的是 makers / zhipu，读取时映射到新 id，不让老用户丢偏好。 */
 const LEGACY_MODEL: Record<string, string> = {

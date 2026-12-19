@@ -70,7 +70,8 @@ export const PROVIDERS = {
   }
 }
 
-export const DEFAULT_PROVIDER = 'deepseek-v4-flash'
+// 默认策展模型：智谱 GLM-4 Flash（免费档，zhipu 直连通道）。
+export const DEFAULT_PROVIDER = 'glm-4-flash'
 
 /** 未知 id 一律回落默认，绝不让请求体决定去调哪一家。 */
 export function resolveProvider(id) {
