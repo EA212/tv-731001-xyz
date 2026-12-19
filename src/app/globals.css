@@ -894,12 +894,13 @@ input { font: inherit; }
 .history-thumb-bar > span { display: block; height: 100%; background: var(--accent); }
 .history-info { flex: 1; min-width: 0; }
 .history-name {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .history-sub {
   display: block;

@@ -136,10 +136,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   // 空间首次进入才加载 chunk；之后保留实例，退出有滑出动画、回来仍保留上次的影展。
   useEffect(() => { if (spaceOpen) setSpaceLoaded(true) }, [spaceOpen])
+  // 顶栏浮层（设置/个人）与策展空间一样锁定背景滚动：浮层内照常滚，背后页面不动。
   useEffect(() => {
-    document.body.style.overflow = spaceOpen ? 'hidden' : ''
+    document.body.style.overflow = spaceOpen || menu ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
-  }, [spaceOpen])
+  }, [spaceOpen, menu])
 
   // ---- 滚动：rAF 节流 + passive，且只存布尔阈值 ----
   useEffect(() => {
