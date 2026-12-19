@@ -14,7 +14,7 @@ import {
   IMAGE_SOURCE_OPTIONS,
   type ImageSceneDefinition
 } from '../../lib/image-loading/scenes'
-import { SegmentedField } from './SegmentedControl'
+import { SegmentedField } from '../ui/SegmentedControl'
 
 /** 单个海报场景的独立设置：可折叠，尺寸仅在 TMDB 图源下展示。 */
 export function PosterSceneSettings({ scene }: { scene: ImageSceneDefinition }) {

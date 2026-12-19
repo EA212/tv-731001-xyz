@@ -22,7 +22,7 @@ import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
 import { PosterSceneSettings } from './PosterSceneSettings'
-import { SegmentedOption } from './SegmentedControl'
+import { SegmentedOption } from '../ui/SegmentedControl'
 
 const CONFIRM_WINDOW_MS = 4_000
 
