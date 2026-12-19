@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Heart, Check, Loader2, Sparkles, ChevronRight, Settings, UserRound } from 'lucide-react'
+import { Search, Play, X, Tv, Heart, Check, Loader2, Sparkles, ChevronRight, Settings, UserRound, Info } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
@@ -15,6 +15,7 @@ import type { ShareTarget } from '../../lib/deeplink'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
+import { FilmDetailPanel } from '../../components/FilmDetailPanel'
 import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { PersonalPanel } from '../../components/nav/PersonalPanel'
@@ -79,6 +80,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [menu, setMenu] = useState<'settings' | 'user' | null>(null)
 
   const [showDetail, setShowDetail] = useState(false)
+  const [detailExpanded, setDetailExpanded] = useState(false)
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null)
   const [currentSource, setCurrentSource] = useState<Source | null>(null)
   const [episodeList, setEpisodeList] = useState<Episode[]>([])
@@ -436,6 +438,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const openDetail = useCallback((group: Group, resume?: ResumeHint) => {
     setMenu(null)
     setCurrentGroup(group)
+    setDetailExpanded(false)
     setShowDetail(true)
     updateParams(p => applyShareParams(p, group.name, group.sources[0]))
 
@@ -762,7 +765,18 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
               <button type="button" className="btn-similar" onClick={openSimilar}>
                 <Sparkles className="w-4 h-4" /> 相似推荐
               </button>
+              <button
+                type="button"
+                className="btn-similar"
+                data-on={detailExpanded ? '' : undefined}
+                aria-expanded={detailExpanded}
+                onClick={() => setDetailExpanded(v => !v)}
+              >
+                <Info className="w-4 h-4" /> 影片详情
+              </button>
             </div>
+
+            <FilmDetailPanel name={currentGroup.name} open={detailExpanded && showDetail} />
 
             <div className="controls-area">
               <div className="control-block">

@@ -351,6 +351,7 @@ input { font: inherit; }
 }
 .btn-similar:hover { border-color: var(--accent); }
 .btn-similar svg { color: var(--accent); }
+.btn-similar[data-on] { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .player-box {
   width: 100%;
   aspect-ratio: 16 / 9;

@@ -92,6 +92,17 @@ fs.writeFileSync(
   'utf8'
 )
 
+// 云函数独占一份同源份额：服务端还原密钥，前端不接触。两份必须同时轮换。
+const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
+  '// 与 src/lib/tmdb/share-a.ts、share-b.ts 同源：同一把密钥的两份份额。\n'
+fs.writeFileSync(
+  path.join(root, 'cloud-functions/_lib/tmdb-shares.js'),
+  serverHeader +
+    `\nexport const SEED_A = ${seedA}\n\nexport const SHARE_A = [\n  ${shareA.join(', ')}\n]\n\n` +
+    `export const SEED_B = ${seedB}\n\nexport const SHARE_B = [\n  ${shareB.join(', ')}\n]\n`,
+  'utf8'
+)
+
 // 只保存指纹（sha256），不保存密钥本身，供构建后校验使用
 fs.writeFileSync(
   path.join(root, 'scripts/key.meta.json'),
@@ -104,7 +115,7 @@ fs.writeFileSync(
   'utf8'
 )
 
-console.log('✓ 份额已生成：src/lib/tmdb/share-a.ts、share-b.ts')
+console.log('✓ 份额已生成：src/lib/tmdb/share-a.ts、share-b.ts、cloud-functions/_lib/tmdb-shares.js')
 console.log('✓ 指纹已保存：scripts/key.meta.json（不含明文）')
 console.log('✓ 自检通过：两份份额可在运行时还原出正确的 key')
 console.log('  记得重新构建发布，并吊销旧 key。')
