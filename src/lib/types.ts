@@ -26,6 +26,8 @@ export interface StaticData {
   heroList: HeroItem[]
 }
 
+import type { VodFields } from './film-profile/types'
+
 export interface SearchResult {
   vod_name: string
   vod_pic: string
@@ -33,6 +35,16 @@ export interface SearchResult {
   site_name: string
   site_key: string
   latency?: number
+  /** 采集站附带的原生影片信息，字段缺失时不影响列表展示。 */
+  vod_year?: string
+  vod_score?: string
+  vod_class?: string
+  vod_actor?: string
+  vod_director?: string
+  vod_area?: string
+  vod_lang?: string
+  vod_content?: string
+  vod_remarks?: string
 }
 
 export interface Source {
@@ -46,6 +58,8 @@ export interface Group {
   name: string
   pic: string
   sources: Source[]
+  /** 同名多条记录合并后的采集站原生信息，供详情与放大层直接复用。 */
+  vod?: VodFields
 }
 
 export interface Episode {

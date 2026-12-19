@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useId, useMemo, useState } from 'react'
-import { ChevronDown, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Star } from 'lucide-react'
 import { filmSimilarResource, type SimilarFilm } from '../lib/film-similar'
 import { useCachedQuery } from '../lib/use-cached-query'
 import { usePreferences } from '../lib/prefs'
@@ -12,6 +12,7 @@ import { ProgressiveImage } from './media/ProgressiveImage'
 import { ZoomButton } from './media/ZoomButton'
 import { ImageLightbox } from './media/ImageLightbox'
 import { SegmentedControl } from './ui/SegmentedControl'
+import { FilmProfileSummary } from './film-profile/FilmProfileSummary'
 import { titleRelevance } from '../lib/title-relevance'
 import s from './SimilarPanel.module.css'
 
@@ -24,6 +25,7 @@ interface Props {
 const SKELETON_ITEMS = Array.from({ length: 6 }, (_, i) => i)
 
 type SimilarSort = 'original' | 'rating' | 'year' | 'title'
+type SortDirection = 'asc' | 'desc'
 
 const SORT_OPTIONS: readonly { value: SimilarSort; label: string }[] = [
   { value: 'original', label: '原始顺序' },
@@ -37,15 +39,22 @@ const yearValue = (film: SimilarFilm) => Number(film.year) || 0
 function sortFilms(
   films: readonly SimilarFilm[],
   sort: SimilarSort,
+  direction: SortDirection,
   references: readonly string[]
 ): SimilarFilm[] {
-  if (sort === 'original') return [...films]
-  return [...films].sort((a, b) => {
-    if (sort === 'rating') return b.voteAverage - a.voteAverage || yearValue(b) - yearValue(a)
-    if (sort === 'year') return yearValue(b) - yearValue(a) || b.voteAverage - a.voteAverage
-    const relevance = (title: string) =>
-      Math.max(...references.map(reference => titleRelevance(title, reference)))
-    return relevance(b.title) - relevance(a.title) || b.voteAverage - a.voteAverage
+  const list = [...films]
+  if (sort === 'original') return list
+  const relevance = (title: string) =>
+    Math.max(...references.map(reference => titleRelevance(title, reference)))
+  const factor = direction === 'asc' ? 1 : -1
+  return list.sort((a, b) => {
+    const base =
+      sort === 'rating'
+        ? a.voteAverage - b.voteAverage || yearValue(a) - yearValue(b)
+        : sort === 'year'
+          ? yearValue(a) - yearValue(b) || a.voteAverage - b.voteAverage
+          : relevance(a.title) - relevance(b.title) || a.voteAverage - b.voteAverage
+    return base * factor
   })
 }
 
@@ -103,6 +112,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
   const vod = useVodPosters(names, open && useVod)
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null)
   const [sort, setSort] = useState<SimilarSort>('original')
+  const [direction, setDirection] = useState<SortDirection>('asc')
   const [sortOpen, setSortOpen] = useState(false)
   const sortLabelId = useId()
   const sortOptionsId = useId()
@@ -110,8 +120,25 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
     () => Array.from(new Set([name, result?.sourceTitle].filter((value): value is string => !!value))),
     [name, result]
   )
-  const films = useMemo(() => sortFilms(result?.films ?? [], sort, references), [result, sort, references])
+  const films = useMemo(
+    () => sortFilms(result?.films ?? [], sort, direction, references),
+    [result, sort, direction, references]
+  )
   const sortLabel = SORT_OPTIONS.find(option => option.value === sort)?.label ?? ''
+
+  /** 同一个排序项重复点击切换正序/倒序；换排序项时从正序开始。 */
+  const selectSort = (next: SimilarSort) => {
+    if (next === 'original') {
+      setSort('original')
+      return
+    }
+    if (next === sort) {
+      setDirection(prev => (prev === 'asc' ? 'desc' : 'asc'))
+      return
+    }
+    setSort(next)
+    setDirection('asc')
+  }
 
   useEffect(() => {
     setZoom(null)
@@ -164,6 +191,14 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
                   >
                     <span id={sortLabelId}>排序</span>
                     <span className={s.sortValue}>{sortLabel}</span>
+                    {sort !== 'original' && (
+                      direction === 'asc'
+                        ? <ArrowUp className={s.sortDir} aria-hidden />
+                        : <ArrowDown className={s.sortDir} aria-hidden />
+                    )}
+                    {sort !== 'original' && (
+                      <span className="sr-only">{direction === 'asc' ? '正序' : '倒序'}</span>
+                    )}
                     <ChevronDown className={s.sortIcon} aria-hidden />
                   </button>
                   {sortOpen && (
@@ -172,7 +207,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
                         labelledBy={sortLabelId}
                         value={sort}
                         options={SORT_OPTIONS}
-                        onChange={setSort}
+                        onChange={selectSort}
                       />
                     </div>
                   )}
@@ -209,6 +244,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
         src={zoom?.src ?? null}
         alt={zoom?.alt}
         onClose={() => setZoom(null)}
+        detail={zoom ? <FilmProfileSummary name={zoom.alt} scene="similar" /> : undefined}
       />
     </>
   )

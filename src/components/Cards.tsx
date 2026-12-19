@@ -52,7 +52,7 @@ export const ResultCard = memo(function ResultCard({
   zoomSrc: string | null
   mode: ImageLoadMode
   onOpen: (group: Group) => void
-  onZoom: (src: string, alt: string) => void
+  onZoom: (src: string, group: Group) => void
 }) {
   return (
     <div className="result-card">
@@ -70,7 +70,7 @@ export const ResultCard = memo(function ResultCard({
         </div>
         <div className="movie-name text-clamp-2">{group.name}</div>
       </button>
-      {zoomSrc && <ZoomButton onClick={() => onZoom(zoomSrc, group.name)} />}
+      {zoomSrc && <ZoomButton onClick={() => onZoom(zoomSrc, group)} />}
     </div>
   )
 })

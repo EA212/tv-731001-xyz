@@ -13,6 +13,8 @@ import {
 } from './image-loading/scenes'
 import { TMDB_POSTER_SIZES, type TmdbPosterSize } from './tmdb'
 import type { ImageLoadMode, ImageSource } from './image-loading/types'
+import { DEFAULT_PROFILE_SOURCES, FILM_PROFILE_SCENES } from './film-profile/options'
+import type { FilmProfileScene, FilmProfileSource } from './film-profile/types'
 
 export type { ImageSource } from './image-loading/types'
 
@@ -26,6 +28,9 @@ export type PosterImageSources = Record<ImageSourceScene, ImageSource>
 
 /** 影片详情与相似推荐各自独立的目标大图尺寸档位。 */
 export type PosterImageSizes = Record<ImageSourceScene, TmdbPosterSize>
+
+/** 各场景影片信息的数据来源：默认采集站，可切 TMDB。 */
+export type FilmProfileSources = Record<FilmProfileScene, FilmProfileSource>
 
 /**
  * 策展用的模型。这里只存一个 id，不带任何地址或密钥：
@@ -48,6 +53,8 @@ export interface Preferences {
   posterLoadModes: PosterLoadModes
   /** 各场景独立的目标大图尺寸档位。 */
   posterImageSizes: PosterImageSizes
+  /** 各场景影片信息的数据来源，默认采集站。 */
+  filmProfileSources: FilmProfileSources
   posterSettingsRevision: number
 }
 
@@ -58,6 +65,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   posterImageSources: { ...DEFAULT_IMAGE_SOURCES },
   posterLoadModes: { ...DEFAULT_IMAGE_LOAD_MODES },
   posterImageSizes: { ...DEFAULT_IMAGE_SIZES },
+  filmProfileSources: { ...DEFAULT_PROFILE_SOURCES },
   posterSettingsRevision: POSTER_SETTINGS_REVISION
 }
 
@@ -105,6 +113,19 @@ function sanitizeLoadModes(raw: Record<string, unknown>): PosterLoadModes {
   return modes
 }
 
+function sanitizeProfileSources(raw: Record<string, unknown>): FilmProfileSources {
+  const stored =
+    raw.filmProfileSources && typeof raw.filmProfileSources === 'object'
+      ? (raw.filmProfileSources as Record<string, unknown>)
+      : {}
+  const next = { ...DEFAULT_PROFILE_SOURCES }
+  for (const scene of FILM_PROFILE_SCENES) {
+    const value = stored[scene]
+    if (value === 'vod' || value === 'tmdb') next[scene] = value
+  }
+  return next
+}
+
 function sanitizeImageSizes(raw: Record<string, unknown>): PosterImageSizes {
   const stored =
     raw.posterImageSizes && typeof raw.posterImageSizes === 'object'
@@ -131,6 +152,7 @@ function sanitizePreferences(value: unknown): Preferences | null {
     // 更早版本默认「先小图后大图」，升级时重置一次为新默认「直接出大图」。
     posterLoadModes: migrated ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
     posterImageSizes: sanitizeImageSizes(raw),
+    filmProfileSources: sanitizeProfileSources(raw),
     posterSettingsRevision: POSTER_SETTINGS_REVISION
   }
 }
@@ -175,6 +197,14 @@ export function setPosterImageSize(scene: ImageSourceScene, size: TmdbPosterSize
     prev.posterImageSizes[scene] === size
       ? prev
       : { ...prev, posterImageSizes: { ...prev.posterImageSizes, [scene]: size } }
+  )
+}
+
+export function setFilmProfileSource(scene: FilmProfileScene, source: FilmProfileSource): void {
+  preferencesStore.set(prev =>
+    prev.filmProfileSources[scene] === source
+      ? prev
+      : { ...prev, filmProfileSources: { ...prev.filmProfileSources, [scene]: source } }
   )
 }
 

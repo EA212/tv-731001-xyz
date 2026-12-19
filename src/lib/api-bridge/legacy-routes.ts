@@ -25,6 +25,15 @@ interface SearchItem {
   site_key: string
   site_name: string
   latency: number
+  vod_year?: string
+  vod_score?: string
+  vod_class?: string
+  vod_actor?: string
+  vod_director?: string
+  vod_area?: string
+  vod_lang?: string
+  vod_content?: string
+  vod_remarks?: string
 }
 
 const sites = SITES as Site[]

@@ -1,6 +1,20 @@
 /** 纯数据层：分组与剧集解析都不依赖 React，便于复用与测试。 */
 import { isBadPic } from './poster'
+import { mergeVodFields } from './film-profile/from-vod'
 import type { SearchResult, Group, Episode } from './types'
+import type { VodFields } from './film-profile/types'
+
+const toVodFields = (item: SearchResult): VodFields => ({
+  year: item.vod_year,
+  score: item.vod_score,
+  class: item.vod_class,
+  actor: item.vod_actor,
+  director: item.vod_director,
+  area: item.vod_area,
+  lang: item.vod_lang,
+  content: item.vod_content,
+  remarks: item.vod_remarks
+})
 
 /** 按片名聚合多站点结果，线路多的排前面。 */
 export function groupResults(list: SearchResult[]): Group[] {
@@ -12,6 +26,7 @@ export function groupResults(list: SearchResult[]): Group[] {
       groups.set(item.vod_name, group)
     }
     if (isBadPic(group.pic) && !isBadPic(item.vod_pic)) group.pic = item.vod_pic
+    group.vod = mergeVodFields(group.vod, toVodFields(item))
     group.sources.push({
       site_name: item.site_name,
       site_key: item.site_key,

@@ -33,6 +33,7 @@
 }
 .sortTrigger:hover { border-color: var(--accent); color: var(--text); }
 .sortValue { color: var(--text); font-weight: 600; }
+.sortDir { width: 13px; height: 13px; flex: 0 0 auto; color: var(--accent); }
 .sortIcon { width: 14px; height: 14px; transition: transform 0.2s; }
 .sortTrigger[aria-expanded="true"] .sortIcon { transform: rotate(180deg); }
 .sortOptions { margin-top: 8px; }

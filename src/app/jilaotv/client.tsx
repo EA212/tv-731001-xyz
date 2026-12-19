@@ -19,6 +19,7 @@ import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
 import { FilmDetailPanel } from '../../components/FilmDetailPanel'
+import { FilmProfileSummary } from '../../components/film-profile/FilmProfileSummary'
 import { SimilarPanel } from '../../components/SimilarPanel'
 import { ImageLightbox } from '../../components/media/ImageLightbox'
 import { NavMenu } from '../../components/nav/NavMenu'
@@ -97,7 +98,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [currentUrl, setCurrentUrl] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [resumeToast, setResumeToast] = useState('')
-  const [zoomPoster, setZoomPoster] = useState<{ src: string; alt: string } | null>(null)
+  const [zoomPoster, setZoomPoster] = useState<{ src: string; alt: string; group: Group } | null>(null)
 
   // 收藏只认片名，就是这条历史记录上的一个标志位。
   const favorited = useIsFavorited(currentGroup?.name ?? '')
@@ -355,8 +356,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     updateParams(p => { p.delete('q'); clearShareParams(p) })
   }, [updateParams])
 
-  const openPosterZoom = useCallback((src: string, alt: string) => {
-    setZoomPoster({ src, alt })
+  const openPosterZoom = useCallback((src: string, group: Group) => {
+    setZoomPoster({ src, alt: group.name, group })
   }, [])
 
   /** 只有用户显式提交（点按钮/回车）才记搜索记录；榜单点片、分享直达不记。 */
@@ -611,10 +612,21 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setDetailExpanded(false)
   }, [])
 
-  /** 相似卡片点击：按片名在详情层内解析播放，不跳出当前页。 */
+  /** 相似卡片点击：按片名回到搜索结果，和手动搜索走同一条路径。 */
   const selectSimilar = useCallback((title: string) => {
-    void resolveByName(title)
-  }, [resolveByName])
+    const kw = title.trim()
+    if (!kw) return
+    recordSearch(kw)
+    updateParams(p => {
+      clearShareParams(p)
+      p.delete('space')
+      p.delete('topic')
+      p.set('q', kw)
+    })
+    requestAnimationFrame(() => {
+      document.getElementById('search-result-anchor')?.scrollIntoView({ behavior: 'smooth' })
+    })
+  }, [updateParams])
 
   const castVideo = useCallback(() => {
     const video = document.querySelector<HTMLVideoElement & {
@@ -833,7 +845,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
               </button>
             </div>
 
-            <FilmDetailPanel name={currentGroup.name} open={detailExpanded && showDetail} />
+            <FilmDetailPanel
+              name={currentGroup.name}
+              open={detailExpanded && showDetail}
+              vodFields={currentGroup.vod}
+            />
             <SimilarPanel name={currentGroup.name} open={similarExpanded && showDetail} onSelect={selectSimilar} />
 
             <div className="controls-area">
@@ -903,6 +919,15 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         src={zoomPoster?.src ?? null}
         alt={zoomPoster?.alt}
         onClose={() => setZoomPoster(null)}
+        detail={
+          zoomPoster ? (
+            <FilmProfileSummary
+              name={zoomPoster.group.name}
+              vodFields={zoomPoster.group.vod}
+              scene="search"
+            />
+          ) : undefined
+        }
       />
 
       {resumeToast && (

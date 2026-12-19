@@ -45,8 +45,23 @@ const SITE_TIMEOUT = 6_000
 const STREAM_DEADLINE = 8_000
 
 const str = value => String(value ?? '')
+const TITLE_MAX = 120
+const ACTOR_MAX = 240
+const OVERVIEW_MAX = 300
 
-/** 单站检索：ac=detail 优先（带海报），失败退 ac=list；只回 6 个必要字段。 */
+/** 采集站文本常混 HTML 与转义实体：统一压成纯文本并限长，避免把整段网页塞进列表响应。 */
+const plain = (value, max) =>
+  str(value)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+
+/** 单站检索：ac=detail 优先（带海报与影片信息），失败退 ac=list。 */
 export async function fetchSite(site, wd, { signal, fetchImpl = fetch, timeout = SITE_TIMEOUT } = {}) {
   const ctrl = new AbortController()
   const forward = () => ctrl.abort()
@@ -68,6 +83,15 @@ export async function fetchSite(site, wd, { signal, fetchImpl = fetch, timeout =
           vod_name: str(item.vod_name),
           vod_pic: str(item.vod_pic),
           vod_id: str(item.vod_id),
+          vod_year: plain(item.vod_year, 8),
+          vod_score: plain(item.vod_score, 8),
+          vod_class: plain(item.vod_class || item.type_name, TITLE_MAX),
+          vod_actor: plain(item.vod_actor, ACTOR_MAX),
+          vod_director: plain(item.vod_director, TITLE_MAX),
+          vod_area: plain(item.vod_area, 60),
+          vod_lang: plain(item.vod_lang, 60),
+          vod_content: plain(item.vod_content || item.vod_blurb, OVERVIEW_MAX),
+          vod_remarks: plain(item.vod_remarks, 60),
           site_key: site.key,
           site_name: site.name,
           latency

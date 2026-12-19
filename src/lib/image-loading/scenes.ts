@@ -20,12 +20,14 @@ export interface ImageSceneDefinition {
   defaultMode: ImageLoadMode
   /** 提供默认图源的场景，设置面板会展示独立的「图片源」选项。 */
   defaultSource?: ImageSource
+  /** 需要选择影片信息数据源的场景，设置面板会展示「详情数据源」。 */
+  profileSource?: boolean
 }
 
 export const IMAGE_SCENES: readonly ImageSceneDefinition[] = [
-  { id: 'detail', label: '影片详情', defaultMode: 'direct', defaultSource: 'vod' },
-  { id: 'similar', label: '相似推荐', defaultMode: 'direct', defaultSource: 'vod' },
-  { id: 'search', label: '搜索结果', defaultMode: 'direct', defaultSource: 'vod' }
+  { id: 'detail', label: '影片详情', defaultMode: 'direct', defaultSource: 'vod', profileSource: true },
+  { id: 'similar', label: '相似推荐', defaultMode: 'direct', defaultSource: 'vod', profileSource: true },
+  { id: 'search', label: '搜索结果', defaultMode: 'direct', defaultSource: 'vod', profileSource: true }
 ]
 
 export const IMAGE_LOAD_MODE_OPTIONS: readonly { value: ImageLoadMode; label: string }[] = [

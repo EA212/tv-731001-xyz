@@ -1,0 +1,88 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import type { FilmProfile } from '../../lib/film-profile/types'
+import s from './FilmProfileCard.module.css'
+
+const CN_COUNTRY: Record<string, string> = {
+  China: '中国',
+  'United States': '美国',
+  'United Kingdom': '英国',
+  Japan: '日本',
+  France: '法国',
+  Germany: '德国',
+  'South Korea': '韩国',
+  Canada: '加拿大',
+  India: '印度'
+}
+const country = (value: string) => CN_COUNTRY[value] ?? value
+
+const SOURCE_LABEL = { vod: '采集站', tmdb: 'TMDB' } as const
+
+const Row = ({ label, values }: { label: string; values: string[] }) =>
+  values.length > 0 ? (
+    <div className={s.row}>
+      <span className={s.rowLabel}>{label}</span>
+      <span className={s.rowValue}>{values.join(' · ')}</span>
+    </div>
+  ) : null
+
+interface Props {
+  profile: FilmProfile
+  /** 海报节点（详情面板传入带放大按钮的海报；放大层无需重复展示）。 */
+  poster?: ReactNode
+  variant?: 'panel' | 'sheet'
+  footerNote?: string
+}
+
+/** 影片档案展示：只消费统一契约，不区分数据来自采集站还是 TMDB。 */
+export function FilmProfileCard({ profile, poster, variant = 'panel', footerNote }: Props) {
+  return (
+    <div className={`${s.card} ${variant === 'sheet' ? s.sheet : ''}`}>
+      <div className={s.head}>
+        {poster != null && <span className={s.poster}>{poster}</span>}
+        <div className={s.headText}>
+          <h2 className={s.title}>{profile.title}</h2>
+          {profile.originalTitle && profile.originalTitle !== profile.title && (
+            <div className={s.original}>{profile.originalTitle}</div>
+          )}
+          {profile.tagline && <p className={s.tagline}>{profile.tagline}</p>}
+          <div className={s.meta}>
+            {profile.year && <span>{profile.year}</span>}
+            {profile.runtime > 0 && <span>{profile.runtime} 分钟</span>}
+            {profile.voteAverage > 0 && (
+              <span className={s.score}>★ {profile.voteAverage.toFixed(1)}</span>
+            )}
+            {profile.remarks && <span>{profile.remarks}</span>}
+          </div>
+        </div>
+      </div>
+
+      <div className={s.tags}>
+        {profile.genres.map(g => <span className={s.tag} key={g}>{g}</span>)}
+        {profile.countries.map(c => (
+          <span className={`${s.tag} ${s.tagCountry}`} key={c}>{country(c)}</span>
+        ))}
+      </div>
+
+      {profile.overview && <p className={s.overview}>{profile.overview}</p>}
+
+      <div className={s.rows}>
+        <Row label="导演" values={profile.director} />
+        <Row label="主演" values={profile.cast} />
+        <Row label="语言" values={profile.languages} />
+        <Row label="摄影" values={profile.cinematography} />
+        <Row label="配乐" values={profile.music} />
+        {profile.collection && <Row label="系列" values={[profile.collection]} />}
+        {profile.companies.length > 0 && <Row label="出品" values={profile.companies.slice(0, 4)} />}
+      </div>
+
+      {profile.keywords.length > 0 && (
+        <div className={s.keywords}>
+          {profile.keywords.map(k => <span className={s.keyword} key={k}>{k}</span>)}
+        </div>
+      )}
+      <div className={s.src}>数据来源 · {SOURCE_LABEL[profile.source]}{footerNote ?? ''}</div>
+    </div>
+  )
+}

@@ -1,0 +1,38 @@
+.skeletonCard {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.line {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.skTitle { width: 46%; height: 20px; }
+.skShort { width: 62%; }
+.skTagRow { width: 38%; height: 24px; border-radius: 999px; }
+
+.state {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 20px;
+  color: var(--text-dim);
+  font-size: 13px;
+  text-align: center;
+}
+
+@keyframes shimmer { 50% { opacity: 0.45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .line { animation: none; }
+}
