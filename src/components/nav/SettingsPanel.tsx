@@ -13,6 +13,7 @@ import {
 import { MODELS } from '../../lib/models'
 import {
   setModel,
+  setPosterImageSize,
   setPosterImageSource,
   setPosterLoadMode,
   setTheme,
@@ -22,6 +23,7 @@ import {
 import {
   IMAGE_LOAD_MODE_OPTIONS,
   IMAGE_SCENES,
+  IMAGE_SIZE_OPTIONS,
   IMAGE_SOURCE_OPTIONS
 } from '../../lib/image-loading/scenes'
 import { resetAndReload } from '../../lib/reset'
@@ -39,15 +41,22 @@ function SegmentedControl<T extends string>({
   labelledBy,
   value,
   options,
-  onChange
+  onChange,
+  columns = 2
 }: {
   labelledBy: string
   value: T
   options: readonly { value: T; label: string }[]
   onChange: (value: T) => void
+  columns?: number
 }) {
   return (
-    <div className="segmented" role="group" aria-labelledby={labelledBy}>
+    <div
+      className="segmented"
+      data-cols={columns === 2 ? undefined : columns}
+      role="group"
+      aria-labelledby={labelledBy}
+    >
       {options.map(option => (
         <button
           key={option.value}
@@ -89,18 +98,29 @@ function SegmentedField<T extends string>({
   label,
   value,
   options,
-  onChange
+  onChange,
+  columns,
+  hint
 }: {
   label: string
   value: T
   options: readonly { value: T; label: string }[]
   onChange: (value: T) => void
+  columns?: number
+  hint?: string
 }) {
   const id = useId()
   return (
     <div className="panel-field">
       <div className="panel-field-label" id={id}>{label}</div>
-      <SegmentedControl labelledBy={id} value={value} options={options} onChange={onChange} />
+      <SegmentedControl
+        labelledBy={id}
+        value={value}
+        options={options}
+        onChange={onChange}
+        columns={columns}
+      />
+      {hint && <p className="panel-hint">{hint}</p>}
     </div>
   )
 }
@@ -213,6 +233,16 @@ export function SettingsPanel() {
                 options={IMAGE_LOAD_MODE_OPTIONS}
                 onChange={mode => setPosterLoadMode(scene.id, mode)}
               />
+              {sourceScene && (
+                <SegmentedField
+                  label="图片尺寸"
+                  value={preferences.posterImageSizes[sourceScene]}
+                  options={IMAGE_SIZE_OPTIONS}
+                  onChange={size => setPosterImageSize(sourceScene, size)}
+                  columns={4}
+                  hint="仅对 TMDB 图源生效，默认 w500；档位越小越省流量"
+                />
+              )}
             </div>
           </div>
         )

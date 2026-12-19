@@ -62,9 +62,10 @@ const Card = ({
 
 function SimilarPanelBase({ name, open, onSelect }: Props) {
   const { data: result, loading, error } = useCachedQuery(filmSimilarResource, name, open)
-  const { posterImageSources, posterLoadModes } = usePreferences()
+  const { posterImageSources, posterLoadModes, posterImageSizes } = usePreferences()
   const source = posterImageSources.similar
   const mode = posterLoadModes.similar
+  const size = posterImageSizes.similar
   const useVod = source === 'vod'
   const names = useMemo(() => (result?.films ?? []).map(f => f.title), [result])
   const vod = useVodPosters(names, open && useVod)
@@ -78,12 +79,13 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
     resolvePosterSources({
       source,
       mode,
+      size,
       tmdbPoster: film.poster,
       vodPoster: useVod ? vod[film.title] : undefined
     })
 
   const openZoom = (film: SimilarFilm) => {
-    const zoomSrc = resolveZoomPoster(film.poster, useVod ? vod[film.title] : null)
+    const zoomSrc = resolveZoomPoster(film.poster, useVod ? vod[film.title] : null, size)
     if (zoomSrc) setZoom({ src: zoomSrc, alt: film.title })
   }
 

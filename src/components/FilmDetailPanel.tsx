@@ -34,19 +34,21 @@ const Row = ({ label, values }: { label: string; values: string[] }) =>
 
 function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
   const { data: film, loading, error } = useCachedQuery(filmDetailResource, name, open)
-  const { posterImageSources, posterLoadModes } = usePreferences()
+  const { posterImageSources, posterLoadModes, posterImageSizes } = usePreferences()
   const source = posterImageSources.detail
   const mode = posterLoadModes.detail
+  const size = posterImageSizes.detail
   const useVod = source === 'vod'
   const vod = useVodPosters([name], open && useVod)
   const vodPoster = vod[name]
   const { src, placeholder, pending } = resolvePosterSources({
     source,
     mode,
+    size,
     tmdbPoster: film?.poster,
     vodPoster
   })
-  const zoomSrc = resolveZoomPoster(film?.poster, useVod ? vodPoster : null)
+  const zoomSrc = resolveZoomPoster(film?.poster, useVod ? vodPoster : null, size)
   const [zoomed, setZoomed] = useState(false)
 
   useEffect(() => {

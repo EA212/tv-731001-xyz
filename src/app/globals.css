@@ -708,6 +708,9 @@ input { font: inherit; }
   border-radius: 10px;
   background: var(--surface-2);
 }
+.segmented[data-cols="4"] {
+  grid-template-columns: repeat(4, 1fr);
+}
 .segmented button {
   padding: 8px;
   border-radius: 7px;

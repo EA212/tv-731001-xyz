@@ -5,11 +5,13 @@ import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
 import { DEFAULT_MODEL, resolveModelId } from './models'
 import {
   DEFAULT_IMAGE_LOAD_MODES,
+  DEFAULT_IMAGE_SIZES,
   DEFAULT_IMAGE_SOURCES,
   IMAGE_SCENES,
   type ImageScene,
   type ImageSourceScene
 } from './image-loading/scenes'
+import { TMDB_POSTER_SIZES, type TmdbPosterSize } from './tmdb'
 import type { ImageLoadMode, ImageSource } from './image-loading/types'
 
 export type { ImageSource } from './image-loading/types'
@@ -21,6 +23,9 @@ export type PosterLoadModes = Record<ImageScene, ImageLoadMode>
 
 /** 影片详情与相似推荐各自独立的图源。 */
 export type PosterImageSources = Record<ImageSourceScene, ImageSource>
+
+/** 影片详情与相似推荐各自独立的目标大图尺寸档位。 */
+export type PosterImageSizes = Record<ImageSourceScene, TmdbPosterSize>
 
 /**
  * 策展用的模型。这里只存一个 id，不带任何地址或密钥：
@@ -41,6 +46,8 @@ export interface Preferences {
   posterImageSources: PosterImageSources
   /** 各场景独立的海报加载方式。 */
   posterLoadModes: PosterLoadModes
+  /** 各场景独立的目标大图尺寸档位。 */
+  posterImageSizes: PosterImageSizes
   posterSettingsRevision: number
 }
 
@@ -50,6 +57,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   model: DEFAULT_MODEL,
   posterImageSources: { ...DEFAULT_IMAGE_SOURCES },
   posterLoadModes: { ...DEFAULT_IMAGE_LOAD_MODES },
+  posterImageSizes: { ...DEFAULT_IMAGE_SIZES },
   posterSettingsRevision: POSTER_SETTINGS_REVISION
 }
 
@@ -58,6 +66,9 @@ const validSource = (value: unknown): ImageSource | undefined =>
 
 const validMode = (value: unknown): ImageLoadMode | undefined =>
   value === 'progressive' || value === 'direct' ? value : undefined
+
+const validSize = (value: unknown): TmdbPosterSize | undefined =>
+  TMDB_POSTER_SIZES.find(size => size === value)
 
 function sanitizeImageSources(raw: Record<string, unknown>): PosterImageSources {
   const stored =
@@ -93,6 +104,17 @@ function sanitizeLoadModes(raw: Record<string, unknown>): PosterLoadModes {
   return modes
 }
 
+function sanitizeImageSizes(raw: Record<string, unknown>): PosterImageSizes {
+  const stored =
+    raw.posterImageSizes && typeof raw.posterImageSizes === 'object'
+      ? (raw.posterImageSizes as Record<string, unknown>)
+      : {}
+  return {
+    detail: validSize(stored.detail) ?? DEFAULT_IMAGE_SIZES.detail,
+    similar: validSize(stored.similar) ?? DEFAULT_IMAGE_SIZES.similar
+  }
+}
+
 function sanitizePreferences(value: unknown): Preferences | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
@@ -106,6 +128,7 @@ function sanitizePreferences(value: unknown): Preferences | null {
     posterImageSources: sanitizeImageSources(raw),
     // 更早版本默认「先小图后大图」，升级时重置一次为新默认「直接出大图」。
     posterLoadModes: migrated ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
+    posterImageSizes: sanitizeImageSizes(raw),
     posterSettingsRevision: POSTER_SETTINGS_REVISION
   }
 }
@@ -142,6 +165,14 @@ export function setPosterLoadMode(scene: ImageScene, mode: ImageLoadMode): void 
     prev.posterLoadModes[scene] === mode
       ? prev
       : { ...prev, posterLoadModes: { ...prev.posterLoadModes, [scene]: mode } }
+  )
+}
+
+export function setPosterImageSize(scene: ImageSourceScene, size: TmdbPosterSize): void {
+  preferencesStore.set(prev =>
+    prev.posterImageSizes[scene] === size
+      ? prev
+      : { ...prev, posterImageSizes: { ...prev.posterImageSizes, [scene]: size } }
   )
 }
 

@@ -1,3 +1,8 @@
+import {
+  DEFAULT_TMDB_POSTER_SIZE,
+  TMDB_POSTER_SIZES,
+  type TmdbPosterSize
+} from '../tmdb'
 import type { ImageLoadMode, ImageSource } from './types'
 
 /**
@@ -40,3 +45,10 @@ export const DEFAULT_IMAGE_LOAD_MODES = Object.fromEntries(
 export const DEFAULT_IMAGE_SOURCES = Object.fromEntries(
   IMAGE_SCENES.filter(scene => scene.defaultSource).map(scene => [scene.id, scene.defaultSource])
 ) as Record<ImageSourceScene, ImageSource>
+
+export const IMAGE_SIZE_OPTIONS: readonly { value: TmdbPosterSize; label: string }[] =
+  TMDB_POSTER_SIZES.map(size => ({ value: size, label: size === 'original' ? '原图' : size }))
+
+export const DEFAULT_IMAGE_SIZES = Object.fromEntries(
+  IMAGE_SCENES.filter(scene => scene.defaultSource).map(scene => [scene.id, DEFAULT_TMDB_POSTER_SIZE])
+) as Record<ImageSourceScene, TmdbPosterSize>
