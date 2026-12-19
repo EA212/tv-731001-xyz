@@ -4,7 +4,10 @@ import { memo, useRef } from 'react'
 import { Star, ChevronLeft, ChevronRight, Film, Tv, Globe, Sparkles } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Poster } from './Poster'
+import { ProgressiveImage } from './media/ProgressiveImage'
+import { FALLBACK } from '../lib/poster'
 import { toStaticImage } from '../lib/tmdb'
+import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
 
 /** 卡片是模块级 memo 组件：父组件重渲染不会卸载重建 <img>，图片不再闪烁。 */
@@ -36,16 +39,27 @@ export const HotCard = memo(function HotCard({
 export const ResultCard = memo(function ResultCard({
   group,
   poster,
+  placeholder,
+  mode,
   onOpen
 }: {
   group: Group
   poster?: string
+  placeholder?: string | null
+  mode: ImageLoadMode
   onOpen: (group: Group) => void
 }) {
   return (
     <button type="button" className="result-card" onClick={() => onOpen(group)}>
       <div className="poster-wrap">
-        <Poster src={poster ?? group.pic} alt={group.name} referrerPolicy="no-referrer" />
+        <ProgressiveImage
+          src={poster ?? group.pic}
+          placeholder={placeholder}
+          mode={mode}
+          alt={group.name}
+          referrerPolicy="no-referrer"
+          fallback={<Poster src={FALLBACK} alt={group.name} />}
+        />
         <span className="rating-badge source-badge">{group.sources.length} 源</span>
       </div>
       <div className="movie-name">{group.name}</div>

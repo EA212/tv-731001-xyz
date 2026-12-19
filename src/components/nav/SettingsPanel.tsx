@@ -14,14 +14,14 @@ import { MODELS } from '../../lib/models'
 import {
   setDetailImageSource,
   setModel,
+  setPosterLoadMode,
   setSimilarImageSource,
   setTheme,
-  setVodPosterMode,
   usePreferences,
   type ImageSource,
-  type ThemePreference,
-  type VodPosterMode
+  type ThemePreference
 } from '../../lib/prefs'
+import { IMAGE_LOAD_MODE_OPTIONS, IMAGE_SCENES } from '../../lib/image-loading/scenes'
 import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
@@ -36,10 +36,6 @@ const IMAGE_SOURCE_OPTIONS: { value: ImageSource; label: string }[] = [
   { value: 'vod', label: '图床' },
   { value: 'tmdb', label: 'TMDB' }
 ]
-const VOD_POSTER_MODE_OPTIONS: { value: VodPosterMode; label: string }[] = [
-  { value: 'progressive', label: '先小图后大图' },
-  { value: 'direct', label: '直接出图' }
-]
 
 /** 通用二选一分段控件：主题 / 图源 / 图床加载方式共用。 */
 function SegmentedOption<T extends string>({
@@ -51,7 +47,7 @@ function SegmentedOption<T extends string>({
 }: {
   label: string
   value: T
-  options: { value: T; label: string }[]
+  options: readonly { value: T; label: string }[]
   hint?: string
   onChange: (value: T) => void
 }) {
@@ -177,13 +173,16 @@ export function SettingsPanel() {
         options={IMAGE_SOURCE_OPTIONS}
         onChange={setSimilarImageSource}
       />
-      <SegmentedOption
-        label="图床海报加载方式"
-        value={preferences.vodPosterMode}
-        options={VOD_POSTER_MODE_OPTIONS}
-        hint="仅图床源生效"
-        onChange={setVodPosterMode}
-      />
+      {IMAGE_SCENES.map(scene => (
+        <SegmentedOption
+          key={scene.id}
+          label={scene.label}
+          value={preferences.posterLoadModes[scene.id]}
+          options={IMAGE_LOAD_MODE_OPTIONS}
+          hint="仅图床源生效"
+          onChange={mode => setPosterLoadMode(scene.id, mode)}
+        />
+      ))}
 
       <div className="panel-section">
         <div className="panel-section-head">

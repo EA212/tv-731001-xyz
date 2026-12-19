@@ -4,8 +4,9 @@ import { memo, useMemo } from 'react'
 import type { SimilarFilm } from '../lib/film-similar'
 import { useFilmSimilar } from '../lib/use-film-similar'
 import { usePreferences } from '../lib/prefs'
-import { useVodPosters } from '../lib/use-vod-posters'
-import { isBadPic } from '../lib/poster'
+import { useVodPosters } from '../lib/use-poster-lookup'
+import type { ImageLoadMode } from '../lib/image-loading/types'
+import { ProgressiveImage } from './media/ProgressiveImage'
 import s from './SimilarPanel.module.css'
 
 interface Props {
@@ -18,22 +19,29 @@ const SKELETON_ITEMS = Array.from({ length: 8 }, (_, i) => i)
 
 const Card = ({
   film,
-  poster,
+  src,
+  placeholder,
   pending,
+  mode,
   onSelect
 }: {
   film: SimilarFilm
-  poster: string | null
+  src: string | null
+  placeholder: string | null
   pending: boolean
+  mode: ImageLoadMode
   onSelect: (title: string) => void
 }) => (
   <button type="button" className={s.card} onClick={() => onSelect(film.title)}>
     <span className={pending ? `${s.thumb} ${s.skeleton}` : s.thumb}>
-      {pending ? null : poster && !isBadPic(poster) ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={poster} alt="" loading="lazy" />
-      ) : (
-        <span className={s.thumbFallback}>{film.title.slice(0, 1)}</span>
+      {pending ? null : (
+        <ProgressiveImage
+          src={src}
+          placeholder={placeholder}
+          mode={mode}
+          alt=""
+          fallback={<span className={s.thumbFallback}>{film.title.slice(0, 1)}</span>}
+        />
       )}
       {!pending && film.voteAverage > 0 && (
         <span className={s.score}>★ {film.voteAverage.toFixed(1)}</span>
@@ -46,19 +54,20 @@ const Card = ({
 
 function SimilarPanelBase({ name, open, onSelect }: Props) {
   const { result, loading, error } = useFilmSimilar(name, open)
-  const { similarImageSource: source, vodPosterMode } = usePreferences()
-  const progressive = vodPosterMode === 'progressive'
+  const { similarImageSource: source, posterLoadModes } = usePreferences()
+  const mode = posterLoadModes.similar
+  const useVod = source === 'vod'
   const names = useMemo(() => (result?.films ?? []).map(f => f.title), [result])
-  const vod = useVodPosters(names, open && source === 'vod')
+  const vod = useVodPosters(names, open && useVod)
 
-  // 图床源：progressive 先拿 TMDB 小图占位；direct 等图床大图，未到前显示骨架。
-  const posterOf = (film: SimilarFilm): { poster: string | null; pending: boolean } => {
-    if (source === 'tmdb') return { poster: film.poster ?? null, pending: false }
+  // 图床源：大图用图床地址，确认无图时回退 TMDB；小图占位为 TMDB w92。
+  const imageOf = (film: SimilarFilm) => {
+    if (!useVod) return { src: film.poster ?? null, placeholder: null, pending: false }
     const vodPoster = vod[film.title]
-    if (progressive) return { poster: vodPoster ?? film.poster ?? null, pending: false }
     return {
-      poster: vodPoster ?? (vodPoster === null ? film.poster ?? null : null),
-      pending: vodPoster === undefined
+      src: vodPoster ?? (vodPoster === null ? film.poster ?? null : null),
+      placeholder: mode === 'progressive' ? film.poster ?? null : null,
+      pending: mode === 'direct' && vodPoster === undefined
     }
   }
 
@@ -85,13 +94,15 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
           {!loading && !error && result && result.films.length > 0 && (
             <div className={s.grid}>
               {result.films.map(film => {
-                const { poster, pending } = posterOf(film)
+                const { src, placeholder, pending } = imageOf(film)
                 return (
                   <Card
                     key={film.id}
                     film={film}
-                    poster={poster}
+                    src={src}
+                    placeholder={placeholder}
                     pending={pending}
+                    mode={mode}
                     onSelect={onSelect}
                   />
                 )
@@ -100,7 +111,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
           )}
           {result && result.films.length > 0 && (
             <div className={s.src}>
-              数据来源 · TMDB 相似影片推荐{source === 'vod' && ' · 海报来自采集站'}
+              数据来源 · TMDB 相似影片推荐{useVod && ' · 海报来自采集站'}
             </div>
           )}
         </div>

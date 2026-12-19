@@ -3,7 +3,8 @@
 import { memo } from 'react'
 import { usePreferences } from '../lib/prefs'
 import { useFilmDetail } from '../lib/use-film-detail'
-import { useVodPosters } from '../lib/use-vod-posters'
+import { useVodPosters } from '../lib/use-poster-lookup'
+import { ProgressiveImage } from './media/ProgressiveImage'
 import s from './FilmDetailPanel.module.css'
 
 const CN_COUNTRY: Record<string, string> = {
@@ -29,18 +30,17 @@ const Row = ({ label, values }: { label: string; values: string[] }) =>
 
 function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
   const { film, loading, error } = useFilmDetail(name, open)
-  const { detailImageSource: source, vodPosterMode } = usePreferences()
-  const progressive = vodPosterMode === 'progressive'
-  const vod = useVodPosters([name], open && source === 'vod')
+  const { detailImageSource: source, posterLoadModes } = usePreferences()
+  const mode = posterLoadModes.detail
+  const useVod = source === 'vod'
+  const vod = useVodPosters([name], open && useVod)
   const vodPoster = vod[name]
-  // 图床源：progressive 先拿 TMDB 小图占位；direct 等图床大图，未到前显示骨架。
-  const poster =
-    source === 'tmdb'
-      ? film?.poster ?? null
-      : progressive
-        ? vodPoster ?? film?.poster ?? null
-        : vodPoster ?? (vodPoster === null ? film?.poster ?? null : null)
-  const posterPending = source === 'vod' && !progressive && vodPoster === undefined
+  // 图床源：大图用图床地址，确认无图时回退 TMDB；小图占位为 TMDB w92。
+  const bigPoster = useVod
+    ? vodPoster ?? (vodPoster === null ? film?.poster ?? null : null)
+    : film?.poster ?? null
+  const smallPoster = useVod && mode === 'progressive' ? film?.poster ?? null : null
+  const posterPending = useVod && mode === 'direct' && vodPoster === undefined
 
   return (
     <div className={`${s.panel} ${open ? s.open : ''}`} aria-hidden={!open}>
@@ -79,9 +79,15 @@ function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
               <div className={s.head}>
                 {posterPending ? (
                   <span className={`${s.poster} ${s.skeleton}`} aria-hidden="true" />
-                ) : poster ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className={s.poster} src={poster} alt="" loading="lazy" />
+                ) : bigPoster || smallPoster ? (
+                  <span className={s.poster} aria-hidden="true">
+                    <ProgressiveImage
+                      src={bigPoster}
+                      placeholder={smallPoster}
+                      mode={mode}
+                      alt=""
+                    />
+                  </span>
                 ) : null}
                 <div className={s.headText}>
                   <h2 className={s.title}>{film.title}</h2>

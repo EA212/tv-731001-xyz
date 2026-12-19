@@ -9,6 +9,7 @@ import { Search, Play, X, Tv, Heart, Check, Loader2, Sparkles, ChevronRight, Set
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
+import { useSmallPosters } from '../../lib/use-poster-lookup'
 import { groupResults, parseEpisodes } from '../../lib/data'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
@@ -227,6 +228,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   // ---- 派生数据：只在 rawList 变化时重算 ----
   const groups = useMemo(() => groupResults(rawList), [rawList])
+
+  // 搜索结果的渐进加载：按需批量取 TMDB 小图作占位，复用同一套缓存。
+  const searchLoadMode = preferences.posterLoadModes.search
+  const searchNames = useMemo(() => groups.map(group => group.name), [groups])
+  const smallPosters = useSmallPosters(searchNames, searched && searchLoadMode === 'progressive')
 
   // ---- 浏览器后退关掉详情（d 参数由 URL 驱动） ----
   useEffect(() => {
@@ -716,7 +722,14 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         ) : groups.length > 0 ? (
           <div className="result-grid">
             {groups.map(group => (
-              <ResultCard key={group.name} group={group} poster={imageMap[group.name]} onOpen={openDetail} />
+              <ResultCard
+                key={group.name}
+                group={group}
+                poster={imageMap[group.name]}
+                placeholder={smallPosters[group.name]}
+                mode={searchLoadMode}
+                onOpen={openDetail}
+              />
             ))}
           </div>
         ) : streaming ? (

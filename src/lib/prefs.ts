@@ -3,6 +3,8 @@
 import { createStoredState, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
 import { DEFAULT_MODEL, resolveModelId } from './models'
+import { DEFAULT_IMAGE_LOAD_MODES, IMAGE_SCENES, type ImageScene } from './image-loading/scenes'
+import type { ImageLoadMode } from './image-loading/types'
 
 export type ThemePreference = 'dark' | 'light'
 
@@ -13,12 +15,8 @@ export type ThemePreference = 'dark' | 'light'
  */
 export type ImageSource = 'vod' | 'tmdb'
 
-/**
- * 图床海报的加载方式（仅图床源生效）：
- * - progressive：先显示 TMDB 小图占位，图床大图到达后替换；
- * - direct：不显示小图，等图床大图到达再直接出图。
- */
-export type VodPosterMode = 'progressive' | 'direct'
+/** 每个展示场景独立的图床加载策略（仅图床源生效）。 */
+export type PosterLoadModes = Record<ImageScene, ImageLoadMode>
 
 /**
  * 策展用的模型。这里只存一个 id，不带任何地址或密钥：
@@ -36,8 +34,8 @@ export interface Preferences {
   detailImageSource: ImageSource
   /** 相似推荐海报来源，默认采集站图床。 */
   similarImageSource: ImageSource
-  /** 图床海报加载方式，默认先小图后大图。 */
-  vodPosterMode: VodPosterMode
+  /** 各场景独立的图床海报加载方式。 */
+  posterLoadModes: PosterLoadModes
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -46,7 +44,22 @@ export const DEFAULT_PREFERENCES: Preferences = {
   model: DEFAULT_MODEL,
   detailImageSource: 'vod',
   similarImageSource: 'vod',
-  vodPosterMode: 'progressive'
+  posterLoadModes: { ...DEFAULT_IMAGE_LOAD_MODES }
+}
+
+function sanitizeLoadModes(value: unknown, legacyMode?: unknown): PosterLoadModes {
+  const modes = { ...DEFAULT_IMAGE_LOAD_MODES }
+  // 兼容旧版全局 vodPosterMode：迁移到详情与相似两个场景。
+  if (legacyMode === 'progressive' || legacyMode === 'direct') {
+    modes.detail = legacyMode
+    modes.similar = legacyMode
+  }
+  const raw = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+  for (const scene of IMAGE_SCENES) {
+    const mode = raw[scene.id]
+    if (mode === 'progressive' || mode === 'direct') modes[scene.id] = mode
+  }
+  return modes
 }
 
 function sanitizePreferences(value: unknown): Preferences | null {
@@ -59,7 +72,7 @@ function sanitizePreferences(value: unknown): Preferences | null {
     // 老数据缺字段时补默认值，无需升版本号。
     detailImageSource: raw.detailImageSource === 'tmdb' ? 'tmdb' : 'vod',
     similarImageSource: raw.similarImageSource === 'tmdb' ? 'tmdb' : 'vod',
-    vodPosterMode: raw.vodPosterMode === 'direct' ? 'direct' : 'progressive'
+    posterLoadModes: sanitizeLoadModes(raw.posterLoadModes, raw.vodPosterMode)
   }
 }
 
@@ -94,9 +107,11 @@ export function setSimilarImageSource(source: ImageSource): void {
   )
 }
 
-export function setVodPosterMode(mode: VodPosterMode): void {
+export function setPosterLoadMode(scene: ImageScene, mode: ImageLoadMode): void {
   preferencesStore.set(prev =>
-    prev.vodPosterMode === mode ? prev : { ...prev, vodPosterMode: mode }
+    prev.posterLoadModes[scene] === mode
+      ? prev
+      : { ...prev, posterLoadModes: { ...prev.posterLoadModes, [scene]: mode } }
   )
 }
 

@@ -1,0 +1,20 @@
+/* 渐进图片：铺满外层已定位容器；大图加载完成后淡入覆盖小图 */
+
+.img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.big {
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+.big[data-loaded] { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .big { transition: none; }
+}

@@ -31,8 +31,11 @@
 
 .head { display: flex; gap: 16px; align-items: flex-start; }
 .poster {
+  position: relative;
+  display: block;
   width: 84px; height: 126px; flex: 0 0 auto;
-  object-fit: cover; border-radius: var(--radius-sm);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .headText { min-width: 0; }
