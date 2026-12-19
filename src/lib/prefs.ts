@@ -86,7 +86,8 @@ function sanitizeImageSources(raw: Record<string, unknown>): PosterImageSources 
       validSource(stored.similar) ??
       shared ??
       validSource(raw.similarImageSource) ??
-      DEFAULT_IMAGE_SOURCES.similar
+      DEFAULT_IMAGE_SOURCES.similar,
+    search: validSource(stored.search) ?? shared ?? DEFAULT_IMAGE_SOURCES.search
   }
 }
 
@@ -111,7 +112,8 @@ function sanitizeImageSizes(raw: Record<string, unknown>): PosterImageSizes {
       : {}
   return {
     detail: validSize(stored.detail) ?? DEFAULT_IMAGE_SIZES.detail,
-    similar: validSize(stored.similar) ?? DEFAULT_IMAGE_SIZES.similar
+    similar: validSize(stored.similar) ?? DEFAULT_IMAGE_SIZES.similar,
+    search: validSize(stored.search) ?? DEFAULT_IMAGE_SIZES.search
   }
 }
 

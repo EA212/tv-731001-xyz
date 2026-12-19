@@ -10,7 +10,7 @@ import type { ImageLoadMode, ImageSource } from './types'
  * 新增场景只需在这里补一条：设置面板与偏好默认值会自动跟随，无需改其他代码。
  */
 export type ImageScene = 'detail' | 'similar' | 'search'
-export type ImageSourceScene = 'detail' | 'similar'
+export type ImageSourceScene = 'detail' | 'similar' | 'search'
 
 export interface ImageSceneDefinition {
   id: ImageScene
@@ -25,7 +25,7 @@ export interface ImageSceneDefinition {
 export const IMAGE_SCENES: readonly ImageSceneDefinition[] = [
   { id: 'detail', label: '影片详情', defaultMode: 'direct', defaultSource: 'vod' },
   { id: 'similar', label: '相似推荐', defaultMode: 'direct', defaultSource: 'vod' },
-  { id: 'search', label: '搜索结果', defaultMode: 'direct' }
+  { id: 'search', label: '搜索结果', defaultMode: 'direct', defaultSource: 'vod' }
 ]
 
 export const IMAGE_LOAD_MODE_OPTIONS: readonly { value: ImageLoadMode; label: string }[] = [

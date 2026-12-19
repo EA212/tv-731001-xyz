@@ -11,6 +11,7 @@ import { streamSearch } from '../../lib/search-stream'
 import { lookupPoster, isBadPic, setStaticPosters } from '../../lib/poster'
 import { filmSearchResource } from '../../lib/search-query'
 import { useSmallPosters } from '../../lib/use-poster-lookup'
+import { resolvePosterSources, resolveZoomPoster } from '../../lib/image-loading/resolve'
 import { groupResults, parseEpisodes } from '../../lib/data'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
@@ -233,10 +234,15 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   // ---- 派生数据：只在 rawList 变化时重算 ----
   const groups = useMemo(() => groupResults(rawList), [rawList])
 
-  // 搜索结果的渐进加载：按需批量取 TMDB 小图作占位，复用同一套缓存。
+  // 搜索结果：图源与加载方式独立配置；TMDB 源或渐进加载时才按片名批量取 TMDB 小图。
   const searchLoadMode = preferences.posterLoadModes.search
+  const searchSource = preferences.posterImageSources.search
+  const searchSize = preferences.posterImageSizes.search
   const searchNames = useMemo(() => groups.map(group => group.name), [groups])
-  const smallPosters = useSmallPosters(searchNames, searched && searchLoadMode === 'progressive')
+  const smallPosters = useSmallPosters(
+    searchNames,
+    searched && (searchSource === 'tmdb' || searchLoadMode === 'progressive')
+  )
 
   // ---- 浏览器后退关掉详情（d 参数由 URL 驱动） ----
   useEffect(() => {
@@ -726,17 +732,34 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           <div className="loading-row"><Loader2 className="spin" /></div>
         ) : groups.length > 0 ? (
           <div className="result-grid">
-            {groups.map(group => (
-              <ResultCard
-                key={group.name}
-                group={group}
-                poster={imageMap[group.name]}
-                placeholder={smallPosters[group.name]}
-                mode={searchLoadMode}
-                onOpen={openDetail}
-                onZoom={openPosterZoom}
-              />
-            ))}
+            {groups.map(group => {
+              const tmdbPoster = smallPosters[group.name] ?? imageMap[group.name] ?? null
+              const vodPoster = isBadPic(group.pic) ? null : group.pic
+              const { src, placeholder } = resolvePosterSources({
+                source: searchSource,
+                mode: searchLoadMode,
+                size: searchSize,
+                tmdbPoster,
+                vodPoster
+              })
+              const zoomSrc = resolveZoomPoster(
+                tmdbPoster,
+                searchSource === 'tmdb' && tmdbPoster ? null : vodPoster,
+                searchSize
+              )
+              return (
+                <ResultCard
+                  key={group.name}
+                  group={group}
+                  src={src}
+                  placeholder={placeholder}
+                  zoomSrc={zoomSrc}
+                  mode={searchLoadMode}
+                  onOpen={openDetail}
+                  onZoom={openPosterZoom}
+                />
+              )
+            })}
           </div>
         ) : streaming ? (
           <div className="loading-row"><Loader2 className="spin" /></div>

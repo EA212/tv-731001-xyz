@@ -213,40 +213,33 @@ export function SettingsPanel() {
         onChange={setTheme}
       />
 
-      {IMAGE_SCENES.map(scene => {
-        const sourceScene = scene.id === 'search' ? null : scene.id
-        return (
-          <div className="panel-section" key={scene.id}>
-            <div className="panel-label">{scene.label}</div>
-            <div className="panel-fields">
-              {sourceScene && (
-                <SegmentedField
-                  label="图片源"
-                  value={preferences.posterImageSources[sourceScene]}
-                  options={IMAGE_SOURCE_OPTIONS}
-                  onChange={source => setPosterImageSource(sourceScene, source)}
-                />
-              )}
-              <SegmentedField
-                label="加载方式"
-                value={preferences.posterLoadModes[scene.id]}
-                options={IMAGE_LOAD_MODE_OPTIONS}
-                onChange={mode => setPosterLoadMode(scene.id, mode)}
-              />
-              {sourceScene && (
-                <SegmentedField
-                  label="图片尺寸"
-                  value={preferences.posterImageSizes[sourceScene]}
-                  options={IMAGE_SIZE_OPTIONS}
-                  onChange={size => setPosterImageSize(sourceScene, size)}
-                  columns={4}
-                  hint="仅对 TMDB 图源生效，默认 w500；档位越小越省流量"
-                />
-              )}
-            </div>
+      {IMAGE_SCENES.map(scene => (
+        <div className="panel-section" key={scene.id}>
+          <div className="panel-label">{scene.label}</div>
+          <div className="panel-fields">
+            <SegmentedField
+              label="图片源"
+              value={preferences.posterImageSources[scene.id]}
+              options={IMAGE_SOURCE_OPTIONS}
+              onChange={source => setPosterImageSource(scene.id, source)}
+            />
+            <SegmentedField
+              label="加载方式"
+              value={preferences.posterLoadModes[scene.id]}
+              options={IMAGE_LOAD_MODE_OPTIONS}
+              onChange={mode => setPosterLoadMode(scene.id, mode)}
+            />
+            <SegmentedField
+              label="图片尺寸"
+              value={preferences.posterImageSizes[scene.id]}
+              options={IMAGE_SIZE_OPTIONS}
+              onChange={size => setPosterImageSize(scene.id, size)}
+              columns={4}
+              hint="仅对 TMDB 图源生效，默认 w500；档位越小越省流量"
+            />
           </div>
-        )
-      })}
+        </div>
+      ))}
 
       <div className="panel-section">
         <div className="panel-section-head">

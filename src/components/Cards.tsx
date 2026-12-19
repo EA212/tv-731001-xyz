@@ -6,8 +6,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Poster } from './Poster'
 import { ProgressiveImage } from './media/ProgressiveImage'
 import { ZoomButton } from './media/ZoomButton'
-import { FALLBACK, isBadPic } from '../lib/poster'
-import { resolveZoomPoster } from '../lib/image-loading/resolve'
+import { FALLBACK } from '../lib/poster'
 import { toStaticImage } from '../lib/tmdb'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
@@ -40,27 +39,27 @@ export const HotCard = memo(function HotCard({
 
 export const ResultCard = memo(function ResultCard({
   group,
-  poster,
+  src,
   placeholder,
+  zoomSrc,
   mode,
   onOpen,
   onZoom
 }: {
   group: Group
-  poster?: string
+  src?: string | null
   placeholder?: string | null
+  zoomSrc: string | null
   mode: ImageLoadMode
   onOpen: (group: Group) => void
   onZoom: (src: string, alt: string) => void
 }) {
-  const zoomSrc = resolveZoomPoster(poster, isBadPic(group.pic) ? null : group.pic)
-
   return (
     <div className="result-card">
       <button type="button" className="result-hit" onClick={() => onOpen(group)}>
         <div className="poster-wrap">
           <ProgressiveImage
-            src={poster ?? group.pic}
+            src={src}
             placeholder={placeholder}
             mode={mode}
             alt={group.name}

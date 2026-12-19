@@ -36,9 +36,11 @@ export function resolvePosterSources({
   const tmdbTarget = withTmdbSize(tmdbPoster, size)
 
   if (source === 'tmdb') {
-    if (!tmdbTarget) return { src: null, placeholder: null, pending: false }
-    const placeholder = progressive && tmdbTarget !== tmdbPoster ? tmdbPoster ?? null : null
-    return { src: tmdbTarget, placeholder, pending: false }
+    if (tmdbTarget) {
+      const placeholder = progressive && tmdbTarget !== tmdbPoster ? tmdbPoster ?? null : null
+      return { src: tmdbTarget, placeholder, pending: false }
+    }
+    return { src: vodPoster ?? null, placeholder: null, pending: false }
   }
 
   const big = vodPoster ?? (vodPoster === null ? tmdbTarget : null)
