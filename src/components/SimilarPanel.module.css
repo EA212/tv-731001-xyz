@@ -29,9 +29,14 @@
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .card {
+  position: relative;
+  min-width: 0;
+}
+.hit {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: 100%;
   padding: 0;
   border: 0;
   background: none;

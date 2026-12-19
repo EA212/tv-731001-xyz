@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   cooldownLeft,
   formatCooldown,
@@ -12,16 +12,16 @@ import {
 } from '../../lib/bench'
 import { MODELS } from '../../lib/models'
 import {
-  setDetailImageSource,
   setModel,
+  setPosterImageSource,
   setPosterLoadMode,
-  setSimilarImageSource,
   setTheme,
   usePreferences,
   type ImageSource,
   type ThemePreference
 } from '../../lib/prefs'
 import { IMAGE_LOAD_MODE_OPTIONS, IMAGE_SCENES } from '../../lib/image-loading/scenes'
+import type { ImageScene } from '../../lib/image-loading/scenes'
 import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
@@ -37,38 +37,77 @@ const IMAGE_SOURCE_OPTIONS: { value: ImageSource; label: string }[] = [
   { value: 'tmdb', label: 'TMDB' }
 ]
 
-/** 通用二选一分段控件：主题 / 图源 / 图床加载方式共用。 */
+const SCENE_LABEL = Object.fromEntries(
+  IMAGE_SCENES.map(scene => [scene.id, scene.label])
+) as Record<ImageScene, string>
+
+/** 通用二选一分段控件：主题 / 图源 / 加载方式共用。 */
+function SegmentedControl<T extends string>({
+  labelledBy,
+  value,
+  options,
+  onChange
+}: {
+  labelledBy: string
+  value: T
+  options: readonly { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="segmented" role="group" aria-labelledby={labelledBy}>
+      {options.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          data-autofocus={value === option.value ? '' : undefined}
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** 独立成段的设置项（如外观）。 */
 function SegmentedOption<T extends string>({
   label,
   value,
   options,
-  hint,
   onChange
 }: {
   label: string
   value: T
   options: readonly { value: T; label: string }[]
-  hint?: string
   onChange: (value: T) => void
 }) {
-  const id = `settings-${label}-label`
+  const id = useId()
   return (
     <div className="panel-section">
       <div className="panel-label" id={id}>{label}</div>
-      <div className="segmented" role="group" aria-labelledby={id}>
-        {options.map(option => (
-          <button
-            key={option.value}
-            type="button"
-            data-autofocus={value === option.value ? '' : undefined}
-            aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      {hint && <p className="panel-hint">{hint}</p>}
+      <SegmentedControl labelledBy={id} value={value} options={options} onChange={onChange} />
+    </div>
+  )
+}
+
+/** 分组内的子选项行：同一标题下多个维度（图源 / 加载方式）。 */
+function SegmentedField<T extends string>({
+  label,
+  value,
+  options,
+  onChange
+}: {
+  label: string
+  value: T
+  options: readonly { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  const id = useId()
+  return (
+    <div className="panel-field">
+      <div className="panel-field-label" id={id}>{label}</div>
+      <SegmentedControl labelledBy={id} value={value} options={options} onChange={onChange} />
     </div>
   )
 }
@@ -161,28 +200,33 @@ export function SettingsPanel() {
         onChange={setTheme}
       />
 
-      <SegmentedOption
-        label="影片详情的海报封面"
-        value={preferences.detailImageSource}
-        options={IMAGE_SOURCE_OPTIONS}
-        onChange={setDetailImageSource}
-      />
-      <SegmentedOption
-        label="相似推荐的海报封面"
-        value={preferences.similarImageSource}
-        options={IMAGE_SOURCE_OPTIONS}
-        onChange={setSimilarImageSource}
-      />
-      {IMAGE_SCENES.map(scene => (
-        <SegmentedOption
-          key={scene.id}
-          label={scene.label}
-          value={preferences.posterLoadModes[scene.id]}
+      <div className="panel-section">
+        <div className="panel-label">{SCENE_LABEL.poster}</div>
+        <div className="panel-fields">
+          <SegmentedField
+            label="图片源"
+            value={preferences.posterImageSource}
+            options={IMAGE_SOURCE_OPTIONS}
+            onChange={setPosterImageSource}
+          />
+          <SegmentedField
+            label="加载方式"
+            value={preferences.posterLoadModes.poster}
+            options={IMAGE_LOAD_MODE_OPTIONS}
+            onChange={mode => setPosterLoadMode('poster', mode)}
+          />
+        </div>
+      </div>
+
+      <div className="panel-section">
+        <div className="panel-label">{SCENE_LABEL.search}</div>
+        <SegmentedField
+          label="加载方式"
+          value={preferences.posterLoadModes.search}
           options={IMAGE_LOAD_MODE_OPTIONS}
-          hint="仅图床源生效"
-          onChange={mode => setPosterLoadMode(scene.id, mode)}
+          onChange={mode => setPosterLoadMode('search', mode)}
         />
-      ))}
+      </div>
 
       <div className="panel-section">
         <div className="panel-section-head">

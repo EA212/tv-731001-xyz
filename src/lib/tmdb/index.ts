@@ -19,8 +19,19 @@ export const TMDB_BASE_URL = `${TMDB_PROXY}/3`
 // 图片统一用最小档 w92（约 17KB）：搜索补图、详情、相似卡片共用，
 // 卡片显示宽度均在 104px 级别，w92 足够且最省流量，降低被限流风险。
 export const TMDB_IMG_URL = `${TMDB_PROXY}/t/p/w92`
+/** 渐进加载的目标大图档位；direct 模式仍用最小档 w92。 */
+export const TMDB_IMG_LARGE = `${TMDB_PROXY}/t/p/w500`
 export const TMDB_BACKDROP_URL = `${TMDB_PROXY}/t/p/w92`
 export const TMDB_POSTER_SMALL = `${TMDB_PROXY}/t/p/w92`
+
+/** 替换 TMDB 图片地址的尺寸段；非 TMDB 图片原样返回。 */
+export function withTmdbSize(
+  url: string | null | undefined,
+  size: 'w92' | 'w500'
+): string | null {
+  if (!url) return null
+  return url.replace(/\/t\/p\/[^/]+\//, `/t/p/${size}/`)
+}
 
 /** 与 scripts/generate-key-shares.js 中完全一致的伪随机字节流 */
 function stream(seed: number, n: number): number[] {

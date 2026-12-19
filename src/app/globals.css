@@ -658,6 +658,10 @@ input { font: inherit; }
   font-size: 11px;
   color: var(--text-dim);
 }
+/* 同一分组标题下的多个子选项（图片源 / 加载方式） */
+.panel-fields { display: grid; gap: 12px; }
+.panel-field { display: grid; gap: 6px; }
+.panel-field-label { font-size: 12px; color: var(--text-dim); }
 /* 段落标题与右侧动作（如「测速」）同一行，标题的下边距交给容器统一处理 */
 .panel-section-head {
   display: flex;

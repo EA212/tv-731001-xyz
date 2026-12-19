@@ -1,10 +1,13 @@
 'use client'
 
-import { memo } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { usePreferences } from '../lib/prefs'
 import { useFilmDetail } from '../lib/use-film-detail'
 import { useVodPosters } from '../lib/use-poster-lookup'
+import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
 import { ProgressiveImage } from './media/ProgressiveImage'
+import { ZoomButton } from './media/ZoomButton'
+import { ImageLightbox } from './media/ImageLightbox'
 import s from './FilmDetailPanel.module.css'
 
 const CN_COUNTRY: Record<string, string> = {
@@ -30,19 +33,26 @@ const Row = ({ label, values }: { label: string; values: string[] }) =>
 
 function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
   const { film, loading, error } = useFilmDetail(name, open)
-  const { detailImageSource: source, posterLoadModes } = usePreferences()
-  const mode = posterLoadModes.detail
+  const { posterImageSource: source, posterLoadModes } = usePreferences()
+  const mode = posterLoadModes.poster
   const useVod = source === 'vod'
   const vod = useVodPosters([name], open && useVod)
   const vodPoster = vod[name]
-  // 图床源：大图用图床地址，确认无图时回退 TMDB；小图占位为 TMDB w92。
-  const bigPoster = useVod
-    ? vodPoster ?? (vodPoster === null ? film?.poster ?? null : null)
-    : film?.poster ?? null
-  const smallPoster = useVod && mode === 'progressive' ? film?.poster ?? null : null
-  const posterPending = useVod && mode === 'direct' && vodPoster === undefined
+  const { src, placeholder, pending } = resolvePosterSources({
+    source,
+    mode,
+    tmdbPoster: film?.poster,
+    vodPoster
+  })
+  const zoomSrc = resolveZoomPoster(film?.poster, useVod ? vodPoster : null)
+  const [zoomed, setZoomed] = useState(false)
+
+  useEffect(() => {
+    setZoomed(false)
+  }, [name, open])
 
   return (
+    <>
     <div className={`${s.panel} ${open ? s.open : ''}`} aria-hidden={!open}>
       <div className={s.clip}>
         <div className={s.inner}>
@@ -77,16 +87,12 @@ function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
           {!loading && !error && film && (
             <div className={s.card}>
               <div className={s.head}>
-                {posterPending ? (
+                {pending ? (
                   <span className={`${s.poster} ${s.skeleton}`} aria-hidden="true" />
-                ) : bigPoster || smallPoster ? (
-                  <span className={s.poster} aria-hidden="true">
-                    <ProgressiveImage
-                      src={bigPoster}
-                      placeholder={smallPoster}
-                      mode={mode}
-                      alt=""
-                    />
+                ) : src || placeholder ? (
+                  <span className={s.poster}>
+                    <ProgressiveImage src={src} placeholder={placeholder} mode={mode} alt="" />
+                    {zoomSrc && <ZoomButton onClick={() => setZoomed(true)} />}
                   </span>
                 ) : null}
                 <div className={s.headText}>
@@ -132,6 +138,13 @@ function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
         </div>
       </div>
     </div>
+    <ImageLightbox
+      open={zoomed}
+      src={zoomSrc}
+      alt={film?.title ?? name}
+      onClose={() => setZoomed(false)}
+    />
+    </>
   )
 }
 
