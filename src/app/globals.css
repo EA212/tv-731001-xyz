@@ -670,11 +670,24 @@ input { font: inherit; }
   letter-spacing: 0.08em;
   color: var(--text-dim);
 }
-.panel-hint {
-  margin: 8px 0 0;
-  font-size: 11px;
-  color: var(--text-dim);
+/* 可折叠分组标题：仅用箭头图标提示展开态 */
+.panel-collapse-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
 }
+.panel-collapse-trigger .panel-label { margin-bottom: 0; }
+.panel-collapse-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-dim);
+  transition: transform 0.2s;
+}
+.panel-collapse-trigger[aria-expanded="true"] .panel-collapse-icon { transform: rotate(180deg); }
+.panel-collapse-body { margin-top: 12px; }
 /* 同一分组标题下的多个子选项（图片源 / 加载方式） */
 .panel-fields { display: grid; gap: 12px; }
 .panel-field { display: grid; gap: 6px; }

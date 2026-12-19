@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   cooldownLeft,
   formatCooldown,
@@ -13,22 +13,16 @@ import {
 import { MODELS } from '../../lib/models'
 import {
   setModel,
-  setPosterImageSize,
-  setPosterImageSource,
-  setPosterLoadMode,
   setTheme,
   usePreferences,
   type ThemePreference
 } from '../../lib/prefs'
-import {
-  IMAGE_LOAD_MODE_OPTIONS,
-  IMAGE_SCENES,
-  IMAGE_SIZE_OPTIONS,
-  IMAGE_SOURCE_OPTIONS
-} from '../../lib/image-loading/scenes'
+import { IMAGE_SCENES } from '../../lib/image-loading/scenes'
 import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
+import { PosterSceneSettings } from './PosterSceneSettings'
+import { SegmentedOption } from './SegmentedControl'
 
 const CONFIRM_WINDOW_MS = 4_000
 
@@ -36,95 +30,6 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: '深色' },
   { value: 'light', label: '浅色' }
 ]
-/** 通用二选一分段控件：主题 / 图源 / 加载方式共用。 */
-function SegmentedControl<T extends string>({
-  labelledBy,
-  value,
-  options,
-  onChange,
-  columns = 2
-}: {
-  labelledBy: string
-  value: T
-  options: readonly { value: T; label: string }[]
-  onChange: (value: T) => void
-  columns?: number
-}) {
-  return (
-    <div
-      className="segmented"
-      data-cols={columns === 2 ? undefined : columns}
-      role="group"
-      aria-labelledby={labelledBy}
-    >
-      {options.map(option => (
-        <button
-          key={option.value}
-          type="button"
-          data-autofocus={value === option.value ? '' : undefined}
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** 独立成段的设置项（如外观）。 */
-function SegmentedOption<T extends string>({
-  label,
-  value,
-  options,
-  onChange
-}: {
-  label: string
-  value: T
-  options: readonly { value: T; label: string }[]
-  onChange: (value: T) => void
-}) {
-  const id = useId()
-  return (
-    <div className="panel-section">
-      <div className="panel-label" id={id}>{label}</div>
-      <SegmentedControl labelledBy={id} value={value} options={options} onChange={onChange} />
-    </div>
-  )
-}
-
-/** 分组内的子选项行：同一标题下多个维度（图源 / 加载方式）。 */
-function SegmentedField<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  columns,
-  hint
-}: {
-  label: string
-  value: T
-  options: readonly { value: T; label: string }[]
-  onChange: (value: T) => void
-  columns?: number
-  hint?: string
-}) {
-  const id = useId()
-  return (
-    <div className="panel-field">
-      <div className="panel-field-label" id={id}>{label}</div>
-      <SegmentedControl
-        labelledBy={id}
-        value={value}
-        options={options}
-        onChange={onChange}
-        columns={columns}
-      />
-      {hint && <p className="panel-hint">{hint}</p>}
-    </div>
-  )
-}
-
 /**
  * 设置浮层：只放「全局」项。
  * 单个 store 的清理（观看历史、搜索记录）留在个人浮层，两边不互相调用。
@@ -214,31 +119,7 @@ export function SettingsPanel() {
       />
 
       {IMAGE_SCENES.map(scene => (
-        <div className="panel-section" key={scene.id}>
-          <div className="panel-label">{scene.label}</div>
-          <div className="panel-fields">
-            <SegmentedField
-              label="图片源"
-              value={preferences.posterImageSources[scene.id]}
-              options={IMAGE_SOURCE_OPTIONS}
-              onChange={source => setPosterImageSource(scene.id, source)}
-            />
-            <SegmentedField
-              label="加载方式"
-              value={preferences.posterLoadModes[scene.id]}
-              options={IMAGE_LOAD_MODE_OPTIONS}
-              onChange={mode => setPosterLoadMode(scene.id, mode)}
-            />
-            <SegmentedField
-              label="图片尺寸"
-              value={preferences.posterImageSizes[scene.id]}
-              options={IMAGE_SIZE_OPTIONS}
-              onChange={size => setPosterImageSize(scene.id, size)}
-              columns={4}
-              hint="仅对 TMDB 图源生效，默认 w500；档位越小越省流量"
-            />
-          </div>
-        </div>
+        <PosterSceneSettings key={scene.id} scene={scene} />
       ))}
 
       <div className="panel-section">

@@ -24,15 +24,23 @@ export function NavMenu({ open, onOpenChange, label, icon: Icon, children }: Nav
   const wrapRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const onOpenChangeRef = useRef(onOpenChange)
   const panelId = useId()
+
+  // 回调放进 ref：父级重渲染（如切换偏好）不会重新执行下面的打开副作用，避免焦点被拉回顶部。
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
 
   useEffect(() => {
     if (!open) return
 
-    panelRef.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    panelRef.current
+      ?.querySelector<HTMLElement>('[data-autofocus]')
+      ?.focus({ preventScroll: true })
 
     const onPointerDown = (event: PointerEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) onOpenChange(false)
+      if (!wrapRef.current?.contains(event.target as Node)) onOpenChangeRef.current(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -41,7 +49,7 @@ export function NavMenu({ open, onOpenChange, label, icon: Icon, children }: Nav
       if (event.defaultPrevented) return
       if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"]')) return
       event.stopPropagation()
-      onOpenChange(false)
+      onOpenChangeRef.current(false)
       buttonRef.current?.focus()
     }
 
@@ -51,7 +59,7 @@ export function NavMenu({ open, onOpenChange, label, icon: Icon, children }: Nav
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [open, onOpenChange])
+  }, [open])
 
   return (
     <div className="nav-menu" ref={wrapRef}>
