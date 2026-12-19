@@ -43,7 +43,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
   const source = usePreferences().similarImageSource
   const names = useMemo(() => (result?.films ?? []).map(f => f.title), [result])
   const vod = useVodPosters(names, open && source === 'vod')
-  // 图传优先，取不到则回退 TMDB 图，避免空图。
+  // 图床优先，取不到则回退 TMDB 图，避免空图。
   const posterOf = (film: SimilarFilm) =>
     source === 'vod' ? (vod[film.title] ?? film.poster ?? null) : (film.poster ?? null)
 

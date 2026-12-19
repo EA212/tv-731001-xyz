@@ -8,7 +8,7 @@ export type ThemePreference = 'dark' | 'light'
 
 /**
  * 详情 / 相似推荐的海报来源，两者独立控制：
- * - vod：采集站图片（平时搜影片用的 vod_pic），默认；
+ * - vod：采集站图床图片（平时搜影片用的 vod_pic），默认；
  * - tmdb：TMDB 海报（w92 最小档）。
  */
 export type ImageSource = 'vod' | 'tmdb'
@@ -25,9 +25,9 @@ export interface Preferences {
   resume: boolean
   /** 默认用平台内置模型，切到 GLM 后走智谱的绑定额度。 */
   model: ModelPreference
-  /** 影片详情海报来源，默认采集站图传。 */
+  /** 影片详情海报来源，默认采集站图床。 */
   detailImageSource: ImageSource
-  /** 相似推荐海报来源，默认采集站图传。 */
+  /** 相似推荐海报来源，默认采集站图床。 */
   similarImageSource: ImageSource
 }
 

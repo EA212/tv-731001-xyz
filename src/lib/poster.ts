@@ -100,7 +100,7 @@ export function lookupPoster(name: string, signal?: AbortSignal): Promise<string
   }, signal)
 }
 
-/** 图传源：按片名查采集站搜索结果的首张有效 vod_pic，复用同一套缓存机制。 */
+/** 图床源：按片名查采集站搜索结果的首张有效 vod_pic，复用同一套缓存机制。 */
 export function lookupVodPoster(name: string, signal?: AbortSignal): Promise<string | null> {
   return resolve(`vod:${name}`, async s => {
     const data = await fetchJson<{ list?: { vod_name?: string; vod_pic?: string }[] }>(

@@ -46,7 +46,7 @@ function ImageSourceOption({
           aria-pressed={value === 'vod'}
           onClick={() => onChange('vod')}
         >
-          图传
+          图床
         </button>
         <button
           type="button"

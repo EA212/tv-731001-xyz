@@ -31,7 +31,7 @@ function FilmDetailPanelBase({ name, open }: { name: string; open: boolean }) {
   const { film, loading, error } = useFilmDetail(name, open)
   const source = usePreferences().detailImageSource
   const vod = useVodPosters([name], open && source === 'vod')
-  // 图传优先，取不到则回退 TMDB 图，避免空图。
+  // 图床优先，取不到则回退 TMDB 图，避免空图。
   const poster = source === 'vod' ? (vod[name] ?? film?.poster ?? null) : (film?.poster ?? null)
 
   return (
