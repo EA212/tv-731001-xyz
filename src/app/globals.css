@@ -247,8 +247,14 @@ input { font: inherit; }
 .movie-date { font-size: 12px; color: var(--text-dim); }
 
 /* ============ 搜索结果 ============ */
-.search-result-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.search-result-head .section-header { margin-bottom: 16px; }
+.search-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.search-result-head .section-header { margin-bottom: 0; }
 .stream-progress {
   display: inline-flex;
   align-items: center;
@@ -260,7 +266,22 @@ input { font: inherit; }
   animation: fade-in 0.3s ease;
 }
 .stream-progress .spin { width: 13px; height: 13px; }
-.btn-clear { padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; }
+.btn-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.btn-clear:hover { color: var(--text); border-color: var(--accent); }
+.btn-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .result-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -946,6 +967,7 @@ input { font: inherit; }
   .hero-overlay { background: linear-gradient(0deg, var(--bg) 0%, transparent 80%); }
   .hero-desc { -webkit-line-clamp: 2; }
   .result-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  .search-result-head { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
   .video-header { flex-direction: column; align-items: flex-start; }
   .video-actions { width: 100%; justify-content: flex-start; }
   .close-btn { top: 12px; right: 12px; }

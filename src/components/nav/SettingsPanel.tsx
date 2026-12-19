@@ -165,12 +165,12 @@ export function SettingsPanel() {
       </div>
 
       <ImageSourceOption
-        label="详情海报来源"
+        label="影片详情的海报封面"
         value={preferences.detailImageSource}
         onChange={setDetailImageSource}
       />
       <ImageSourceOption
-        label="相似海报来源"
+        label="相似推荐的海报封面"
         value={preferences.similarImageSource}
         onChange={setSimilarImageSource}
       />
