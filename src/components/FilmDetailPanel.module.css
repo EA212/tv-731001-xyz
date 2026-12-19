@@ -18,14 +18,6 @@
   color: var(--text-dim);
   font-size: 13px;
 }
-.dots { display: inline-flex; gap: 4px; }
-.dots i {
-  width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
-  animation: pulse 1.1s ease-in-out infinite;
-}
-.dots i:nth-child(2) { animation-delay: 0.15s; }
-.dots i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 
 .card {
   margin-top: 8px;
@@ -77,6 +69,21 @@
 
 .src { margin-top: 16px; font-size: 11px; color: var(--text-dim); opacity: 0.7; }
 
+.skeleton {
+  display: block;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.skTitle { width: 170px; max-width: 60%; height: 20px; margin: 2px 0 6px; }
+.skSub { width: 96px; max-width: 40%; height: 12px; }
+.skMeta { display: flex; gap: 8px; margin-top: 10px; }
+.skPill { width: 56px; height: 22px; border-radius: 999px; }
+.skTag { width: 72px; height: 26px; border-radius: 999px; }
+.skLine { height: 12px; }
+.skLine + .skLine { width: 78%; }
+@keyframes shimmer { 50% { opacity: 0.45; } }
+
 @media (max-width: 520px) {
   .card { padding: 14px; }
   .poster { width: 68px; height: 102px; }
@@ -84,5 +91,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel, .card { transition: none; animation: none; }
+  .panel, .card, .skeleton { transition: none; animation: none; }
 }

@@ -16,8 +16,11 @@ import {
   setModel,
   setSimilarImageSource,
   setTheme,
+  setVodPosterMode,
   usePreferences,
-  type ImageSource
+  type ImageSource,
+  type ThemePreference,
+  type VodPosterMode
 } from '../../lib/prefs'
 import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
@@ -25,38 +28,51 @@ import { IdentityField } from './IdentityField'
 
 const CONFIRM_WINDOW_MS = 4_000
 
-/** 图源二选一：详情 / 相似各用一份，互不干扰。 */
-function ImageSourceOption({
+const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+  { value: 'dark', label: '深色' },
+  { value: 'light', label: '浅色' }
+]
+const IMAGE_SOURCE_OPTIONS: { value: ImageSource; label: string }[] = [
+  { value: 'vod', label: '图床' },
+  { value: 'tmdb', label: 'TMDB' }
+]
+const VOD_POSTER_MODE_OPTIONS: { value: VodPosterMode; label: string }[] = [
+  { value: 'progressive', label: '先小图后大图' },
+  { value: 'direct', label: '直接出图' }
+]
+
+/** 通用二选一分段控件：主题 / 图源 / 图床加载方式共用。 */
+function SegmentedOption<T extends string>({
   label,
   value,
+  options,
+  hint,
   onChange
 }: {
   label: string
-  value: ImageSource
-  onChange: (source: ImageSource) => void
+  value: T
+  options: { value: T; label: string }[]
+  hint?: string
+  onChange: (value: T) => void
 }) {
   const id = `settings-${label}-label`
   return (
     <div className="panel-section">
       <div className="panel-label" id={id}>{label}</div>
       <div className="segmented" role="group" aria-labelledby={id}>
-        <button
-          type="button"
-          data-autofocus={value === 'vod' ? '' : undefined}
-          aria-pressed={value === 'vod'}
-          onClick={() => onChange('vod')}
-        >
-          图床
-        </button>
-        <button
-          type="button"
-          data-autofocus={value === 'tmdb' ? '' : undefined}
-          aria-pressed={value === 'tmdb'}
-          onClick={() => onChange('tmdb')}
-        >
-          TMDB
-        </button>
+        {options.map(option => (
+          <button
+            key={option.value}
+            type="button"
+            data-autofocus={value === option.value ? '' : undefined}
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
+      {hint && <p className="panel-hint">{hint}</p>}
     </div>
   )
 }
@@ -142,37 +158,31 @@ export function SettingsPanel() {
         <div className="panel-title-lg">设置</div>
       </div>
 
-      <div className="panel-section">
-        <div className="panel-label" id="settings-theme-label">外观</div>
-        <div className="segmented" role="group" aria-labelledby="settings-theme-label">
-          <button
-            type="button"
-            data-autofocus={preferences.theme === 'dark' ? '' : undefined}
-            aria-pressed={preferences.theme === 'dark'}
-            onClick={() => setTheme('dark')}
-          >
-            深色
-          </button>
-          <button
-            type="button"
-            data-autofocus={preferences.theme === 'light' ? '' : undefined}
-            aria-pressed={preferences.theme === 'light'}
-            onClick={() => setTheme('light')}
-          >
-            浅色
-          </button>
-        </div>
-      </div>
+      <SegmentedOption
+        label="外观"
+        value={preferences.theme}
+        options={THEME_OPTIONS}
+        onChange={setTheme}
+      />
 
-      <ImageSourceOption
+      <SegmentedOption
         label="影片详情的海报封面"
         value={preferences.detailImageSource}
+        options={IMAGE_SOURCE_OPTIONS}
         onChange={setDetailImageSource}
       />
-      <ImageSourceOption
+      <SegmentedOption
         label="相似推荐的海报封面"
         value={preferences.similarImageSource}
+        options={IMAGE_SOURCE_OPTIONS}
         onChange={setSimilarImageSource}
+      />
+      <SegmentedOption
+        label="图床海报加载方式"
+        value={preferences.vodPosterMode}
+        options={VOD_POSTER_MODE_OPTIONS}
+        hint="仅图床源生效"
+        onChange={setVodPosterMode}
       />
 
       <div className="panel-section">

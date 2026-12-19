@@ -651,6 +651,11 @@ input { font: inherit; }
   letter-spacing: 0.08em;
   color: var(--text-dim);
 }
+.panel-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
 /* 段落标题与右侧动作（如「测速」）同一行，标题的下边距交给容器统一处理 */
 .panel-section-head {
   display: flex;

@@ -14,6 +14,13 @@ export type ThemePreference = 'dark' | 'light'
 export type ImageSource = 'vod' | 'tmdb'
 
 /**
+ * 图床海报的加载方式（仅图床源生效）：
+ * - progressive：先显示 TMDB 小图占位，图床大图到达后替换；
+ * - direct：不显示小图，等图床大图到达再直接出图。
+ */
+export type VodPosterMode = 'progressive' | 'direct'
+
+/**
  * 策展用的模型。这里只存一个 id，不带任何地址或密钥：
  * 真正的 baseURL / 厂商模型名 / 密钥环境变量名都在服务端白名单里。
  */
@@ -29,6 +36,8 @@ export interface Preferences {
   detailImageSource: ImageSource
   /** 相似推荐海报来源，默认采集站图床。 */
   similarImageSource: ImageSource
+  /** 图床海报加载方式，默认先小图后大图。 */
+  vodPosterMode: VodPosterMode
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -36,7 +45,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   resume: true,
   model: DEFAULT_MODEL,
   detailImageSource: 'vod',
-  similarImageSource: 'vod'
+  similarImageSource: 'vod',
+  vodPosterMode: 'progressive'
 }
 
 function sanitizePreferences(value: unknown): Preferences | null {
@@ -48,7 +58,8 @@ function sanitizePreferences(value: unknown): Preferences | null {
     model: resolveModelId(raw.model),
     // 老数据缺字段时补默认值，无需升版本号。
     detailImageSource: raw.detailImageSource === 'tmdb' ? 'tmdb' : 'vod',
-    similarImageSource: raw.similarImageSource === 'tmdb' ? 'tmdb' : 'vod'
+    similarImageSource: raw.similarImageSource === 'tmdb' ? 'tmdb' : 'vod',
+    vodPosterMode: raw.vodPosterMode === 'direct' ? 'direct' : 'progressive'
   }
 }
 
@@ -80,6 +91,12 @@ export function setDetailImageSource(source: ImageSource): void {
 export function setSimilarImageSource(source: ImageSource): void {
   preferencesStore.set(prev =>
     prev.similarImageSource === source ? prev : { ...prev, similarImageSource: source }
+  )
+}
+
+export function setVodPosterMode(mode: VodPosterMode): void {
+  preferencesStore.set(prev =>
+    prev.vodPosterMode === mode ? prev : { ...prev, vodPosterMode: mode }
   )
 }
 
