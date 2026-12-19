@@ -10,13 +10,28 @@
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
+/* 放大层内：去掉卡片边框与底色，只保留文字排版，直接浮在深色遮罩上 */
 .sheet {
   margin-top: 0;
   width: 100%;
   max-width: 720px;
   margin-inline: auto;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.36);
+  padding: 4px 2px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
 }
+.sheet .original,
+.sheet .tagline,
+.sheet .overview,
+.sheet .rowLabel,
+.sheet .src { color: rgba(255, 255, 255, 0.68); }
+.sheet .meta { color: rgba(255, 255, 255, 0.72); }
+.sheet .meta span { border-color: rgba(255, 255, 255, 0.2); }
+.sheet .rowValue { color: rgba(255, 255, 255, 0.92); }
+.sheet .keyword { color: rgba(255, 255, 255, 0.72); background: rgba(255, 255, 255, 0.1); }
 
 .head { display: flex; gap: 16px; align-items: flex-start; }
 .poster {

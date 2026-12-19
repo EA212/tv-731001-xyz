@@ -34,6 +34,10 @@
 .sortTrigger:hover { border-color: var(--accent); color: var(--text); }
 .sortValue { color: var(--text); font-weight: 600; }
 .sortDir { width: 13px; height: 13px; flex: 0 0 auto; color: var(--accent); }
+.sortArrows { display: inline-flex; flex-direction: column; gap: 1px; line-height: 0; }
+.sortArrows svg { display: block; width: 10px; height: 10px; }
+.arrowActive { color: var(--accent); }
+.arrowIdle { color: var(--text-dim); opacity: 0.6; }
 .sortIcon { width: 14px; height: 14px; transition: transform 0.2s; }
 .sortTrigger[aria-expanded="true"] .sortIcon { transform: rotate(180deg); }
 .sortOptions { margin-top: 8px; }

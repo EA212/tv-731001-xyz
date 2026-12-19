@@ -34,6 +34,14 @@ const SORT_OPTIONS: readonly { value: SimilarSort; label: string }[] = [
   { value: 'title', label: '片名相关' }
 ]
 
+/** 各排序项首次选中时的默认方向：评分最高、年份最新、片名最相关在前；原始顺序保持上游原序。 */
+const DEFAULT_DIRECTIONS: Record<SimilarSort, SortDirection> = {
+  original: 'desc',
+  rating: 'desc',
+  year: 'desc',
+  title: 'desc'
+}
+
 const yearValue = (film: SimilarFilm) => Number(film.year) || 0
 
 function sortFilms(
@@ -42,12 +50,11 @@ function sortFilms(
   direction: SortDirection,
   references: readonly string[]
 ): SimilarFilm[] {
-  const list = [...films]
-  if (sort === 'original') return list
+  if (sort === 'original') return direction === 'asc' ? [...films].reverse() : [...films]
   const relevance = (title: string) =>
     Math.max(...references.map(reference => titleRelevance(title, reference)))
   const factor = direction === 'asc' ? 1 : -1
-  return list.sort((a, b) => {
+  return [...films].sort((a, b) => {
     const base =
       sort === 'rating'
         ? a.voteAverage - b.voteAverage || yearValue(a) - yearValue(b)
@@ -112,7 +119,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
   const vod = useVodPosters(names, open && useVod)
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null)
   const [sort, setSort] = useState<SimilarSort>('original')
-  const [direction, setDirection] = useState<SortDirection>('asc')
+  const [direction, setDirection] = useState<SortDirection>(DEFAULT_DIRECTIONS.original)
   const [sortOpen, setSortOpen] = useState(false)
   const sortLabelId = useId()
   const sortOptionsId = useId()
@@ -126,19 +133,28 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
   )
   const sortLabel = SORT_OPTIONS.find(option => option.value === sort)?.label ?? ''
 
-  /** 同一个排序项重复点击切换正序/倒序；换排序项时从正序开始。 */
+  /** 同一排序项重复点击切换正序/倒序；换排序项时回到该项默认方向。 */
   const selectSort = (next: SimilarSort) => {
-    if (next === 'original') {
-      setSort('original')
-      return
-    }
     if (next === sort) {
       setDirection(prev => (prev === 'asc' ? 'desc' : 'asc'))
       return
     }
     setSort(next)
-    setDirection('asc')
+    setDirection(DEFAULT_DIRECTIONS[next])
   }
+
+  const sortOptions = SORT_OPTIONS.map(option => {
+    const active = option.value === sort
+    return {
+      ...option,
+      indicator: (
+        <span className={s.sortArrows} aria-hidden>
+          <ArrowUp className={active && direction === 'asc' ? s.arrowActive : s.arrowIdle} />
+          <ArrowDown className={active && direction === 'desc' ? s.arrowActive : s.arrowIdle} />
+        </span>
+      )
+    }
+  })
 
   useEffect(() => {
     setZoom(null)
@@ -206,7 +222,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
                       <SegmentedControl
                         labelledBy={sortLabelId}
                         value={sort}
-                        options={SORT_OPTIONS}
+                        options={sortOptions}
                         onChange={selectSort}
                       />
                     </div>

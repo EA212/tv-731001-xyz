@@ -26,6 +26,7 @@ import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { PersonalPanel } from '../../components/nav/PersonalPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
+import { useBodyScrollLock } from '../../lib/use-body-scroll-lock'
 import { usePreferences } from '../../lib/prefs'
 import { ensureUid } from '../../lib/identity'
 import { recordSearch } from '../../lib/search-history'
@@ -138,11 +139,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   // 空间首次进入才加载 chunk；之后保留实例，退出有滑出动画、回来仍保留上次的影展。
   useEffect(() => { if (spaceOpen) setSpaceLoaded(true) }, [spaceOpen])
-  // 顶栏浮层（设置/个人）与策展空间一样锁定背景滚动：浮层内照常滚，背后页面不动。
-  useEffect(() => {
-    document.body.style.overflow = spaceOpen || menu ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
-  }, [spaceOpen, menu])
+  // 顶栏浮层（设置/个人）、策展空间与影片详情统一锁定背景滚动：浮层内照常滚，背后页面不动。
+  useBodyScrollLock(spaceOpen || !!menu || showDetail)
 
   // ---- 滚动：rAF 节流 + passive，且只存布尔阈值 ----
   useEffect(() => {

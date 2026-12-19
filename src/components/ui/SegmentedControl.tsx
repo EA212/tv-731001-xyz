@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 
 /** 通用分段选择控件：主题 / 图源 / 加载方式 / 尺寸共用。 */
 export function SegmentedControl<T extends string>({
@@ -12,7 +12,7 @@ export function SegmentedControl<T extends string>({
 }: {
   labelledBy: string
   value: T
-  options: readonly { value: T; label: string }[]
+  options: readonly { value: T; label: string; indicator?: ReactNode }[]
   onChange: (value: T) => void
   columns?: number
 }) {
@@ -32,6 +32,7 @@ export function SegmentedControl<T extends string>({
           onClick={() => onChange(option.value)}
         >
           {option.label}
+          {option.indicator}
         </button>
       ))}
     </div>

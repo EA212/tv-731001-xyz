@@ -314,6 +314,8 @@ input { font: inherit; }
   inset: 0;
   z-index: 100;
   overflow-y: auto;
+  /* 滚动到尽头时不把惯性/滚轮继续传给背后页面 */
+  overscroll-behavior: contain;
   /* 展开详情/相似面板时内容在视口内变高，关闭滚动锚定避免浏览器为保持锚点而自动滚动页面 */
   overflow-anchor: none;
   background: color-mix(in srgb, var(--bg) 97%, transparent);
@@ -725,6 +727,10 @@ input { font: inherit; }
   grid-template-columns: repeat(4, 1fr);
 }
 .segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   padding: 8px;
   border-radius: 7px;
   font-size: 13px;

@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, X } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useBodyScrollLock } from '../../lib/use-body-scroll-lock'
 import s from './ImageLightbox.module.css'
 
 interface Props {
@@ -19,6 +20,7 @@ interface Props {
 /** 通用大图预览浮层：Esc / 点击遮罩 / 关闭按钮都能退出，打开期间锁定页面滚动、内部可下拉看详情。 */
 export function ImageLightbox({ open, src, alt = '', detail, onClose }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  useBodyScrollLock(open)
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: 0 })
@@ -29,13 +31,8 @@ export function ImageLightbox({ open, src, alt = '', detail, onClose }: Props) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = prevOverflow
-    }
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
   if (!open || !src || typeof document === 'undefined') return null
