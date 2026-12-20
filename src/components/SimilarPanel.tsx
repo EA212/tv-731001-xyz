@@ -13,7 +13,9 @@ import { ProgressiveImage } from './media/ProgressiveImage'
 import { ZoomButton } from './media/ZoomButton'
 import { ImageLightbox } from './media/ImageLightbox'
 import { SegmentedControl } from './ui/SegmentedControl'
+import { FavoriteButton } from './FavoriteButton'
 import { FilmProfileSummary } from './film-profile/FilmProfileSummary'
+import type { WatchContext } from '../lib/watch-history'
 import { titleRelevance } from '../lib/title-relevance'
 import s from './SimilarPanel.module.css'
 
@@ -44,6 +46,18 @@ const DEFAULT_DIRECTIONS: Record<SimilarSort, SortDirection> = {
 }
 
 const yearValue = (film: SimilarFilm) => Number(film.year) || 0
+
+/** 相似推荐没有播放线路，沿用云端书签的 id 规则按片名收藏。 */
+const favoriteContextOfFilm = (film: SimilarFilm): WatchContext => ({
+  id: `cloud:${film.title}`,
+  name: film.title,
+  pic: film.poster ?? '',
+  siteKey: '',
+  vodId: '',
+  siteName: '',
+  episodeIndex: 0,
+  episodeName: '正片'
+})
 
 function sortFilms(
   films: readonly SimilarFilm[],
@@ -119,7 +133,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
   const names = useMemo(() => (result?.films ?? []).map(f => f.title), [result])
   const vod = usePosterMap(names, 'vod', open && useVod)
   const tmdb = usePosterMap(names, 'tmdb', false)
-  const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null)
+  const [zoom, setZoom] = useState<{ src: string; film: SimilarFilm } | null>(null)
   const [sort, setSort] = useState<SimilarSort>('original')
   const [direction, setDirection] = useState<SortDirection>(DEFAULT_DIRECTIONS.original)
   const [sortOpen, setSortOpen] = useState(false)
@@ -182,7 +196,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
       useVod ? vod[film.title] ?? null : null,
       size
     )
-    if (zoomSrc) setZoom({ src: zoomSrc, alt: film.title })
+    if (zoomSrc) setZoom({ src: zoomSrc, film })
   }
 
   return (
@@ -269,9 +283,17 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
       <ImageLightbox
         open={!!zoom}
         src={zoom?.src ?? null}
-        alt={zoom?.alt}
+        alt={zoom?.film.title}
         onClose={() => setZoom(null)}
-        detail={zoom ? <FilmProfileSummary name={zoom.alt} scene="similar" /> : undefined}
+        detail={
+          zoom ? (
+            <FilmProfileSummary
+              name={zoom.film.title}
+              scene="similar"
+              action={<FavoriteButton context={favoriteContextOfFilm(zoom.film)} />}
+            />
+          ) : undefined
+        }
       />
     </>
   )

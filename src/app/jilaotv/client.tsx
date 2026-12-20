@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Heart, Check, Loader2, Sparkles, ChevronRight, Settings, UserRound, Info } from 'lucide-react'
+import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound, Info } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
@@ -17,6 +17,7 @@ import { groupResults, parseEpisodes } from '../../lib/data'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
+import { FavoriteButton } from '../../components/FavoriteButton'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
 import { FilmDetailPanel } from '../../components/FilmDetailPanel'
@@ -38,8 +39,6 @@ import {
   resolveResume,
   resumeHintFor,
   syncSnapshot,
-  toggleFavorite,
-  useIsFavorited,
   watchId
 } from '../../lib/watch-history'
 import { pullHistory, pushHistory } from '../../lib/history/sync'
@@ -58,6 +57,21 @@ const HERO_INTERVAL = 6_000
 
 const getLatencyClass = (ms: number) =>
   ms < 500 ? 'dot-green' : ms < 2000 ? 'dot-yellow' : 'dot-red'
+
+/** 收藏上下文：沿用详情页原有取线路方式，放大层未播影片按片名建书签。 */
+const favoriteContextOf = (group: Group, episode?: { index: number; name: string }): WatchContext => {
+  const source = group.sources[0]
+  return {
+    id: source ? watchId(source.site_key, source.vod_id) : `cloud:${group.name}`,
+    name: group.name,
+    pic: group.pic,
+    siteKey: source?.site_key ?? '',
+    vodId: source?.vod_id ?? '',
+    siteName: source?.site_name ?? '',
+    episodeIndex: episode?.index ?? 0,
+    episodeName: episode?.name ?? '正片'
+  }
+}
 
 function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const searchParams = useSearchParams()
@@ -100,9 +114,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [resumeToast, setResumeToast] = useState('')
   const [zoomPoster, setZoomPoster] = useState<{ src: string; alt: string; group: Group } | null>(null)
-
-  // 收藏只认片名，就是这条历史记录上的一个标志位。
-  const favorited = useIsFavorited(currentGroup?.name ?? '')
 
   const pullHint = useRef<HTMLDivElement>(null)
   const dplayerRef = useRef<DPlayerInstance | null>(null)
@@ -576,26 +587,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [])
 
   /**
-   * 详情页的爱心：翻这条观看记录上的收藏位，本地立即生效。
-   * 没播放过也能收藏——会建一条 0 进度的记录当书签。
-   */
-  const toggleFav = useCallback(() => {
-    const source = currentGroup?.sources[0]
-    if (!currentGroup?.name || !source) return
-    toggleFavorite({
-      id: watchId(source.site_key, source.vod_id),
-      name: currentGroup.name,
-      pic: currentGroup.pic,
-      siteKey: source.site_key,
-      vodId: source.vod_id,
-      siteName: source.site_name,
-      episodeIndex: activeEpisode.index,
-      episodeName: activeEpisode.name
-    })
-    pushHistory(syncSnapshot())
-  }, [currentGroup, activeEpisode])
-
-  /**
    * 相似推荐：展开 TMDB 相似影片面板（不走 AI 策展）。
    * 与「影片详情」互斥展开，避免两个面板同时撑开详情页。
    */
@@ -804,19 +795,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
             {/* 线路选择上方：收藏只看图标，颜色与形状同时变化 */}
             <div className="detail-tools">
-              <button
-                type="button"
-                className="fav-btn"
-                data-on={favorited ? '' : undefined}
-                aria-pressed={favorited}
-                aria-label={favorited ? '取消收藏' : '收藏'}
-                onClick={toggleFav}
-              >
-                <span className="fav-icon" aria-hidden>
-                  <Heart className="fav-heart" fill={favorited ? 'currentColor' : 'none'} />
-                  {favorited && <Check className="fav-check" strokeWidth={3.4} />}
-                </span>
-              </button>
+              <FavoriteButton context={favoriteContextOf(currentGroup, activeEpisode)} />
               <button
                 type="button"
                 className="btn-similar"
@@ -918,6 +897,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
               name={zoomPoster.group.name}
               vodFields={zoomPoster.group.vod}
               scene="search"
+              action={<FavoriteButton context={favoriteContextOf(zoomPoster.group)} />}
             />
           ) : undefined
         }
