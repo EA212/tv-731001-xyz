@@ -18,21 +18,20 @@ interface Props {
 export function FilmProfileSummary({ name, scene, vodFields, action }: Props) {
   const { profile, loading, error } = useFilmProfile({ name, scene, vodFields, enabled: true })
 
-  return (
-    <>
-      {action && <div className="detail-tools">{action}</div>}
-      {loading && (
-        <div className={s.skeletonCard} aria-busy="true">
-          <span className="sr-only" role="status">正在加载影片信息…</span>
-          <span className={`${s.line} ${s.skTitle}`} aria-hidden="true" />
-          <span className={`${s.line} ${s.skShort}`} aria-hidden="true" />
-          <span className={`${s.line} ${s.skTagRow}`} aria-hidden="true" />
-          <span className={`${s.line}`} aria-hidden="true" />
-          <span className={`${s.line} ${s.skShort}`} aria-hidden="true" />
-        </div>
-      )}
-      {!loading && error && <div className={s.state}>{error}</div>}
-      {!loading && !error && profile && <FilmProfileCard profile={profile} variant="sheet" />}
-    </>
-  )
+  if (loading) {
+    return (
+      <div className={s.skeletonCard} aria-busy="true">
+        <span className="sr-only" role="status">正在加载影片信息…</span>
+        <span className={`${s.line} ${s.skTitle}`} aria-hidden="true" />
+        <span className={`${s.line} ${s.skShort}`} aria-hidden="true" />
+        <span className={`${s.line} ${s.skTagRow}`} aria-hidden="true" />
+        <span className={`${s.line}`} aria-hidden="true" />
+        <span className={`${s.line} ${s.skShort}`} aria-hidden="true" />
+      </div>
+    )
+  }
+
+  if (error) return <div className={s.state}>{error}</div>
+  if (!profile) return null
+  return <FilmProfileCard profile={profile} variant="sheet" action={action} />
 }

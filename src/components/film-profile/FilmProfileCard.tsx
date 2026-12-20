@@ -33,16 +33,21 @@ interface Props {
   poster?: ReactNode
   variant?: 'panel' | 'sheet'
   footerNote?: string
+  /** 标题行右侧操作（如收藏按钮），与标题并列。 */
+  action?: ReactNode
 }
 
 /** 影片档案展示：只消费统一契约，不区分数据来自采集站还是 TMDB。 */
-export function FilmProfileCard({ profile, poster, variant = 'panel', footerNote }: Props) {
+export function FilmProfileCard({ profile, poster, variant = 'panel', footerNote, action }: Props) {
   return (
     <div className={`${s.card} ${variant === 'sheet' ? s.sheet : ''}`}>
       <div className={s.head}>
         {poster != null && <span className={s.poster}>{poster}</span>}
         <div className={s.headText}>
-          <h2 className={s.title}>{profile.title}</h2>
+          <div className={s.titleRow}>
+            <h2 className={s.title}>{profile.title}</h2>
+            {action != null && <span className={s.action}>{action}</span>}
+          </div>
           {profile.originalTitle && profile.originalTitle !== profile.title && (
             <div className={s.original}>{profile.originalTitle}</div>
           )}
