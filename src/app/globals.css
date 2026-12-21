@@ -545,6 +545,8 @@ input { font: inherit; }
 }
 .panel-collapse-trigger[aria-expanded="true"] .panel-collapse-icon { transform: rotate(180deg); }
 .panel-collapse-body { margin-top: 12px; }
+/* 折叠体内「分段框 + 子选项组」的间距，与 .panel-fields 的 grid gap 对齐 */
+.panel-collapse-body .segmented + .panel-fields { margin-top: 12px; }
 /* 同一分组标题下的多个子选项（图片源 / 加载方式） */
 .panel-fields { display: grid; gap: 12px; }
 .panel-field { display: grid; gap: 6px; }
