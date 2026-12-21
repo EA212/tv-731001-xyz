@@ -13,7 +13,8 @@ import { usePosterMap } from '../../lib/posters/hooks'
 import { getPoster, loadPoster, seedPoster } from '../../lib/posters/store'
 import { filmSearchResource } from '../../lib/search-query'
 import { resolvePosterSources, resolveZoomPoster } from '../../lib/image-loading/resolve'
-import { groupResults, parseEpisodes } from '../../lib/data'
+import { groupResults, parseEpisodes, toVodFields, type VodDetailItem } from '../../lib/data'
+import { mergeVodFields } from '../../lib/film-profile/from-vod'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
@@ -423,13 +424,23 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setLoadingDetail(true)
     setEpisodeList([])
     try {
-      const res = await fetchJson<{ list?: { vod_play_url?: string }[] }>(
+      const res = await fetchJson<{ list?: VodDetailItem[] }>(
         `/api/detail?site_key=${encodeURIComponent(source.site_key)}&id=${encodeURIComponent(source.vod_id)}`,
         ctrl.signal
       )
       if (ctrl.signal.aborted) return false
-      const episodes = parseEpisodes(res.list?.[0]?.vod_play_url)
+      const item = res.list?.[0]
+      const episodes = parseEpisodes(item?.vod_play_url)
       setEpisodeList(episodes)
+
+      // 详情响应本身就带完整采集站字段：顺手回填档案，省掉详情页按片名重扫全部站点。
+      if (item) {
+        setCurrentGroup(prev => prev && ({
+          ...prev,
+          pic: isBadPic(prev.pic) && item.vod_pic ? item.vod_pic : prev.pic,
+          vod: mergeVodFields(prev.vod, toVodFields(item))
+        }))
+      }
 
       const index =
         resume && resume.episodeIndex >= 0 && resume.episodeIndex < episodes.length
@@ -485,25 +496,30 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     void pullHistory().then(mergeRemote)
 
     speedAbort.current?.abort()
-    const ctrl = new AbortController()
-    speedAbort.current = ctrl
-    Promise.all(group.sources.map(async source => {
-      try {
-        const res = await fetchJson<{ latency?: number }>(
-          `/api/check?key=${encodeURIComponent(source.site_key)}`, ctrl.signal
-        )
-        return [source.site_key, res.latency ?? 999] as const
-      } catch {
-        return [source.site_key, 999] as const
-      }
-    })).then(pairs => {
-      if (ctrl.signal.aborted) return
-      const latencies = new Map(pairs)
-      setCurrentGroup(prev => prev && ({
-        ...prev,
-        sources: prev.sources.map(s => ({ ...s, latency: latencies.get(s.site_key) ?? s.latency }))
-      }))
-    })
+    speedAbort.current = null
+    // 搜索/片库已给出真实延迟的线路直接沿用；只补缺失和哨兵值（999）的线路。
+    const pending = group.sources.filter(source => !source.latency || source.latency >= 999)
+    if (pending.length > 0) {
+      const ctrl = new AbortController()
+      speedAbort.current = ctrl
+      Promise.all(pending.map(async source => {
+        try {
+          const res = await fetchJson<{ latency?: number }>(
+            `/api/check?key=${encodeURIComponent(source.site_key)}`, ctrl.signal
+          )
+          return [source.site_key, res.latency ?? 999] as const
+        } catch {
+          return [source.site_key, 999] as const
+        }
+      })).then(pairs => {
+        if (ctrl.signal.aborted) return
+        const latencies = new Map(pairs)
+        setCurrentGroup(prev => prev && ({
+          ...prev,
+          sources: prev.sources.map(s => ({ ...s, latency: latencies.get(s.site_key) ?? s.latency }))
+        }))
+      })
+    }
 
     const first = group.sources[0]
     if (!first) return
@@ -806,6 +822,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         similarExpanded={similarExpanded}
         detailExpanded={detailExpanded}
         loadingDetail={loadingDetail}
+        vodPending={loadingDetail}
         episodeList={episodeList}
         favoriteContext={currentGroup ? favoriteContextOf(currentGroup, activeEpisode) : undefined}
         onClose={closeDetail}

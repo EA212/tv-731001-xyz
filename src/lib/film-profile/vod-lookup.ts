@@ -1,40 +1,29 @@
 /**
- * 采集站影片信息按片名查询：复用搜索结果缓存，供没有原生字段的场景（相似推荐放大层）使用。
+ * 采集站影片信息按片名查询：与封面共用同一份「按片名即时查询」缓存。
+ *
+ * 服务端首站命中即停，客户端同片名只请求一次；
+ * 因此相似推荐放大层取简介时，不会为同一部片再扫一遍全网。
  */
-import { createCachedResource } from '../cache/request-cache'
-import { filmSearchResource } from '../search-query'
-import type { SearchResult } from '../types'
+import type { CachedResource } from '../cache/request-cache'
+import { vodLookupResource } from '../vod-lookup'
 import { hasVodProfile } from './from-vod'
 import type { VodFields } from './types'
 
-const TTL = 30 * 60_000
+/** 已确认查不到时返回空对象：让调用方走既有兜底，而不是反复发起查询。 */
+const ABSENT: VodFields = {}
 
-const toFields = (item: SearchResult): VodFields => ({
-  year: item.vod_year,
-  score: item.vod_score,
-  class: item.vod_class,
-  actor: item.vod_actor,
-  director: item.vod_director,
-  area: item.vod_area,
-  lang: item.vod_lang,
-  content: item.vod_content,
-  remarks: item.vod_remarks
-})
-
-export const vodFieldsResource = createCachedResource<VodFields | null>({
-  ttl: TTL,
-  maxEntries: 200,
-  load: async name => {
-    const data = await filmSearchResource.load(name)
-    const list = data.list ?? []
-    const ordered = [
-      ...list.filter(item => item.vod_name === name),
-      ...list.filter(item => item.vod_name !== name)
-    ]
-    for (const item of ordered) {
-      const fields = toFields(item)
-      if (hasVodProfile(fields)) return fields
-    }
-    return null
+export const vodFieldsResource: CachedResource<VodFields> = {
+  peek(name) {
+    const hit = vodLookupResource.peek(name)
+    if (hit === undefined) return undefined
+    return hit.fields && hasVodProfile(hit.fields) ? hit.fields : ABSENT
+  },
+  load(name) {
+    return vodLookupResource
+      .load(name)
+      .then(result => (result.fields && hasVodProfile(result.fields) ? result.fields : ABSENT))
+  },
+  clear() {
+    vodLookupResource.clear()
   }
-})
+}

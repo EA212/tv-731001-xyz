@@ -38,7 +38,6 @@ const ROUTES: Record<string, Route> = {
   search: { handler: ctx => legacy.search(ctx.request), methods: ['GET'] },
   detail: { handler: ctx => legacy.detail(ctx.request), methods: ['GET'] },
   check: { handler: ctx => legacy.check(ctx.request), methods: ['GET'] },
-  hot: { handler: () => legacy.hot(), methods: ['GET'] },
   'search-stream': { handler: nativeHandlers.searchStream, methods: ['GET'] },
   'film-detail': { handler: nativeHandlers.filmDetail, methods: ['GET'] },
   'film-similar': { handler: nativeHandlers.filmSimilar, methods: ['GET'] },
@@ -46,7 +45,8 @@ const ROUTES: Record<string, Route> = {
     handler: ctx => (ctx.request.method === 'PUT' ? nativeHandlers.historyPut(ctx) : nativeHandlers.historyGet(ctx)),
     methods: ['GET', 'PUT']
   },
-  library: { handler: nativeHandlers.library, methods: ['GET'] }
+  library: { handler: nativeHandlers.library, methods: ['GET'] },
+  'vod-lookup': { handler: nativeHandlers.vodLookup, methods: ['GET'] }
 }
 
 /**

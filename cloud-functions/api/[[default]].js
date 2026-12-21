@@ -74,37 +74,6 @@ app.get("/check", async (req, res) => {
   }
 });
 
-// 热门接口
-app.get("/hot", async (req, res) => {
-  console.log('🔥 [热门] 开始获取热门内容');
-  const sites = SITES.filter(s => ['ffzy', 'bfzy', 'lzi', 'dbzy'].includes(s.key));
-  console.log(`📡 [热门] 尝试站点: ${sites.map(s => s.name).join(', ')}`);
-  
-  for (const site of sites) {
-    console.log(`⏳ [热门] 尝试 ${site.name}...`);
-    try {
-      const url = `${site.api}?ac=list&pg=1&h=24&out=json`;
-      console.log(`📡 [热门] URL: ${url}`);
-      
-      const response = await axios.get(url, { timeout: 3000 });
-      const list = response.data.list || response.data.data;
-      
-      if (list && list.length > 0) {
-        console.log(`✅ [热门] ${site.name} 成功 - 返回 ${list.length} 条数据`);
-        console.log(`📦 [热门] 前3条: ${list.slice(0, 3).map(i => i.vod_name).join(', ')}`);
-        return res.json({ list: list.slice(0, 12) });
-      } else {
-        console.log(`⚠️ [热门] ${site.name} 返回空数据`);
-      }
-    } catch (e) {
-      console.log(`❌ [热门] ${site.name} 失败: ${e.message}`);
-      continue;
-    }
-  }
-  console.log('❌ [热门] 所有站点都失败');
-  res.json({ list: [] });
-});
-
 // 搜索接口（一次性）：流式端点的降级目标，与 /api/search-stream 共用抓取逻辑。
 // ac=detail 优先带海报，避免前端逐片名打 TMDb 补图；结果裁剪成 6 个字段回前端。
 app.get("/search", async (req, res) => {

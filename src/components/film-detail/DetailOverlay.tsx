@@ -19,6 +19,8 @@ interface Props {
   similarExpanded: boolean
   detailExpanded: boolean
   loadingDetail: boolean
+  /** 采集站详情请求在途：影片档案等它回填字段，避免再搜一遍。 */
+  vodPending: boolean
   episodeList: Episode[]
   favoriteContext?: WatchContext
   onClose: () => void
@@ -39,6 +41,7 @@ export function DetailOverlay({
   similarExpanded,
   detailExpanded,
   loadingDetail,
+  vodPending,
   episodeList,
   favoriteContext,
   onClose,
@@ -103,6 +106,7 @@ export function DetailOverlay({
             open={detailExpanded && open}
             vodFields={group.vod}
             vodPoster={group.pic}
+            vodPending={vodPending}
           />
           <SimilarPanel name={group.name} open={similarExpanded && open} onSelect={onSelectSimilar} />
 

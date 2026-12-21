@@ -26,7 +26,7 @@ export interface ImageSceneDefinition {
 
 export const IMAGE_SCENES: readonly ImageSceneDefinition[] = [
   { id: 'detail', label: '影片详情', defaultMode: 'direct', defaultSource: 'vod', profileSource: true },
-  { id: 'similar', label: '相似推荐', defaultMode: 'direct', defaultSource: 'vod', profileSource: true },
+  { id: 'similar', label: '相似推荐', defaultMode: 'direct', defaultSource: 'tmdb', profileSource: true },
   { id: 'search', label: '搜索结果', defaultMode: 'direct', defaultSource: 'vod', profileSource: true }
 ]
 

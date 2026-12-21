@@ -2,6 +2,7 @@
 
 import type { WatchContext } from '../../lib/watch-history'
 import type { FilmProfileScene, VodFields } from '../../lib/film-profile/types'
+import type { FilmDetail } from '../../lib/film-detail'
 import { FilmProfileSummary } from '../film-profile/FilmProfileSummary'
 import { FavoriteButton } from '../FavoriteButton'
 import { ImageLightbox } from './ImageLightbox'
@@ -13,6 +14,8 @@ export interface FilmZoomTarget {
   name: string
   scene: FilmProfileScene
   vodFields?: VodFields
+  /** 列表响应已带回的 TMDB 字段：有它就不再重复请求影片详情。 */
+  tmdbSeed?: Partial<FilmDetail>
   /** 有收藏上下文才显示收藏按钮（无采集站信息的片子用 cloud: 占位）。 */
   context?: WatchContext
 }
@@ -41,6 +44,7 @@ export function FilmZoomLightbox({ target, onClose, showDetail = true }: Props) 
             name={target.name}
             scene={target.scene}
             vodFields={target.vodFields}
+            tmdbSeed={target.tmdbSeed}
             action={target.context ? <FavoriteButton context={target.context} /> : undefined}
           />
         ) : undefined

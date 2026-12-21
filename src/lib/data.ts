@@ -4,16 +4,36 @@ import { mergeVodFields } from './film-profile/from-vod'
 import type { SearchResult, Group, Episode } from './types'
 import type { VodFields } from './film-profile/types'
 
-const toVodFields = (item: SearchResult): VodFields => ({
-  year: item.vod_year,
-  score: item.vod_score,
-  class: item.vod_class,
-  actor: item.vod_actor,
-  director: item.vod_director,
-  area: item.vod_area,
-  lang: item.vod_lang,
-  content: item.vod_content,
-  remarks: item.vod_remarks
+/** 详情接口原样透传采集站条目，分类字段在不同站叫法不同。 */
+export interface VodDetailItem extends Partial<SearchResult> {
+  vod_type_name?: string
+  vod_play_url?: string
+}
+
+/** 采集站文本可能带 HTML（详情接口未清洗），统一压成纯文本再进档案。 */
+const cleanText = (raw?: string): string | undefined => {
+  if (raw == null) return undefined
+  return raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** 采集站原生条目 → 档案字段：搜索列表与详情响应共用同一套取字段规则。 */
+export const toVodFields = (item: VodDetailItem): VodFields => ({
+  year: cleanText(item.vod_year),
+  score: cleanText(item.vod_score),
+  class: cleanText(item.vod_class ?? item.vod_type_name),
+  actor: cleanText(item.vod_actor),
+  director: cleanText(item.vod_director),
+  area: cleanText(item.vod_area),
+  lang: cleanText(item.vod_lang),
+  content: cleanText(item.vod_content),
+  remarks: cleanText(item.vod_remarks)
 })
 
 /** 按片名聚合多站点结果，线路多的排前面。 */

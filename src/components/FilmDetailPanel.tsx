@@ -19,9 +19,11 @@ interface Props {
   vodFields?: VodFields
   /** 搜索/历史/分享入口已持有的采集站封面：图源一致时直接复用。 */
   vodPoster?: string | null
+  /** 详情接口仍在请求中：先等它的字段回填，暂不发起按片名补查。 */
+  vodPending?: boolean
 }
 
-function FilmDetailPanelBase({ name, open, vodFields, vodPoster }: Props) {
+function FilmDetailPanelBase({ name, open, vodFields, vodPoster, vodPending }: Props) {
   const preferences = usePreferences()
   const willLoadTmdbProfile =
     preferences.filmProfileSources.detail === 'tmdb' || !hasVodProfile(vodFields)
@@ -30,6 +32,7 @@ function FilmDetailPanelBase({ name, open, vodFields, vodPoster }: Props) {
     name,
     scene: 'detail',
     vodFields,
+    vodPending,
     enabled: open
   })
 

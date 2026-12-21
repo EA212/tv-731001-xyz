@@ -42,8 +42,8 @@ export type PosterImageSizes = Record<ImageSourceScene, TmdbPosterSize>
 /** 各场景影片信息的数据来源：默认采集站，可切 TMDB。 */
 export type FilmProfileSources = Record<FilmProfileScene, FilmProfileSource>
 
-/** 海报设置结构版本：v3 恢复详情 / 相似各自独立的图源与加载方式。 */
-const POSTER_SETTINGS_REVISION = 3
+/** 海报设置结构版本：v3 恢复详情 / 相似各自独立的图源与加载方式；v4 相似推荐默认改用 TMDB 图。 */
+const POSTER_SETTINGS_REVISION = 4
 
 export interface Preferences {
   theme: ThemePreference
@@ -166,15 +166,18 @@ function sanitizeCardElements(raw: Record<string, unknown>): CardElementsSetting
 function sanitizePreferences(value: unknown): Preferences | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
-  // v2 曾把详情/相似合并成一套设置；v3 恢复独立控制并兼容迁移。
-  const revision = raw.posterSettingsRevision
-  const migrated = revision === 2 || revision === POSTER_SETTINGS_REVISION
+  // v2 曾把详情/相似合并成一套设置；v3 恢复独立控制；v4 相似推荐默认用 TMDB 图。
+  const revision = typeof raw.posterSettingsRevision === 'number' ? raw.posterSettingsRevision : 0
+  const keepLoadModes = revision >= 2
+  const sources = sanitizeImageSources(raw)
+  // 相似推荐的封面本就由 TMDB 列表响应带回，默认不再为一张图去查采集站。
+  if (revision < POSTER_SETTINGS_REVISION) sources.similar = 'tmdb'
   return {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : DEFAULT_PREFERENCES.theme,
     resume: typeof raw.resume === 'boolean' ? raw.resume : DEFAULT_PREFERENCES.resume,
-    posterImageSources: sanitizeImageSources(raw),
+    posterImageSources: sources,
     // 更早版本默认「先小图后大图」，升级时重置一次为新默认「直接出大图」。
-    posterLoadModes: migrated ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
+    posterLoadModes: keepLoadModes ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
     posterImageSizes: sanitizeImageSizes(raw),
     filmProfileSources: sanitizeProfileSources(raw),
     cardElements: sanitizeCardElements(raw),

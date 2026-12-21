@@ -6,7 +6,8 @@
  */
 import { buildTmdbUrl, TMDB_IMG_URL, toStaticImage } from './tmdb'
 import { createCachedResource } from './cache/request-cache'
-import { filmSearchResource } from './search-query'
+import { createLimiter } from './cache/limiter'
+import { vodLookupResource } from './vod-lookup'
 import type { MovieItem, StaticData } from './types'
 
 const POSTER_TTL = 30 * 60_000
@@ -41,31 +42,30 @@ const cleanTitle = (name: string): string =>
     .replace(/(HD|BD|1080P|720P|4K|202\d|TC|TS).*/i, '')
     .trim()
 
+/** 结果网格一次可能铺开几十张图，TMDB 直连限并发 4。 */
+const tmdbLimit = createLimiter(4)
+
 const tmdbPoster = createCachedResource<string | null>({
   ttl: POSTER_TTL,
   maxEntries: MAX_ENTRIES,
-  load: async title => {
-    const res = await fetch(
-      buildTmdbUrl('/search/multi', { query: title, language: 'zh-CN' })
-    )
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const data = await res.json()
-    const results: { poster_path?: string }[] = data.results ?? []
-    const found = results.find(r => r.poster_path) ?? results[0]
-    return found?.poster_path ? `${TMDB_IMG_URL}${found.poster_path}` : null
-  }
+  load: title =>
+    tmdbLimit(async () => {
+      const res = await fetch(
+        buildTmdbUrl('/search/multi', { query: title, language: 'zh-CN' })
+      )
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      const results: { poster_path?: string }[] = data.results ?? []
+      const found = results.find(r => r.poster_path) ?? results[0]
+      return found?.poster_path ? `${TMDB_IMG_URL}${found.poster_path}` : null
+    })
 })
 
 const vodPoster = createCachedResource<string | null>({
   ttl: POSTER_TTL,
   maxEntries: MAX_ENTRIES,
   load: async name => {
-    const data = await filmSearchResource.load(cleanTitle(name))
-    const list = data.list ?? []
-    const found =
-      list.find(i => i.vod_name === name) ??
-      list.find(i => i.vod_pic && !isBadPic(i.vod_pic))
-    const pic = found?.vod_pic
+    const { pic } = await vodLookupResource.load(cleanTitle(name))
     return pic && !isBadPic(pic) ? pic : null
   }
 })
@@ -77,7 +77,7 @@ export function lookupPoster(name: string): Promise<string | null> {
   return tmdbPoster.load(cleanTitle(name)).catch(() => null)
 }
 
-/** 图床源：按片名查采集站搜索结果的首张有效 vod_pic，复用搜索缓存。 */
+/** 图床源：按片名即时查采集站，服务端首站命中即停，与影片档案共用同一份缓存。 */
 export function lookupVodPoster(name: string): Promise<string | null> {
   return vodPoster.load(name).catch(() => null)
 }

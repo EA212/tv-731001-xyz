@@ -1,5 +1,5 @@
 /**
- * 轻量路由：对应线上 [[default]].js 的 Express 路由（search / detail / check / hot）。
+ * 轻量路由：对应线上 [[default]].js 的 Express 路由（search / detail / check）。
  *
  * 为什么不用 Express app 本身？那个文件顶层有启动日志副作用，且 Express 的
  * Node req/res 模型需要 mock 才能塞进 Web 运行时，脆弱且易漂移。这里改为复用
@@ -100,25 +100,4 @@ export async function check(request: Request): Promise<Response> {
   } catch {
     return json({ latency: 9999 })
   }
-}
-
-/** GET /api/hot —— 热门片单，按站点顺序取第一个非空结果。 */
-export async function hot(): Promise<Response> {
-  const preferred = ['ffzy', 'bfzy', 'lzi', 'dbzy']
-  const candidates = sites.filter(s => preferred.includes(s.key))
-
-  for (const site of candidates) {
-    try {
-      const res = await fetch(`${site.api}?ac=list&pg=1&h=24&out=json`, {
-        signal: AbortSignal.timeout(3000)
-      })
-      if (!res.ok) continue
-      const body = (await res.json()) as { list?: unknown[]; data?: unknown[] }
-      const list = body.list ?? body.data
-      if (Array.isArray(list) && list.length > 0) return json({ list: list.slice(0, 12) })
-    } catch {
-      // 换下一个站点
-    }
-  }
-  return json({ list: [] })
 }

@@ -3,6 +3,7 @@
 import { memo, useEffect, useId, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react'
 import { filmSimilarResource, type SimilarFilm } from '../lib/film-similar'
+import type { FilmDetail } from '../lib/film-detail'
 import { useCachedQuery } from '../lib/use-cached-query'
 import { useCardSettings, usePreferences } from '../lib/prefs'
 import { seedPoster } from '../lib/posters/store'
@@ -131,7 +132,8 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
   const names = useMemo(() => (result?.films ?? []).map(f => f.title), [result])
   const vod = usePosterMap(names, 'vod', open && useVod)
   const tmdb = usePosterMap(names, 'tmdb', false)
-  const [zoom, setZoom] = useState<{ src: string; film: SimilarFilm } | null>(null)
+  // seed 在打开放大层时一次性生成，避免每次渲染都重建对象。
+  const [zoom, setZoom] = useState<{ src: string; film: SimilarFilm; seed: Partial<FilmDetail> } | null>(null)
   const [sort, setSort] = useState<SimilarSort>('original')
   const [direction, setDirection] = useState<SortDirection>(DEFAULT_DIRECTIONS.original)
   const [sortOpen, setSortOpen] = useState(false)
@@ -194,7 +196,19 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
       useVod ? vod[film.title] ?? null : null,
       size
     )
-    if (zoomSrc) setZoom({ src: zoomSrc, film })
+    if (!zoomSrc) return
+    // 列表响应已经带回片名/年份/评分/简介/封面：直接作为 TMDB 档案种子，放大层不再请求详情。
+    setZoom({
+      src: zoomSrc,
+      film,
+      seed: {
+        title: film.title,
+        year: film.year,
+        voteAverage: film.voteAverage,
+        overview: film.overview,
+        poster: film.poster
+      }
+    })
   }
 
   return (
@@ -288,6 +302,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
                 alt: zoom.film.title,
                 name: zoom.film.title,
                 scene: 'similar',
+                tmdbSeed: zoom.seed,
                 context: favoriteContextOfFilm(zoom.film)
               }
             : null

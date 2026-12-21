@@ -46,8 +46,35 @@ function deriveKey() {
   return key
 }
 
+const CACHE_TTL_MS = 10 * 60_000
+const CACHE_MAX = 200
+/** 按「路径 + 业务参数」缓存：详情与相似推荐共用同一次 /search/movie。 */
+const cache = new Map()
+const inflight = new Map()
+
+const cacheKey = (path, params) =>
+  `${path}?${Object.keys(params).sort().map(key => `${key}=${params[key]}`).join('&')}`
+
+function readCache(key) {
+  const hit = cache.get(key)
+  if (!hit) return null
+  if (Date.now() - hit.at > CACHE_TTL_MS) {
+    cache.delete(key)
+    return null
+  }
+  // 命中即续期排序，超上限时先淘汰最久未用的。
+  cache.delete(key)
+  cache.set(key, hit)
+  return hit.data
+}
+
+function writeCache(key, data) {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value)
+  cache.set(key, { at: Date.now(), data })
+}
+
 /** 还原密钥并发起一次 GET；URL 含 key，绝不写日志。 */
-export async function tmdbGet(path, params = {}) {
+async function request(path, params) {
   const url = new URL(`${BASE}${path}`)
   url.searchParams.set('api_key', deriveKey())
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v))
@@ -58,4 +85,26 @@ export async function tmdbGet(path, params = {}) {
   })
   if (!res.ok) throw new Error(`TMDB ${res.status}`)
   return res.json()
+}
+
+/**
+ * 带短期缓存与请求合并的 GET。
+ * 详情与相似推荐各自都要先查一次同名 /search/movie，合并后同一次查询只出一次外网请求。
+ */
+export async function tmdbGet(path, params = {}) {
+  const key = cacheKey(path, params)
+  const cached = readCache(key)
+  if (cached !== null) return cached
+
+  const running = inflight.get(key)
+  if (running) return running
+
+  const task = request(path, params)
+    .then(data => {
+      writeCache(key, data)
+      return data
+    })
+    .finally(() => inflight.delete(key))
+  inflight.set(key, task)
+  return task
 }
