@@ -2,7 +2,6 @@
 
 import { createStoredState, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
-import { DEFAULT_MODEL, resolveModelId } from './models'
 import {
   DEFAULT_IMAGE_LOAD_MODES,
   DEFAULT_IMAGE_SIZES,
@@ -32,12 +31,6 @@ export type PosterImageSizes = Record<ImageSourceScene, TmdbPosterSize>
 /** 各场景影片信息的数据来源：默认采集站，可切 TMDB。 */
 export type FilmProfileSources = Record<FilmProfileScene, FilmProfileSource>
 
-/**
- * 策展用的模型。这里只存一个 id，不带任何地址或密钥：
- * 真正的 baseURL / 厂商模型名 / 密钥环境变量名都在服务端白名单里。
- */
-export type ModelPreference = string
-
 /** 海报设置结构版本：v3 恢复详情 / 相似各自独立的图源与加载方式。 */
 const POSTER_SETTINGS_REVISION = 3
 
@@ -45,8 +38,6 @@ export interface Preferences {
   theme: ThemePreference
   /** 断点续播开关：只影响是否自动跳转，历史照常记录。 */
   resume: boolean
-  /** 默认用平台内置模型，切到 GLM 后走智谱的绑定额度。 */
-  model: ModelPreference
   /** 各场景独立的海报图源，默认采集站图床。 */
   posterImageSources: PosterImageSources
   /** 各场景独立的海报加载方式。 */
@@ -61,7 +52,6 @@ export interface Preferences {
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
   resume: true,
-  model: DEFAULT_MODEL,
   posterImageSources: { ...DEFAULT_IMAGE_SOURCES },
   posterLoadModes: { ...DEFAULT_IMAGE_LOAD_MODES },
   posterImageSizes: { ...DEFAULT_IMAGE_SIZES },
@@ -147,7 +137,6 @@ function sanitizePreferences(value: unknown): Preferences | null {
   return {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : DEFAULT_PREFERENCES.theme,
     resume: typeof raw.resume === 'boolean' ? raw.resume : DEFAULT_PREFERENCES.resume,
-    model: resolveModelId(raw.model),
     posterImageSources: sanitizeImageSources(raw),
     // 更早版本默认「先小图后大图」，升级时重置一次为新默认「直接出大图」。
     posterLoadModes: migrated ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
@@ -166,10 +155,6 @@ export const preferencesStore = createStoredState<Preferences>({
 
 export function setTheme(theme: ThemePreference): void {
   preferencesStore.set(prev => (prev.theme === theme ? prev : { ...prev, theme }))
-}
-
-export function setModel(model: ModelPreference): void {
-  preferencesStore.set(prev => (prev.model === model ? prev : { ...prev, model }))
 }
 
 export function setResume(enabled: boolean): void {

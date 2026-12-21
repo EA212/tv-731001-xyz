@@ -50,7 +50,7 @@ const ACTOR_MAX = 240
 const OVERVIEW_MAX = 300
 
 /** 采集站文本常混 HTML 与转义实体：统一压成纯文本并限长，避免把整段网页塞进列表响应。 */
-const plain = (value, max) =>
+export const plain = (value, max) =>
   str(value)
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ')

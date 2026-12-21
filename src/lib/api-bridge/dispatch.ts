@@ -46,8 +46,7 @@ const ROUTES: Record<string, Route> = {
     handler: ctx => (ctx.request.method === 'PUT' ? nativeHandlers.historyPut(ctx) : nativeHandlers.historyGet(ctx)),
     methods: ['GET', 'PUT']
   },
-  curate: { handler: nativeHandlers.curate, methods: ['POST'] },
-  bench: { handler: nativeHandlers.bench, methods: ['POST'] }
+  library: { handler: nativeHandlers.library, methods: ['GET'] }
 }
 
 /**

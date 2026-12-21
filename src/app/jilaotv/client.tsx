@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound, Info } from 'lucide-react'
+import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound, Info, Clapperboard } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
@@ -45,12 +45,12 @@ import { pullHistory, pushHistory } from '../../lib/history/sync'
 import type { ResumeHint, WatchContext, WatchEntry } from '../../lib/watch-history'
 import { bindPlaybackTracking, seekWhenReady } from '../../lib/playback'
 import { formatDuration } from '../../lib/format'
-import type { CuratedFilm } from '../../lib/curate'
+import type { LibraryFilm, LibraryQuery } from '../../lib/library'
 import type {
   StaticData, SearchResult, Group, Source, Episode, DPlayerInstance
 } from '../../lib/types'
 
-const SpaceView = dynamic(() => import('./space'), { ssr: false })
+const LibraryView = dynamic(() => import('./library'), { ssr: false })
 
 const ENABLE_TMDB_POSTER_FALLBACK = true
 const HERO_INTERVAL = 6_000
@@ -79,15 +79,20 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   // URL 是唯一状态源：搜索、刷新恢复、浏览器前进/后退都由它驱动。
   const q = searchParams.get('q') ?? ''
   const d = searchParams.get('d') ?? ''
-  const topic = searchParams.get('topic') ?? ''
   const searched = q.length > 0
 
   // 仅首屏捕获分享线索：详情开合会写 d/sid，但不应反过来驱动搜索或还原。
   const [bootShare] = useState(() => readShareTarget(new URLSearchParams(searchParams.toString())))
-  // 空间与详情正交：space=1 即空间在场，详情由 d 叠加在上层（z-index 更高），互不否决。
-  const spaceOpen = searchParams.get('space') === '1'
+  // 片库与详情正交：lib=1 即片库在场，详情由 d 叠加在上层（z-index 更高），互不否决。
+  const libOpen = searchParams.get('lib') === '1'
+  const libQuery: LibraryQuery = {
+    type: searchParams.get('type') ?? 'latest',
+    year: searchParams.get('year') ?? '',
+    area: searchParams.get('area') ?? '',
+    pg: Math.max(1, Number.parseInt(searchParams.get('pg') ?? '1', 10) || 1)
+  }
 
-  const [spaceLoaded, setSpaceLoaded] = useState(false)
+  const [libLoaded, setLibLoaded] = useState(false)
   const [keyword, setKeyword] = useState(q)
   const [rawList, setRawList] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)   // 首批尚未到达
@@ -135,10 +140,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     ensureUid()
   }, [])
 
-  // 详情或影展打开时收起顶栏弹层，避免浮层压在内容之上。
+  // 片库浮层或详情打开时收起顶栏弹层，避免浮层压在内容之上。
   useEffect(() => {
-    if (showDetail || spaceOpen) setMenu(null)
-  }, [showDetail, spaceOpen])
+    if (showDetail || libOpen) setMenu(null)
+  }, [showDetail, libOpen])
 
   useEffect(() => {
     if (!resumeToast) return
@@ -146,10 +151,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     return () => window.clearTimeout(id)
   }, [resumeToast])
 
-  // 空间首次进入才加载 chunk；之后保留实例，退出有滑出动画、回来仍保留上次的影展。
-  useEffect(() => { if (spaceOpen) setSpaceLoaded(true) }, [spaceOpen])
-  // 顶栏浮层（设置/个人）、策展空间与影片详情统一锁定背景滚动：浮层内照常滚，背后页面不动。
-  useBodyScrollLock(spaceOpen || !!menu || showDetail)
+  // 片库首次进入才加载 chunk；之后保留实例，退出有滑出动画、回来仍保留上次的筛选。
+  useEffect(() => { if (libOpen) setLibLoaded(true) }, [libOpen])
+  // 顶栏浮层（设置/个人）、片库与影片详情统一锁定背景滚动：浮层内照常滚，背后页面不动。
+  useBodyScrollLock(libOpen || !!menu || showDetail)
 
   // ---- 滚动：rAF 节流 + passive，且只存布尔阈值 ----
   useEffect(() => {
@@ -349,8 +354,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     if (kw) updateParams(p => {
       p.set('q', kw)
       clearShareParams(p)
-      p.delete('space')
-      p.delete('topic')
+      p.delete('lib')
+      p.delete('type')
+      p.delete('year')
+      p.delete('area')
+      p.delete('pg')
     })
   }, [updateParams])
 
@@ -383,22 +391,26 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setMenu(null)
   }, [autoSearch])
 
-  // 进入影展即切换上下文：URL 只表达影展，不带搜索词，也不带上一步的详情线索。
-  // 传入主题即直接开搜（相似推荐复用同一入口，不再另起一套）。
-  const openSpace = useCallback((value?: string) => updateParams(p => {
+  // 进入片库即切换上下文：URL 只表达片库筛选，不带搜索词，也不带上一步的详情线索。
+  const openLibrary = useCallback(() => updateParams(p => {
     clearShareParams(p)
     p.delete('q')
-    p.set('space', '1')
-    if (value) p.set('topic', value)
-    else p.delete('topic')
+    p.set('lib', '1')
   }), [updateParams])
-  // 顶栏浮层打开时只让浮层自己滚动，不把滑动交给进入策展空间的全局手势。
-  usePullToContinue(openSpace, !spaceOpen && !showDetail && !menu && !zoomPoster, pullHint)
-  const closeSpace = useCallback(() => updateParams(p => {
-    p.delete('space'); p.delete('topic'); clearShareParams(p)
+  // 顶栏浮层打开时只让浮层自己滚动，不把滑动交给进入片库的全局手势。
+  usePullToContinue(openLibrary, !libOpen && !showDetail && !menu && !zoomPoster, pullHint)
+  const closeLibrary = useCallback(() => updateParams(p => {
+    p.delete('lib'); p.delete('type'); p.delete('year'); p.delete('area'); p.delete('pg')
+    clearShareParams(p)
   }), [updateParams])
-  const setSpaceTopic = useCallback((value: string) => updateParams(p => {
-    p.set('space', '1'); p.set('topic', value)
+  /** 筛选写回 URL：默认值直接删参，保证分享链接短且干净。 */
+  const setLibraryQuery = useCallback((patch: Partial<LibraryQuery>) => updateParams(p => {
+    p.set('lib', '1')
+    for (const [key, value] of Object.entries(patch)) {
+      const isDefault = !value || (key === 'type' && value === 'latest') || (key === 'pg' && value === 1)
+      if (isDefault) p.delete(key)
+      else p.set(key, String(value))
+    }
   }), [updateParams])
 
   // ---- 线路 / 剧集：统一 abort + 一次 setState ----
@@ -542,8 +554,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     updateParams(clearShareParams)
   }, [updateParams])
 
-  /** 空间点片：有线路直接播；没有线路就在详情层里按片名解析，绝不把人踢回搜索框。 */
-  const openFilm = useCallback(async (film: CuratedFilm, resume?: ResumeHint) => {
+  /** 片库点片：有线路直接播；没有线路就在详情层里按片名解析，绝不把人踢回搜索框。 */
+  const openFilm = useCallback(async (film: LibraryFilm, resume?: ResumeHint) => {
     if (film.sources.length > 0) {
       openDetail({ name: film.name, pic: film.pic, sources: film.sources }, resume)
       return
@@ -563,7 +575,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     // 云端回填的条目只有片名，没有线路：按片名重新解析一次，仍然续播到原时间点。
     if (!entry.siteKey || !entry.vodId) {
       void openFilm(
-        { name: entry.name, year: '', note: '', pic: entry.pic, sources: [] },
+        { name: entry.name, year: '', area: '', genre: '', score: '', remarks: '', pic: entry.pic, sources: [] },
         { episodeIndex: entry.episodeIndex, position }
       )
       return
@@ -602,8 +614,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     recordSearch(kw)
     updateParams(p => {
       clearShareParams(p)
-      p.delete('space')
-      p.delete('topic')
+      p.delete('lib')
+      p.delete('type')
+      p.delete('year')
+      p.delete('area')
+      p.delete('pg')
       p.set('q', kw)
     })
     requestAnimationFrame(() => {
@@ -635,8 +650,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           <span className="brand-tag">MAX</span>
         </div>
         <div className="nav-actions">
-          <button type="button" className="space-entry" onClick={() => openSpace()} aria-label="AI 策展空间">
-            <Sparkles className="w-4 h-4" /> AI 策展空间 <ChevronRight className="w-4 h-4" />
+          <button type="button" className="space-entry" onClick={openLibrary} aria-label="机佬片库">
+            <Clapperboard className="w-4 h-4" /> 机佬片库 <ChevronRight className="w-4 h-4" />
           </button>
           <NavMenu
             open={menu === 'settings'}
@@ -769,8 +784,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         <BuildStamp />
       </footer>
 
-      {/* 到底再下滑：进入策展空间 */}
-      <PullHint side="bottom" hintRef={pullHint} label="继续下滑，进入 AI 策展空间" />
+      {/* 到底再下滑：进入机佬片库 */}
+      <PullHint side="bottom" hintRef={pullHint} label="继续下滑，进入机佬片库" />
 
       {/* 播放详情页 */}
       <div className={`detail-overlay ${showDetail ? 'active' : ''}`} aria-hidden={!showDetail}>
@@ -876,12 +891,12 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         )}
       </div>
 
-      {spaceLoaded && (
-        <SpaceView
-          open={spaceOpen}
-          topic={topic}
-          onClose={closeSpace}
-          onTopic={setSpaceTopic}
+      {libLoaded && (
+        <LibraryView
+          open={libOpen}
+          query={libQuery}
+          onClose={closeLibrary}
+          onQuery={setLibraryQuery}
           onSelect={openFilm}
         />
       )}

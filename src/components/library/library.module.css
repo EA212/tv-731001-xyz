@@ -1,0 +1,255 @@
+/* 机佬片库样式：1 层 / 2 顶栏 / 3 筛选 / 4 网格与卡片 / 5 状态 / 6 响应式 */
+/* 外壳、网格、卡片、骨架屏沿用策展空间同一套版式，只把 AI 首屏换成筛选栏。 */
+
+/* ---------------------------------------------------------------- 1 层 */
+.layer {
+  --gutter: clamp(18px, 4vw, 48px);
+  --topbar-h: 56px;
+  --filter-h: 108px;
+  --card-min: 152px;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px);
+  transition: opacity 0.26s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s;
+}
+.layer[data-open='true'] { opacity: 1; visibility: visible; transform: none; }
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 48% at 4% -14%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 68%),
+    radial-gradient(42% 34% at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
+}
+
+/* ---------------------------------------------------------------- 2 顶栏 */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--topbar-h);
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(16px);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  transition: border-color 0.2s, color 0.2s;
+}
+.back:hover { border-color: var(--accent); color: var(--accent); }
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.count { margin-left: auto; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- 3 筛选 */
+.main {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) calc(64px + env(safe-area-inset-bottom));
+}
+.filters {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 2;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 10px var(--gutter) 2px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+.chipRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: none;
+}
+.chipRow::-webkit-scrollbar { display: none; }
+.rowLabel {
+  flex-shrink: 0;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  writing-mode: horizontal-tb;
+}
+.chip {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.chip:hover { border-color: var(--accent); color: var(--text); }
+.chip[data-on] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- 4 网格与卡片 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
+  gap: 26px 14px;
+  margin-top: 20px;
+}
+.card { display: block; width: 100%; padding: 0; text-align: left; transition: transform 0.2s; }
+.body { min-width: 0; }
+.poster {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.score {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd75e;
+  font-variant-numeric: tabular-nums;
+}
+.play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.name {
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meta { margin-top: 3px; font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.remarks {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 10.5px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .card:hover { transform: translateY(-4px); }
+  .card:hover .play { opacity: 1; }
+}
+
+/* ---------------------------------------------------------------- 5 状态 */
+.moreRow { display: flex; justify-content: center; margin-top: 26px; }
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 26px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-dim);
+  transition: border-color 0.2s, color 0.2s;
+}
+.more:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.more:disabled { opacity: 0.6; }
+.error { padding: 48px 0; text-align: center; color: var(--text-dim); }
+.error p { margin: 0 0 16px; }
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+}
+.retry:hover { border-color: var(--accent); }
+.empty { padding: 64px 0; text-align: center; color: var(--text-dim); font-size: 13.5px; }
+
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
+  gap: 26px 14px;
+  margin-top: 20px;
+}
+.skeletonCard { display: grid; gap: 8px; }
+.skPoster, .skLine { border-radius: 4px; background: var(--surface-2); animation: shimmer 1.5s ease-in-out infinite; }
+.skPoster { aspect-ratio: 2 / 3; border-radius: 6px; }
+.skLine { height: 11px; }
+.skLine:last-child { width: 52%; height: 9px; }
+@keyframes shimmer { 50% { opacity: 0.45; } }
+
+/* ---------------------------------------------------------------- 6 响应式 */
+@media (max-width: 768px) {
+  .layer { --topbar-h: 52px; --card-min: 104px; }
+  .grid, .skeletonGrid { gap: 18px 10px; margin-top: 16px; }
+  .chip { padding: 6px 12px; font-size: 12px; }
+}
+
+@media (max-width: 420px) {
+  .layer { --gutter: 14px; }
+  .topbar { gap: 8px; }
+  .back { width: 34px; height: 34px; padding: 0; justify-content: center; }
+  .backLabel { display: none; }
+  .brand { font-size: 12px; letter-spacing: 0.04em; }
+  .count { display: none; }
+  .grid, .skeletonGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
+  .name { margin-top: 6px; font-size: 12.5px; }
+  .meta { font-size: 11px; }
+}

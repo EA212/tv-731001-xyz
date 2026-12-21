@@ -31,7 +31,7 @@ function expireCookie(name: string): void {
  * 拆成两步是为了能单独测「清干净了没有」，而不必在测试里跑导航。
  */
 export function clearBrowserState(): void {
-  // 先清 sessionStorage：策展缓存按主题存在这里，留着会让「新用户」看到旧结果。
+  // 先清 sessionStorage：片库分页缓存按筛选条件存在这里，留着会让「新用户」看到旧结果。
   try {
     window.sessionStorage.clear()
   } catch {
