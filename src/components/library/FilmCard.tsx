@@ -4,6 +4,7 @@
 import { memo } from 'react'
 import { Poster } from '../Poster'
 import { FilmCard as FilmCardBase } from '../film-card/FilmCard'
+import { useCardSettings } from '../../lib/prefs'
 import type { LibraryFilm } from '../../lib/library'
 
 interface Props {
@@ -15,10 +16,12 @@ interface Props {
 export const FilmCard = memo(function FilmCard({ film, onSelect, onZoom }: Props) {
   const score = parseFloat(film.score) || undefined
   const sourceCount = film.sources.length || undefined
+  const settings = useCardSettings('library')
 
   return (
     <FilmCardBase
       variant="library"
+      settings={settings}
       poster={<Poster src={film.pic} alt={film.name} referrerPolicy="no-referrer" />}
       title={film.name}
       score={Number.isFinite(score) ? score : undefined}

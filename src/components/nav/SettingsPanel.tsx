@@ -7,6 +7,7 @@ import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
 import { PosterSceneSettings } from './PosterSceneSettings'
+import { CardElementsSettings } from './CardElementsSettings'
 import { SegmentedOption } from '../ui/SegmentedControl'
 
 const CONFIRM_WINDOW_MS = 4_000
@@ -58,6 +59,8 @@ export function SettingsPanel() {
       {IMAGE_SCENES.map(scene => (
         <PosterSceneSettings key={scene.id} scene={scene} />
       ))}
+
+      <CardElementsSettings />
 
       <div className="panel-section">
         <div className="panel-label">身份</div>

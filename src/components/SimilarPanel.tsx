@@ -4,7 +4,7 @@ import { memo, useEffect, useId, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react'
 import { filmSimilarResource, type SimilarFilm } from '../lib/film-similar'
 import { useCachedQuery } from '../lib/use-cached-query'
-import { usePreferences } from '../lib/prefs'
+import { useCardSettings, usePreferences } from '../lib/prefs'
 import { seedPoster } from '../lib/posters/store'
 import { usePosterMap } from '../lib/posters/hooks'
 import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
@@ -88,6 +88,8 @@ function SimilarCard({
   onSelect: (title: string) => void
   onZoom: () => void
 }) {
+  const settings = useCardSettings('similar')
+
   if (pending) {
     return <FilmCard variant="similar" title="" loading />
   }
@@ -95,6 +97,7 @@ function SimilarCard({
   return (
     <FilmCard
       variant="similar"
+      settings={settings}
       poster={
         <ProgressiveImage
           src={src}

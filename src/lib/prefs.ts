@@ -1,6 +1,7 @@
 'use client'
 
-import { createStoredState, useStoredState } from './storage/local-store'
+import { useCallback } from 'react'
+import { createStoredState, useStoredSelector, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
 import {
   DEFAULT_IMAGE_LOAD_MODES,
@@ -14,6 +15,16 @@ import { TMDB_POSTER_SIZES, type TmdbPosterSize } from './tmdb'
 import type { ImageLoadMode, ImageSource } from './image-loading/types'
 import { DEFAULT_PROFILE_SOURCES, FILM_PROFILE_SCENES } from './film-profile/options'
 import type { FilmProfileScene, FilmProfileSource } from './film-profile/types'
+import {
+  CARD_ELEMENTS,
+  CARD_SCENES,
+  DEFAULT_CARD_ELEMENTS,
+  DEFAULT_CARD_SCENE_SETTINGS,
+  type CardElementsSettings,
+  type CardElementKey,
+  type CardScene,
+  type CardSceneSettings
+} from './card-elements'
 
 export type { ImageSource } from './image-loading/types'
 
@@ -46,6 +57,8 @@ export interface Preferences {
   posterImageSizes: PosterImageSizes
   /** 各场景影片信息的数据来源，默认采集站。 */
   filmProfileSources: FilmProfileSources
+  /** 各场景卡片的元素开关，默认全开。 */
+  cardElements: CardElementsSettings
   posterSettingsRevision: number
 }
 
@@ -56,6 +69,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   posterLoadModes: { ...DEFAULT_IMAGE_LOAD_MODES },
   posterImageSizes: { ...DEFAULT_IMAGE_SIZES },
   filmProfileSources: { ...DEFAULT_PROFILE_SOURCES },
+  cardElements: DEFAULT_CARD_ELEMENTS,
   posterSettingsRevision: POSTER_SETTINGS_REVISION
 }
 
@@ -128,6 +142,27 @@ function sanitizeImageSizes(raw: Record<string, unknown>): PosterImageSizes {
   }
 }
 
+/** 只接受布尔值，缺字段回落到该场景默认（全开）。 */
+function sanitizeCardElements(raw: Record<string, unknown>): CardElementsSettings {
+  const stored =
+    raw.cardElements && typeof raw.cardElements === 'object'
+      ? (raw.cardElements as Record<string, unknown>)
+      : {}
+  const next = {} as CardElementsSettings
+  for (const scene of CARD_SCENES) {
+    const sceneRaw = stored[scene.id]
+    const sceneStored =
+      sceneRaw && typeof sceneRaw === 'object' ? (sceneRaw as Record<string, unknown>) : {}
+    const settings = { ...DEFAULT_CARD_SCENE_SETTINGS }
+    for (const element of CARD_ELEMENTS) {
+      const value = sceneStored[element.key]
+      if (typeof value === 'boolean') settings[element.key] = value
+    }
+    next[scene.id] = settings
+  }
+  return next
+}
+
 function sanitizePreferences(value: unknown): Preferences | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
@@ -142,6 +177,7 @@ function sanitizePreferences(value: unknown): Preferences | null {
     posterLoadModes: migrated ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
     posterImageSizes: sanitizeImageSizes(raw),
     filmProfileSources: sanitizeProfileSources(raw),
+    cardElements: sanitizeCardElements(raw),
     posterSettingsRevision: POSTER_SETTINGS_REVISION
   }
 }
@@ -193,10 +229,32 @@ export function setFilmProfileSource(scene: FilmProfileScene, source: FilmProfil
   )
 }
 
+export function setCardElement(scene: CardScene, key: CardElementKey, enabled: boolean): void {
+  preferencesStore.set(prev => {
+    if (prev.cardElements[scene][key] === enabled) return prev
+    return {
+      ...prev,
+      cardElements: {
+        ...prev.cardElements,
+        [scene]: { ...prev.cardElements[scene], [key]: enabled }
+      }
+    }
+  })
+}
+
 export function resetPreferences(): void {
   preferencesStore.reset()
 }
 
 export function usePreferences(): Preferences {
   return useStoredState(preferencesStore)
+}
+
+/**
+ * 只订阅单个场景的卡片元素开关。
+ * 主题、图源等其它偏好变化不会触发卡片重渲染；返回引用稳定，可直接喂给 memo 组件。
+ */
+export function useCardSettings(scene: CardScene): CardSceneSettings {
+  const selector = useCallback((state: Preferences) => state.cardElements[scene], [scene])
+  return useStoredSelector(preferencesStore, selector)
 }

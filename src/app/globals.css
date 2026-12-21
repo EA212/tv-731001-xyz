@@ -677,6 +677,43 @@ input { font: inherit; }
   background: var(--surface);
 }
 
+/* 设置里的多选元素网格：沿用 segmented 框，按钮左对齐并预留勾选位 */
+.segmented-toggles button {
+  justify-content: flex-start;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+.segmented-check {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0;
+  color: var(--accent);
+  transition: opacity 0.2s;
+}
+.segmented button[aria-pressed="true"] .segmented-check { opacity: 1; }
+/* 奇数个选项时，最后一项独占整行，不留空洞 */
+.segmented-toggles button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* 卡片元素设置的实时预览框：固定卡宽，避免不同 variant 撑开面板。
+   用 max-width 而非 width，才能压住场景层的 width:100%（否则宽高会塌成整行）。 */
+.card-preview {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+/* 两层选择器：要压过卡片骨架的 width / min-width，预览框内尺寸才稳定 */
+.panel .card-preview > * {
+  width: 132px;
+  min-width: 132px;
+  max-width: 132px;
+  flex: 0 0 auto;
+}
+
 /* 开关：原生 checkbox 保留键盘与读屏语义，视觉交给相邻轨道 */
 .switch {
   display: inline-flex;

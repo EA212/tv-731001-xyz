@@ -4,34 +4,17 @@ import { memo } from 'react'
 import { Star } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ZoomButton } from '../media/ZoomButton'
+import { DEFAULT_CARD_SCENE_SETTINGS, type CardSceneSettings } from '../../lib/card-elements'
 import s from './film-card.module.css'
 
 /** 四个场景 variant：只影响卡片宽度与横滑对齐，不改变信息结构。 */
 export type FilmCardVariant = 'hot' | 'search' | 'similar' | 'library'
 
-/** 每个场景可独立开关的元素。默认值见 DEFAULT_SETTINGS。 */
-export interface CardElementSettings {
-  showZoom: boolean             // 放大镜（卡片左上角）
-  showScore: boolean            // 评分 badge（海报右上）
-  showSourcesOnPoster: boolean  // 源数 badge（海报右上，评分下方）
-  showRemarks: boolean          // 备注（海报左下）
-  showMetaYear: boolean         // meta 行 - 年份
-  showMetaArea: boolean         // meta 行 - 地区
-  showMetaSources: boolean      // meta 行 - 源数
-}
+/** 每个场景可独立开关的元素，定义在 lib/card-elements，设置面板与骨架共用同一份。 */
+export type CardElementSettings = CardSceneSettings
 
-/**
- * 统一默认：信息类元素全开，数据缺失时自动跳过。
- */
-export const DEFAULT_SETTINGS: CardElementSettings = {
-  showZoom: true,
-  showScore: true,
-  showSourcesOnPoster: true,
-  showRemarks: true,
-  showMetaYear: true,
-  showMetaArea: true,
-  showMetaSources: true
-}
+/** 默认全开：数据缺失时自动跳过。 */
+export const DEFAULT_SETTINGS: CardElementSettings = DEFAULT_CARD_SCENE_SETTINGS
 
 /** 采集站多值字段用 , / 、 | 分隔，统一成「美国 · 加拿大」。 */
 function normalizeArea(raw?: string): string {

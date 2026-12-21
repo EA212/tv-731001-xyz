@@ -8,6 +8,7 @@ import { ProgressiveImage } from './media/ProgressiveImage'
 import { FALLBACK } from '../lib/poster'
 import { toStaticImage } from '../lib/tmdb'
 import { FilmCard } from './film-card/FilmCard'
+import { useCardSettings } from '../lib/prefs'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
 
@@ -26,10 +27,12 @@ export const HotCard = memo(function HotCard({
   const name = item.title ?? item.name ?? ''
   const year = (item.release_date ?? item.first_air_date ?? '').slice(0, 4)
   const posterSrc = item.poster_path ? toStaticImage(item.poster_path) : ''
+  const settings = useCardSettings('hot')
 
   return (
     <FilmCard
       variant="hot"
+      settings={settings}
       poster={<Poster src={posterSrc} alt={name} />}
       title={name}
       score={item.vote_average}
@@ -61,9 +64,11 @@ export const ResultCard = memo(function ResultCard({
 }) {
   const vod = group.vod
   const score = parseFloat(vod?.score ?? '') || undefined
+  const settings = useCardSettings('search')
   return (
     <FilmCard
       variant="search"
+      settings={settings}
       poster={
         <ProgressiveImage
           src={src}
