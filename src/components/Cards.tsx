@@ -1,42 +1,47 @@
 'use client'
 
 import { memo, useRef } from 'react'
-import { Star, ChevronLeft, ChevronRight, Film, Tv, Globe, Sparkles } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Film, Tv, Globe, Sparkles } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Poster } from './Poster'
 import { ProgressiveImage } from './media/ProgressiveImage'
-import { ZoomButton } from './media/ZoomButton'
 import { FALLBACK } from '../lib/poster'
 import { toStaticImage } from '../lib/tmdb'
+import { FilmCard } from './film-card/FilmCard'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
 
-/** 卡片是模块级 memo 组件：父组件重渲染不会卸载重建 <img>，图片不再闪烁。 */
+/** 四个场景各自的默认元素开关（现在全部全开，不传就是用 DEFAULT_SETTINGS 全开）。 */
+
+/** 首页榜单卡（variant="hot"）。 */
 export const HotCard = memo(function HotCard({
   item,
-  onSelect
+  onSelect,
+  onZoom
 }: {
   item: MovieItem
   onSelect: (name: string) => void
+  onZoom?: (src: string, name: string) => void
 }) {
   const name = item.title ?? item.name ?? ''
-  const date = (item.release_date ?? item.first_air_date ?? '').slice(0, 4)
+  const year = (item.release_date ?? item.first_air_date ?? '').slice(0, 4)
+  const posterSrc = item.poster_path ? toStaticImage(item.poster_path) : ''
 
   return (
-    <button type="button" className="hot-card" onClick={() => onSelect(name)}>
-      <div className="poster-wrap">
-        <Poster src={toStaticImage(item.poster_path)} alt={name} />
-        <span className="rating-badge">
-          <Star className="w-3 h-3 fill-current" aria-hidden />
-          {item.vote_average.toFixed(1)}
-        </span>
-      </div>
-      <div className="movie-name text-clamp-2">{name}</div>
-      <div className="movie-date">{date}</div>
-    </button>
+    <FilmCard
+      variant="hot"
+      poster={<Poster src={posterSrc} alt={name} />}
+      title={name}
+      score={item.vote_average}
+      year={year}
+      zoomSrc={posterSrc || undefined}
+      onSelect={() => onSelect(name)}
+      onZoom={posterSrc && onZoom ? () => onZoom(posterSrc, name) : undefined}
+    />
   )
 })
 
+/** 搜索结果聚合卡（variant="search"）。 */
 export const ResultCard = memo(function ResultCard({
   group,
   src,
@@ -54,34 +59,37 @@ export const ResultCard = memo(function ResultCard({
   onOpen: (group: Group) => void
   onZoom: (src: string, group: Group) => void
 }) {
+  const vod = group.vod
+  const score = parseFloat(vod?.score ?? '') || undefined
   return (
-    <div className="result-card">
-      <button type="button" className="result-hit" onClick={() => onOpen(group)}>
-        <div className="poster-wrap">
-          <ProgressiveImage
-            src={src}
-            placeholder={placeholder}
-            mode={mode}
-            alt={group.name}
-            referrerPolicy="no-referrer"
-            fallback={<Poster src={FALLBACK} alt={group.name} />}
-          />
-          <span className="rating-badge source-badge">{group.sources.length} 源</span>
-        </div>
-        <div className="movie-name text-clamp-2">{group.name}</div>
-      </button>
-      {zoomSrc && <ZoomButton onClick={() => onZoom(zoomSrc, group)} />}
-    </div>
+    <FilmCard
+      variant="search"
+      poster={
+        <ProgressiveImage
+          src={src}
+          placeholder={placeholder}
+          mode={mode}
+          alt={group.name}
+          referrerPolicy="no-referrer"
+          fallback={<Poster src={FALLBACK} alt={group.name} />}
+        />
+      }
+      title={group.name}
+      score={Number.isFinite(score) ? score : undefined}
+      year={vod?.year || undefined}
+      area={vod?.area || undefined}
+      sourceCount={group.sources.length}
+      remarks={vod?.remarks || undefined}
+      zoomSrc={zoomSrc ?? undefined}
+      onSelect={() => onOpen(group)}
+      onZoom={zoomSrc ? () => onZoom(zoomSrc, group) : undefined}
+    />
   )
 })
 
 function SkeletonRow() {
   return Array.from({ length: 8 }, (_, i) => (
-    <div className="skeleton-card" key={i}>
-      <div className="skeleton-poster" />
-      <div className="skeleton-text" />
-      <div className="skeleton-text-sm" />
-    </div>
+    <FilmCard key={i} variant="hot" title="" loading />
   ))
 }
 
@@ -91,13 +99,15 @@ export const HotSection = memo(function HotSection({
   icon: Icon,
   sectionKey,
   items,
-  onSelect
+  onSelect,
+  onZoom
 }: {
   title: string
   icon: LucideIcon
   sectionKey: string
   items: MovieItem[]
   onSelect: (name: string) => void
+  onZoom?: (src: string, name: string) => void
 }) {
   const rowRef = useRef<HTMLDivElement>(null)
 
@@ -129,7 +139,7 @@ export const HotSection = memo(function HotSection({
       </div>
       <div className="hot-row" data-section={sectionKey} ref={rowRef}>
         {items.length > 0
-          ? items.map(item => <HotCard key={item.id} item={item} onSelect={onSelect} />)
+          ? items.map(item => <HotCard key={item.id} item={item} onSelect={onSelect} onZoom={onZoom} />)
           : <SkeletonRow />}
       </div>
     </section>

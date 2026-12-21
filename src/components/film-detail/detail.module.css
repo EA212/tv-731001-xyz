@@ -1,0 +1,115 @@
+/* 播放详情层：Layer 3 场景样式，只服务 DetailOverlay。 */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow-y: auto;
+  /* 滚动到尽头时不把惯性/滚轮继续传给背后页面 */
+  overscroll-behavior: contain;
+  /* 展开详情/相似面板时内容在视口内变高，关闭滚动锚定避免浏览器为保持锚点而自动滚动页面 */
+  overflow-anchor: none;
+  background: var(--bg);
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s;
+}
+
+.overlay.active { transform: translateY(0); visibility: visible; }
+
+.closeBtn {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+
+.playerLayout { max-width: 1100px; margin: 0 auto; padding: 28px var(--page-x) 64px; }
+
+.videoHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.videoTitle { margin: 0 0 4px; font-size: clamp(20px, 3vw, 30px); }
+.videoMeta { color: var(--text-dim); font-size: 13px; }
+.videoActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.btnCast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.playerBox {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.playerBox > div { width: 100%; height: 100%; }
+
+/* 播放器下方、线路选择上方：收藏（纯图标）+ 相似推荐 / 影片详情 */
+.detailTools { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
+
+.btnSimilar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+.btnSimilar:hover { border-color: var(--accent); }
+.btnSimilar svg { color: var(--accent); }
+.btnSimilar[data-on] {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.controlsArea { display: grid; gap: 28px; margin-top: 28px; }
+.panelTitle { font-size: 14px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-dim); margin-bottom: 12px; }
+
+.sourceList, .epGrid { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.sourcePill, .epBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+.epBtn { border-radius: var(--radius-sm); }
+
+.sourcePill.active, .epBtn.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+
+.latencyDot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
+.dotGreen { background: var(--success); }
+.dotYellow { background: var(--warning); }
+.dotRed { background: var(--accent); }
+.latencyText { color: var(--text-dim); font-size: 11px; }
+
+@media (max-width: 768px) {
+  .videoHeader { flex-direction: column; align-items: flex-start; }
+  .videoActions { width: 100%; justify-content: flex-start; }
+  .closeBtn { top: 12px; right: 12px; }
+}

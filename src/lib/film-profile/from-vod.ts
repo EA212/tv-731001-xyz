@@ -18,9 +18,23 @@ export function mergeVodFields(prev: VodFields | undefined, next: VodFields): Vo
   const merged: VodFields = { ...prev }
   for (const key of FIELD_KEYS) {
     const value = next[key]?.trim()
-    if (value && !merged[key]) merged[key] = value
+    if (!value) continue
+    if (!merged[key]) {
+      merged[key] = value
+      continue
+    }
+    // 评分：先到的站常给 0.0，不能挡住后面有效评分
+    if (key === 'score' && !isValidScore(merged[key]) && isValidScore(value)) {
+      merged[key] = value
+    }
   }
   return merged
+}
+
+/** 采集站评分合法区间 0~10，0 视为未评分。 */
+const isValidScore = (raw: string): boolean => {
+  const value = Number.parseFloat(raw)
+  return Number.isFinite(value) && value > 0 && value <= 10
 }
 
 /** 采集站列表常用 , / 、 | 分隔多值，英文人名中的空格不拆。 */

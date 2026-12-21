@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Clapperboard, Loader2, RefreshCw } from 'lucide-react'
 import { FilterBar } from '../../components/library/FilterBar'
 import { FilmCard } from '../../components/library/FilmCard'
+import { FilmCard as FilmCardBase } from '../../components/film-card/FilmCard'
+import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
 import { PullHint } from '../../components/PullHint'
 import { fetchLibrary, type LibraryFilm, type LibraryQuery } from '../../lib/library'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
@@ -26,6 +28,7 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
   const [pagecount, setPagecount] = useState(0)
   const [total, setTotal] = useState(0)
   const [nonce, setNonce] = useState(0)
+  const [zoom, setZoom] = useState<FilmZoomTarget | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const layerRef = useRef<HTMLDivElement>(null)
   const pullHint = useRef<HTMLDivElement>(null)
@@ -105,13 +108,9 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
         />
 
         {loading ? (
-          <div className={s.skeletonGrid} aria-hidden>
+          <div className={s.grid} aria-hidden>
             {Array.from({ length: 12 }, (_, i) => (
-              <div className={s.skeletonCard} key={i}>
-                <div className={s.skPoster} />
-                <div className={s.skLine} />
-                <div className={s.skLine} />
-              </div>
+              <FilmCardBase key={i} variant="library" title="" loading />
             ))}
           </div>
         ) : error ? (
@@ -127,7 +126,20 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
           <>
             <div className={s.grid} data-testid="library-grid">
               {films.map(film => (
-                <FilmCard key={film.name} film={film} onSelect={onSelect} />
+                <FilmCard
+                  key={film.name}
+                  film={film}
+                  onSelect={onSelect}
+                  onZoom={(src, name) =>
+                    setZoom({
+                      src,
+                      alt: name,
+                      name,
+                      scene: 'search',
+                      context: cloudWatchContext(name, src)
+                    })
+                  }
+                />
               ))}
             </div>
             {hasMore && (
@@ -140,6 +152,8 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
           </>
         )}
       </main>
+
+      <FilmZoomLightbox target={zoom} onClose={() => setZoom(null)} />
     </div>
   )
 }

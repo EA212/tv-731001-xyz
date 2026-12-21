@@ -1,5 +1,4 @@
-/* 机佬片库样式：1 层 / 2 顶栏 / 3 筛选 / 4 网格与卡片 / 5 状态 / 6 响应式 */
-/* 外壳、网格、卡片、骨架屏沿用策展空间同一套版式，只把 AI 首屏换成筛选栏。 */
+/* 机佬片库样式：1 层 / 2 顶栏 / 3 筛选 / 4 网格 / 5 状态 / 6 响应式 */
 
 /* ---------------------------------------------------------------- 1 层 */
 .layer {
@@ -120,77 +119,12 @@
   font-weight: 600;
 }
 
-/* ---------------------------------------------------------------- 4 网格与卡片 */
+/* ---------------------------------------------------------------- 4 网格 */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
   gap: 26px 14px;
   margin-top: 20px;
-}
-.card { display: block; width: 100%; padding: 0; text-align: left; transition: transform 0.2s; }
-.body { min-width: 0; }
-.poster {
-  position: relative;
-  aspect-ratio: 2 / 3;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-.poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.score {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.72);
-  font-size: 11px;
-  font-weight: 700;
-  color: #ffd75e;
-  font-variant-numeric: tabular-nums;
-}
-.play {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.4);
-  color: #fff;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-.name {
-  margin-top: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.meta { margin-top: 3px; font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.remarks {
-  position: absolute;
-  left: 6px;
-  bottom: 6px;
-  max-width: calc(100% - 12px);
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.72);
-  font-size: 10.5px;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-@media (hover: hover) {
-  .card:hover { transform: translateY(-4px); }
-  .card:hover .play { opacity: 1; }
 }
 
 /* ---------------------------------------------------------------- 5 状态 */
@@ -222,23 +156,10 @@
 .retry:hover { border-color: var(--accent); }
 .empty { padding: 64px 0; text-align: center; color: var(--text-dim); font-size: 13.5px; }
 
-.skeletonGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
-  gap: 26px 14px;
-  margin-top: 20px;
-}
-.skeletonCard { display: grid; gap: 8px; }
-.skPoster, .skLine { border-radius: 4px; background: var(--surface-2); animation: shimmer 1.5s ease-in-out infinite; }
-.skPoster { aspect-ratio: 2 / 3; border-radius: 6px; }
-.skLine { height: 11px; }
-.skLine:last-child { width: 52%; height: 9px; }
-@keyframes shimmer { 50% { opacity: 0.45; } }
-
 /* ---------------------------------------------------------------- 6 响应式 */
 @media (max-width: 768px) {
   .layer { --topbar-h: 52px; --card-min: 104px; }
-  .grid, .skeletonGrid { gap: 18px 10px; margin-top: 16px; }
+  .grid { gap: 18px 10px; margin-top: 16px; }
   .chip { padding: 6px 12px; font-size: 12px; }
 }
 
@@ -249,7 +170,5 @@
   .backLabel { display: none; }
   .brand { font-size: 12px; letter-spacing: 0.04em; }
   .count { display: none; }
-  .grid, .skeletonGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
-  .name { margin-top: 6px; font-size: 12.5px; }
-  .meta { font-size: 11px; }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
 }

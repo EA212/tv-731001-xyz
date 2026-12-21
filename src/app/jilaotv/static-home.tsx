@@ -4,6 +4,8 @@
  * 无 JS 也能看到完整榜单与海报，图片提前进入浏览器缓存；
  * 交互版 hydrate 后接管，src 相同因此不会重新加载、不会闪烁。
  */
+import { FilmCard } from '../../components/film-card/FilmCard'
+import { Poster } from '../../components/Poster'
 import { toStaticImage } from '../../lib/tmdb'
 import type { StaticData, MovieItem } from '../../lib/types'
 
@@ -54,20 +56,19 @@ export default function StaticHome({ data }: { data: StaticData }) {
             <h2 className="section-title">{group.title}</h2>
           </div>
           <div className="hot-row">
-            {(data[group.field] as MovieItem[]).map(item => (
-              <div className="hot-card" key={item.id}>
-                <div className="poster-wrap">
-                  <img
-                    src={toStaticImage(item.poster_path)}
-                    alt={item.title ?? item.name ?? ''}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <span className="rating-badge">{item.vote_average.toFixed(1)}</span>
-                </div>
-                <div className="movie-name">{item.title ?? item.name}</div>
-              </div>
-            ))}
+            {(data[group.field] as MovieItem[]).map(item => {
+              const name = item.title ?? item.name ?? ''
+              return (
+                <FilmCard
+                  key={item.id}
+                  variant="hot"
+                  poster={<Poster src={toStaticImage(item.poster_path)} alt={name} />}
+                  title={name}
+                  score={item.vote_average}
+                  year={(item.release_date ?? item.first_air_date ?? '').slice(0, 4)}
+                />
+              )
+            })}
           </div>
         </section>
       ))}

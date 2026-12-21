@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useId, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react'
 import { filmSimilarResource, type SimilarFilm } from '../lib/film-similar'
 import { useCachedQuery } from '../lib/use-cached-query'
 import { usePreferences } from '../lib/prefs'
@@ -10,11 +10,9 @@ import { usePosterMap } from '../lib/posters/hooks'
 import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import { ProgressiveImage } from './media/ProgressiveImage'
-import { ZoomButton } from './media/ZoomButton'
-import { ImageLightbox } from './media/ImageLightbox'
+import { FilmZoomLightbox, cloudWatchContext } from './media/FilmZoomLightbox'
 import { SegmentedControl } from './ui/SegmentedControl'
-import { FavoriteButton } from './FavoriteButton'
-import { FilmProfileSummary } from './film-profile/FilmProfileSummary'
+import { FilmCard } from './film-card/FilmCard'
 import type { WatchContext } from '../lib/watch-history'
 import { titleRelevance } from '../lib/title-relevance'
 import s from './SimilarPanel.module.css'
@@ -48,16 +46,7 @@ const DEFAULT_DIRECTIONS: Record<SimilarSort, SortDirection> = {
 const yearValue = (film: SimilarFilm) => Number(film.year) || 0
 
 /** 相似推荐没有播放线路，沿用云端书签的 id 规则按片名收藏。 */
-const favoriteContextOfFilm = (film: SimilarFilm): WatchContext => ({
-  id: `cloud:${film.title}`,
-  name: film.title,
-  pic: film.poster ?? '',
-  siteKey: '',
-  vodId: '',
-  siteName: '',
-  episodeIndex: 0,
-  episodeName: '正片'
-})
+const favoriteContextOfFilm = (film: SimilarFilm): WatchContext => cloudWatchContext(film.title, film.poster ?? '')
 
 function sortFilms(
   films: readonly SimilarFilm[],
@@ -80,12 +69,13 @@ function sortFilms(
   })
 }
 
-const Card = ({
+function SimilarCard({
   film,
   src,
   placeholder,
   pending,
   mode,
+  zoomSrc,
   onSelect,
   onZoom
 }: {
@@ -94,34 +84,39 @@ const Card = ({
   placeholder: string | null
   pending: boolean
   mode: ImageLoadMode
+  zoomSrc: string | null
   onSelect: (title: string) => void
   onZoom: () => void
-}) => (
-  <div className={s.card}>
-    <button type="button" className={s.hit} onClick={() => onSelect(film.title)}>
-      <span className={pending ? `${s.thumb} ${s.skeleton}` : s.thumb}>
-        {pending ? null : (
-          <ProgressiveImage
-            src={src}
-            placeholder={placeholder}
-            mode={mode}
-            alt=""
-            fallback={<span className={s.thumbFallback}>{film.title.slice(0, 1)}</span>}
-          />
-        )}
-        {film.voteAverage > 0 && (
-          <span className="rating-badge">
-            <Star className="w-3 h-3 fill-current" aria-hidden />
-            {film.voteAverage.toFixed(1)}
-          </span>
-        )}
-      </span>
-      <span className={s.year}>{film.year || '—'}</span>
-      <span className={`${s.title} text-clamp-2`}>{film.title}</span>
-    </button>
-    {!pending && (src || placeholder) && <ZoomButton onClick={onZoom} />}
-  </div>
-)
+}) {
+  if (pending) {
+    return <FilmCard variant="similar" title="" loading />
+  }
+
+  return (
+    <FilmCard
+      variant="similar"
+      poster={
+        <ProgressiveImage
+          src={src}
+          placeholder={placeholder}
+          mode={mode}
+          alt=""
+          fallback={<span className={s.thumbFallback}>{film.title.slice(0, 1)}</span>}
+        />
+      }
+      title={film.title}
+      year={film.year || '—'}
+      score={film.voteAverage}
+      zoomSrc={zoomSrc || undefined}
+      onSelect={() => onSelect(film.title)}
+      onZoom={zoomSrc ? onZoom : undefined}
+    />
+  )
+}
+
+function SimilarCardSkeleton() {
+  return <FilmCard variant="similar" title="" loading />
+}
 
 function SimilarPanelBase({ name, open, onSelect }: Props) {
   const { data: result, loading, error } = useCachedQuery(filmSimilarResource, name, open)
@@ -208,11 +203,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
               <div className={s.grid} aria-busy="true">
                 <span className="sr-only" role="status">正在从 TMDB 找相似影片…</span>
                 {SKELETON_ITEMS.map(i => (
-                  <div key={i} className={s.card} aria-hidden="true">
-                    <span className={`${s.thumb} ${s.skeleton}`} />
-                    <span className={`${s.skeleton} ${s.skYear}`} />
-                    <span className={`${s.skeleton} ${s.skTitle}`} />
-                  </div>
+                  <SimilarCardSkeleton key={i} />
                 ))}
               </div>
             )}
@@ -256,14 +247,20 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
                 <div className={s.grid}>
                   {films.map(film => {
                     const { src, placeholder, pending } = imageOf(film)
+                    const zoomSrc = resolveZoomPoster(
+                      film.poster ?? tmdb[film.title] ?? null,
+                      useVod ? vod[film.title] ?? null : null,
+                      size
+                    )
                     return (
-                      <Card
+                      <SimilarCard
                         key={film.id}
                         film={film}
                         src={src}
                         placeholder={placeholder}
                         pending={pending}
                         mode={mode}
+                        zoomSrc={zoomSrc}
                         onSelect={onSelect}
                         onZoom={() => openZoom(film)}
                       />
@@ -280,20 +277,19 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
           </div>
         </div>
       </div>
-      <ImageLightbox
-        open={!!zoom}
-        src={zoom?.src ?? null}
-        alt={zoom?.film.title}
-        onClose={() => setZoom(null)}
-        detail={
-          zoom ? (
-            <FilmProfileSummary
-              name={zoom.film.title}
-              scene="similar"
-              action={<FavoriteButton context={favoriteContextOfFilm(zoom.film)} />}
-            />
-          ) : undefined
+      <FilmZoomLightbox
+        target={
+          zoom
+            ? {
+                src: zoom.src,
+                alt: zoom.film.title,
+                name: zoom.film.title,
+                scene: 'similar',
+                context: favoriteContextOfFilm(zoom.film)
+              }
+            : null
         }
+        onClose={() => setZoom(null)}
       />
     </>
   )

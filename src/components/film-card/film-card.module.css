@@ -1,0 +1,149 @@
+/* ======== FilmCard 骨架样式 ======== */
+
+/* 卡片根（relative 定位容器，ZoomButton 在此定位） */
+.root {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+/* 主按钮：点击区域（海报 + Body 整体可点） */
+.hit {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius);
+  transition: transform 0.2s ease;
+}
+.hit:hover { transform: translateY(-4px); }
+
+/* ======== 海报区 ======== */
+.poster {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* 右上 badge 栈（评分 + 源数 flex column 竖排，可并排） */
+.badgeStack {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+}
+
+/* 评分 badge（原始 rating-badge 样式） */
+.badgeRating {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.78);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--success);
+}
+.badgeRating svg { width: 10px; height: 10px; fill: currentColor; }
+
+/* 源数 badge（原始 source-badge 样式） */
+.badgeSources {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* 备注 remarks（bottom-left） */
+.remarks {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 2;
+  max-width: calc(100% - 12px);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 10.5px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ======== Body 正文区 ======== */
+.body { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin-top: 8px; }
+
+/* 片名（必显） */
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* meta 行（年份 · 地区 · 源数，位于片名上方） */
+.meta {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ======== 骨架态（与真实卡片同结构，避免切换时跳动） ======== */
+.skPoster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--surface-2);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.skLine {
+  height: 11px;
+  margin-top: 7px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.skShort { width: 38%; height: 10px; margin-top: 0; }
+
+/* ======== variant 宽度微调 ======== */
+.variant-hot {
+  width: clamp(110px, 14vw, 158px);
+  scroll-snap-align: start;
+}
+.variant-search,
+.variant-similar,
+.variant-library {
+  width: 100%;
+}
+
+/* ======== 动画偏好 ======== */
+@media (prefers-reduced-motion: reduce) {
+  .hit { transition: none; }
+  .hit:hover { transform: none; }
+}

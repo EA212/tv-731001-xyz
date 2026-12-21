@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, X, Tv, Loader2, Sparkles, ChevronRight, Settings, UserRound, Info, Clapperboard } from 'lucide-react'
+import { Search, Play, Loader2, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
 import { fetchJson, loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
@@ -17,13 +17,10 @@ import { groupResults, parseEpisodes } from '../../lib/data'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
-import { FavoriteButton } from '../../components/FavoriteButton'
+import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
-import { FilmDetailPanel } from '../../components/FilmDetailPanel'
-import { FilmProfileSummary } from '../../components/film-profile/FilmProfileSummary'
-import { SimilarPanel } from '../../components/SimilarPanel'
-import { ImageLightbox } from '../../components/media/ImageLightbox'
+import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
 import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { PersonalPanel } from '../../components/nav/PersonalPanel'
@@ -54,9 +51,6 @@ const LibraryView = dynamic(() => import('./library'), { ssr: false })
 
 const ENABLE_TMDB_POSTER_FALLBACK = true
 const HERO_INTERVAL = 6_000
-
-const getLatencyClass = (ms: number) =>
-  ms < 500 ? 'dot-green' : ms < 2000 ? 'dot-yellow' : 'dot-red'
 
 /** 收藏上下文：沿用详情页原有取线路方式，放大层未播影片按片名建书签。 */
 const favoriteContextOf = (group: Group, episode?: { index: number; name: string }): WatchContext => {
@@ -118,7 +112,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [currentUrl, setCurrentUrl] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [resumeToast, setResumeToast] = useState('')
-  const [zoomPoster, setZoomPoster] = useState<{ src: string; alt: string; group: Group } | null>(null)
+  const [zoomPoster, setZoomPoster] = useState<FilmZoomTarget | null>(null)
 
   const pullHint = useRef<HTMLDivElement>(null)
   const dplayerRef = useRef<DPlayerInstance | null>(null)
@@ -367,7 +361,14 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [updateParams])
 
   const openPosterZoom = useCallback((src: string, group: Group) => {
-    setZoomPoster({ src, alt: group.name, group })
+    setZoomPoster({
+      src,
+      alt: group.name,
+      name: group.name,
+      scene: 'search',
+      vodFields: group.vod,
+      context: favoriteContextOf(group)
+    })
   }, [])
 
   /** 只有用户显式提交（点按钮/回车）才记搜索记录；榜单点片、分享直达不记。 */
@@ -721,6 +722,15 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           sectionKey={section.key}
           items={initialData[section.field] ?? []}
           onSelect={autoSearch}
+          onZoom={(src, name) =>
+            setZoomPoster({
+              src,
+              alt: name,
+              name,
+              scene: 'search',
+              context: cloudWatchContext(name, src)
+            })
+          }
         />
       ))}
 
@@ -788,108 +798,24 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       <PullHint side="bottom" hintRef={pullHint} label="继续下滑，进入机佬片库" />
 
       {/* 播放详情页 */}
-      <div className={`detail-overlay ${showDetail ? 'active' : ''}`} aria-hidden={!showDetail}>
-        <button type="button" className="close-btn" onClick={closeDetail} aria-label="关闭">
-          <X className="w-6 h-6" />
-        </button>
-        {currentGroup && (
-          <div className="player-layout">
-            <div className="video-header">
-              <div>
-                <h1 className="video-title">{currentGroup.name}</h1>
-                <div className="video-meta">正在播放：<strong>{currentSource?.site_name ?? '—'}</strong></div>
-              </div>
-              <div className="video-actions">
-                <button type="button" className="btn-cast" onClick={castVideo}>
-                  <Tv className="w-4 h-4" /> 一键投屏
-                </button>
-              </div>
-            </div>
-
-            <div className="player-box"><div id="dplayer" /></div>
-
-            {/* 线路选择上方：收藏只看图标，颜色与形状同时变化 */}
-            <div className="detail-tools">
-              <FavoriteButton context={favoriteContextOf(currentGroup, activeEpisode)} />
-              <button
-                type="button"
-                className="btn-similar"
-                data-on={similarExpanded ? '' : undefined}
-                aria-expanded={similarExpanded}
-                onClick={toggleSimilar}
-              >
-                <Sparkles className="w-4 h-4" /> 相似推荐
-              </button>
-              <button
-                type="button"
-                className="btn-similar"
-                data-on={detailExpanded ? '' : undefined}
-                aria-expanded={detailExpanded}
-                onClick={() => { setDetailExpanded(v => !v); setSimilarExpanded(false) }}
-              >
-                <Info className="w-4 h-4" /> 影片详情
-              </button>
-            </div>
-
-            <FilmDetailPanel
-              name={currentGroup.name}
-              open={detailExpanded && showDetail}
-              vodFields={currentGroup.vod}
-              vodPoster={currentGroup.pic}
-            />
-            <SimilarPanel name={currentGroup.name} open={similarExpanded && showDetail} onSelect={selectSimilar} />
-
-            <div className="controls-area">
-              <div className="control-block">
-                <div className="panel-title">切换线路</div>
-                {loadingDetail && currentGroup.sources.length === 0 ? (
-                  <div className="loading-row"><Loader2 className="spin" /></div>
-                ) : currentGroup.sources.length === 0 ? (
-                  <p className="empty-hint">没有匹配到可播放线路，关闭后换一部试试。</p>
-                ) : (
-                  <div className="source-list">
-                    {currentGroup.sources.map(source => (
-                      <button
-                        type="button"
-                        key={source.site_key}
-                        className={`source-pill ${currentSource?.site_key === source.site_key ? 'active' : ''}`}
-                        onClick={() => switchSource(source)}
-                      >
-                        <span>{source.site_name}</span>
-                        {source.latency != null && (
-                          <>
-                            <span className={`latency-dot ${getLatencyClass(source.latency)}`} />
-                            <span className="latency-text">{source.latency}ms</span>
-                          </>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="control-block">
-                <div className="panel-title">选集播放</div>
-                {loadingDetail ? (
-                  <div className="loading-row"><Loader2 className="spin" /></div>
-                ) : (
-                  <div className="ep-grid">
-                    {episodeList.map((ep, i) => (
-                      <button
-                        type="button"
-                        key={`${ep.url}-${i}`}
-                        className={`ep-btn ${currentUrl === ep.url ? 'active' : ''}`}
-                        onClick={() => playEpisode(ep, i)}
-                      >
-                        {ep.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      <DetailOverlay
+        open={showDetail}
+        group={currentGroup}
+        currentSource={currentSource}
+        currentUrl={currentUrl}
+        similarExpanded={similarExpanded}
+        detailExpanded={detailExpanded}
+        loadingDetail={loadingDetail}
+        episodeList={episodeList}
+        favoriteContext={currentGroup ? favoriteContextOf(currentGroup, activeEpisode) : undefined}
+        onClose={closeDetail}
+        onCast={castVideo}
+        onToggleSimilar={toggleSimilar}
+        onToggleDetail={() => { setDetailExpanded(v => !v); setSimilarExpanded(false) }}
+        onSwitchSource={switchSource}
+        onPlayEpisode={playEpisode}
+        onSelectSimilar={selectSimilar}
+      />
 
       {libLoaded && (
         <LibraryView
@@ -901,22 +827,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         />
       )}
 
-      <ImageLightbox
-        open={!!zoomPoster}
-        src={zoomPoster?.src ?? null}
-        alt={zoomPoster?.alt}
-        onClose={() => setZoomPoster(null)}
-        detail={
-          zoomPoster ? (
-            <FilmProfileSummary
-              name={zoomPoster.group.name}
-              vodFields={zoomPoster.group.vod}
-              scene="search"
-              action={<FavoriteButton context={favoriteContextOf(zoomPoster.group)} />}
-            />
-          ) : undefined
-        }
-      />
+      <FilmZoomLightbox target={zoomPoster} onClose={() => setZoomPoster(null)} />
 
       {resumeToast && (
         <div className="playback-toast" role="status" aria-live="polite">
