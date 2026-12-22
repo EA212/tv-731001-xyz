@@ -9,6 +9,7 @@ import { IdentityField } from './IdentityField'
 import { PosterSceneSettings } from './PosterSceneSettings'
 import { CardElementsSettings } from './CardElementsSettings'
 import { SegmentedOption } from '../ui/SegmentedControl'
+import { PlaybackSettingsOptions } from '../PlaybackSettingsOptions'
 
 const CONFIRM_WINDOW_MS = 4_000
 
@@ -55,6 +56,11 @@ export function SettingsPanel() {
         options={THEME_OPTIONS}
         onChange={setTheme}
       />
+
+      <div className="panel-section">
+        <div className="panel-label">播放设置</div>
+        <PlaybackSettingsOptions />
+      </div>
 
       {IMAGE_SCENES.map(scene => (
         <PosterSceneSettings key={scene.id} scene={scene} />
