@@ -74,11 +74,13 @@
   padding: 0 var(--gutter) calc(64px + env(safe-area-inset-bottom));
 }
 /* 折叠态只占一行摘要；展开后是分段网格，网格样式复用 globals 的 .segmented。
-   背景必须不透明：展开时下方的卡片会从半透明底色里透出来。 */
+   背景必须不透明：展开时下方的卡片会从半透明底色里透出来。
+   z-index 要高过卡片内的角标（海报圆点、放大镜都是 z-index: 2），
+   同值时会按 DOM 顺序压到吸顶栏上面。 */
 .filters {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 5;
   margin: 0 calc(-1 * var(--gutter));
   padding: 6px var(--gutter);
   background: var(--bg);
