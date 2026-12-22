@@ -19,7 +19,9 @@
   font-size: 13px;
 }
 
-.sortBar { margin-top: 10px; }
+/* 排序行：排序触发器在左、布局切换图标在右，同一行不额外占位 */
+.sortBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.sortLead { min-width: 0; }
 .sortTrigger {
   display: inline-flex;
   align-items: center;
@@ -49,6 +51,8 @@
   gap: 12px;
   animation: rise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* 横屏布局：每行一张卡 */
+.grid[data-layout="list"] { grid-template-columns: 1fr; gap: 14px; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* 海报占位字符（无图时由场景提供的内容，容器样式在 FilmCard 骨架里） */

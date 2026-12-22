@@ -3,7 +3,7 @@
 import { useId, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { CARD_ELEMENTS, CARD_SCENES, type CardScene } from '../../lib/card-elements'
-import { setCardElement, useCardSettings } from '../../lib/prefs'
+import { setCardElement, useCardLayout, useCardSettings } from '../../lib/prefs'
 import { FilmCard } from '../film-card/FilmCard'
 import { Poster } from '../Poster'
 
@@ -26,6 +26,7 @@ export function CardElementsSettings() {
   const [expanded, setExpanded] = useState(false)
   const [scene, setScene] = useState<CardScene>('hot')
   const settings = useCardSettings(scene)
+  const layout = useCardLayout(scene)
   const elementLabelId = useId()
   const bodyId = useId()
 
@@ -75,10 +76,11 @@ export function CardElementsSettings() {
             </div>
           </div>
 
-          <div className="card-preview">
+          <div className="card-preview" data-layout={layout}>
             <FilmCard
               {...PREVIEW}
               variant={scene}
+              layout={layout === 'list' ? 'landscape' : 'portrait'}
               poster={<Poster src={PREVIEW_POSTER} alt="" />}
               settings={settings}
               zoomSrc={PREVIEW_POSTER}

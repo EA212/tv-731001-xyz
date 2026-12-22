@@ -31,3 +31,19 @@ export function formatRelativeTime(timestamp: number, now: number = Date.now()):
   const date = new Date(timestamp)
   return `${date.getMonth() + 1}月${date.getDate()}日`
 }
+
+/** 采集站简介带 HTML：去标签与常见实体，折叠空白，只留纯文本。 */
+export function plainText(raw?: string | null): string {
+  if (!raw) return ''
+  return raw
+    .replace(/<br\s*\/?>|<\/p>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

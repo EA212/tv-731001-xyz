@@ -25,6 +25,12 @@ import {
   type CardScene,
   type CardSceneSettings
 } from './card-elements'
+import {
+  DEFAULT_CARD_LAYOUTS,
+  isCardLayout,
+  type CardLayout,
+  type CardLayouts
+} from './card-layout'
 
 export type { ImageSource } from './image-loading/types'
 
@@ -63,6 +69,8 @@ export interface Preferences {
   filmProfileSources: FilmProfileSources
   /** 各场景卡片的元素开关，默认全开。 */
   cardElements: CardElementsSettings
+  /** 各场景卡片的布局：grid 原网格 / list 横屏单列，默认 grid。 */
+  cardLayouts: CardLayouts
   posterSettingsRevision: number
 }
 
@@ -76,6 +84,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   posterImageSizes: { ...DEFAULT_IMAGE_SIZES },
   filmProfileSources: { ...DEFAULT_PROFILE_SOURCES },
   cardElements: DEFAULT_CARD_ELEMENTS,
+  cardLayouts: DEFAULT_CARD_LAYOUTS,
   posterSettingsRevision: POSTER_SETTINGS_REVISION
 }
 
@@ -169,6 +178,20 @@ function sanitizeCardElements(raw: Record<string, unknown>): CardElementsSetting
   return next
 }
 
+/** 只接受合法布局值，缺字段回落到该场景默认（grid）。 */
+function sanitizeCardLayouts(raw: Record<string, unknown>): CardLayouts {
+  const stored =
+    raw.cardLayouts && typeof raw.cardLayouts === 'object'
+      ? (raw.cardLayouts as Record<string, unknown>)
+      : {}
+  const next = { ...DEFAULT_CARD_LAYOUTS }
+  for (const scene of CARD_SCENES) {
+    const value = stored[scene.id]
+    if (isCardLayout(value)) next[scene.id] = value
+  }
+  return next
+}
+
 function sanitizePreferences(value: unknown): Preferences | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
@@ -191,6 +214,7 @@ function sanitizePreferences(value: unknown): Preferences | null {
     posterImageSizes: sanitizeImageSizes(raw),
     filmProfileSources: sanitizeProfileSources(raw),
     cardElements: sanitizeCardElements(raw),
+    cardLayouts: sanitizeCardLayouts(raw),
     posterSettingsRevision: POSTER_SETTINGS_REVISION
   }
 }
@@ -263,6 +287,14 @@ export function setCardElement(scene: CardScene, key: CardElementKey, enabled: b
   })
 }
 
+export function setCardLayout(scene: CardScene, layout: CardLayout): void {
+  preferencesStore.set(prev =>
+    prev.cardLayouts[scene] === layout
+      ? prev
+      : { ...prev, cardLayouts: { ...prev.cardLayouts, [scene]: layout } }
+  )
+}
+
 export function resetPreferences(): void {
   preferencesStore.reset()
 }
@@ -277,5 +309,11 @@ export function usePreferences(): Preferences {
  */
 export function useCardSettings(scene: CardScene): CardSceneSettings {
   const selector = useCallback((state: Preferences) => state.cardElements[scene], [scene])
+  return useStoredSelector(preferencesStore, selector)
+}
+
+/** 只订阅单个场景的卡片布局；其它场景或偏好变化不会触发重渲染。 */
+export function useCardLayout(scene: CardScene): CardLayout {
+  const selector = useCallback((state: Preferences) => state.cardLayouts[scene], [scene])
   return useStoredSelector(preferencesStore, selector)
 }

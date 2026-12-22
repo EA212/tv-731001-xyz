@@ -27,6 +27,7 @@ import { filmTitle } from '../../lib/document-title'
 import { useDocumentTitle } from '../../lib/use-document-title'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
+import { CardLayoutToggle } from '../../components/ui/CardLayoutToggle'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
 import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
@@ -36,7 +37,8 @@ import { PersonalPanel } from '../../components/nav/PersonalPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import { useBodyScrollLock } from '../../lib/use-body-scroll-lock'
 import { useAutoPlayNext } from '../../lib/use-autoplay-next'
-import { usePreferences } from '../../lib/prefs'
+import { setCardLayout, useCardLayout, usePreferences } from '../../lib/prefs'
+import { nextCardLayout } from '../../lib/card-layout'
 import { ensureUid } from '../../lib/identity'
 import { recordSearch } from '../../lib/search-history'
 import {
@@ -107,6 +109,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   // ---- 偏好与弹层：偏好落 localStorage，弹层是纯 UI 状态不写 URL ----
   const preferences = usePreferences()
   const isDark = preferences.theme === 'dark'
+  const searchLayout = useCardLayout('search')
   const [menu, setMenu] = useState<'settings' | 'user' | null>(null)
 
   const [showDetail, setShowDetail] = useState(false)
@@ -786,12 +789,18 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
               </span>
             )}
           </div>
-          <button type="button" className="btn-clear" onClick={clearSearch}>清除搜索 ×</button>
+          <div className="search-result-actions">
+            <CardLayoutToggle
+              layout={searchLayout}
+              onToggle={() => setCardLayout('search', nextCardLayout(searchLayout))}
+            />
+            <button type="button" className="btn-clear" onClick={clearSearch}>清除搜索 ×</button>
+          </div>
         </div>
         {loading ? (
           <div className="loading-row"><Loader2 className="spin" /></div>
         ) : groups.length > 0 ? (
-          <div className="result-grid">
+          <div className="result-grid" data-layout={searchLayout}>
             {groups.map(group => {
               const tmdbPoster = tmdbPosters[group.name] ?? null
               const vodPoster = isBadPic(group.pic) ? null : group.pic

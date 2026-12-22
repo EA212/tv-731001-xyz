@@ -4,7 +4,10 @@
 import { useId, useState } from 'react'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { AREA_OPTIONS, TYPE_GROUPS, YEAR_OPTIONS, type LibraryQuery } from '../../lib/library'
+import { setCardLayout, useCardLayout } from '../../lib/prefs'
+import { nextCardLayout } from '../../lib/card-layout'
 import { SegmentedControl } from '../ui/SegmentedControl'
+import { CardLayoutToggle } from '../ui/CardLayoutToggle'
 import s from './library.module.css'
 
 /** 每行三个：手机上拇指可点，又不会像横向滚动那样藏选项。 */
@@ -41,6 +44,7 @@ export function FilterBar({ query, onChange }: Props) {
   const areasLabelId = useId()
 
   const group = groupOf(query.type)
+  const layout = useCardLayout('library')
 
   /** 切分组即落到该组第一个子分类；latest 无子分类，直接用分组 id。 */
   const pickGroup = (id: string) => {
@@ -50,17 +54,24 @@ export function FilterBar({ query, onChange }: Props) {
 
   return (
     <div className={s.filters} data-pull-ignore>
-      <button
-        type="button"
-        className={s.filterToggle}
-        aria-expanded={expanded}
-        aria-controls={bodyId}
-        onClick={() => setExpanded(prev => !prev)}
-      >
-        <SlidersHorizontal className={s.filterIcon} aria-hidden />
-        <span className={s.filterSummary}>{summaryOf(query)}</span>
-        <ChevronDown className={s.filterChevron} aria-hidden />
-      </button>
+      {/* 摘要行右侧直接带上布局切换，与筛选同行、不额外占行 */}
+      <div className={s.filterRow}>
+        <button
+          type="button"
+          className={s.filterToggle}
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          onClick={() => setExpanded(prev => !prev)}
+        >
+          <SlidersHorizontal className={s.filterIcon} aria-hidden />
+          <span className={s.filterSummary}>{summaryOf(query)}</span>
+          <ChevronDown className={s.filterChevron} aria-hidden />
+        </button>
+        <CardLayoutToggle
+          layout={layout}
+          onToggle={() => setCardLayout('library', nextCardLayout(layout))}
+        />
+      </div>
 
       {expanded && (
         <div id={bodyId} className={s.filterBody}>

@@ -87,11 +87,14 @@
   backdrop-filter: blur(16px);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }
+/* 摘要行：筛选按钮占满剩余宽度，布局切换图标嵌在同一行右侧 */
+.filterRow { display: flex; align-items: center; gap: 8px; }
 .filterToggle {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  min-width: 0;
   padding: 4px 0;
   font-size: 13px;
   color: var(--text-dim);
@@ -132,6 +135,8 @@
   gap: 26px 14px;
   margin-top: 20px;
 }
+/* 横屏布局：每行一张卡（属性选择器优先级高于下方 768 断点的三列规则） */
+.grid[data-layout="list"] { grid-template-columns: 1fr; gap: 14px; }
 
 /* ---------------------------------------------------------------- 5 状态 */
 .moreRow { display: flex; justify-content: center; margin-top: 26px; }

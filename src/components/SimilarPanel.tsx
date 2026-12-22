@@ -6,7 +6,8 @@ import type { SimilarFilm } from '../lib/film-similar'
 import type { FilmDetail } from '../lib/film-detail'
 import { RESOURCES } from '../lib/cache'
 import { useResource } from '../lib/use-resource'
-import { useCardSettings, usePreferences } from '../lib/prefs'
+import { setCardLayout, useCardLayout, useCardSettings, usePreferences } from '../lib/prefs'
+import { nextCardLayout } from '../lib/card-layout'
 import { seedPoster } from '../lib/posters/store'
 import { usePosterMap } from '../lib/posters/hooks'
 import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
@@ -14,6 +15,7 @@ import type { ImageLoadMode } from '../lib/image-loading/types'
 import { ProgressiveImage } from './media/ProgressiveImage'
 import { FilmZoomLightbox, cloudWatchContext } from './media/FilmZoomLightbox'
 import { SegmentedControl } from './ui/SegmentedControl'
+import { CardLayoutToggle } from './ui/CardLayoutToggle'
 import { FilmCard } from './film-card/FilmCard'
 import type { WatchContext } from '../lib/watch-history'
 import { titleRelevance } from '../lib/title-relevance'
@@ -91,15 +93,19 @@ function SimilarCard({
   onZoom: () => void
 }) {
   const settings = useCardSettings('similar')
+  const layout = useCardLayout('similar')
+  const landscape = layout === 'list' ? 'landscape' : 'portrait'
 
   if (pending) {
-    return <FilmCard variant="similar" title="" loading />
+    return <FilmCard variant="similar" layout={landscape} title="" loading />
   }
 
   return (
     <FilmCard
       variant="similar"
+      layout={landscape}
       settings={settings}
+      detail={{ overview: film.overview }}
       poster={
         <ProgressiveImage
           src={src}
@@ -120,12 +126,14 @@ function SimilarCard({
 }
 
 function SimilarCardSkeleton() {
-  return <FilmCard variant="similar" title="" loading />
+  const layout = useCardLayout('similar')
+  return <FilmCard variant="similar" layout={layout === 'list' ? 'landscape' : 'portrait'} title="" loading />
 }
 
 function SimilarPanelBase({ name, open, onSelect }: Props) {
   const { data: result, loading, error } = useResource(RESOURCES.filmSimilar, name, open)
   const { posterImageSources, posterLoadModes, posterImageSizes } = usePreferences()
+  const layout = useCardLayout('similar')
   const source = posterImageSources.similar
   const mode = posterLoadModes.similar
   const size = posterImageSizes.similar
@@ -232,6 +240,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
             {!loading && !error && result && result.films.length > 0 && (
               <>
                 <div className={s.sortBar}>
+                  <div className={s.sortLead}>
                   <button
                     type="button"
                     className={s.sortTrigger}
@@ -261,8 +270,13 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
                       />
                     </div>
                   )}
+                  </div>
+                  <CardLayoutToggle
+                    layout={layout}
+                    onToggle={() => setCardLayout('similar', nextCardLayout(layout))}
+                  />
                 </div>
-                <div className={s.grid}>
+                <div className={s.grid} data-layout={layout}>
                   {films.map(film => {
                     const { src, placeholder, pending } = imageOf(film)
                     const zoomSrc = resolveZoomPoster(

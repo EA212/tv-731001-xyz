@@ -9,6 +9,7 @@ import { FilmCard as FilmCardBase } from '../../components/film-card/FilmCard'
 import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
 import { PullHint } from '../../components/PullHint'
 import { fetchLibrary, type LibraryFilm, type LibraryQuery } from '../../lib/library'
+import { useCardLayout } from '../../lib/prefs'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import s from '../../components/library/library.module.css'
 
@@ -29,6 +30,7 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
   const [total, setTotal] = useState(0)
   const [nonce, setNonce] = useState(0)
   const [zoom, setZoom] = useState<FilmZoomTarget | null>(null)
+  const layout = useCardLayout('library')
   const abortRef = useRef<AbortController | null>(null)
   const layerRef = useRef<HTMLDivElement>(null)
   const pullHint = useRef<HTMLDivElement>(null)
@@ -108,9 +110,15 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
         />
 
         {loading ? (
-          <div className={s.grid} aria-hidden>
+          <div className={s.grid} data-layout={layout} aria-hidden>
             {Array.from({ length: 12 }, (_, i) => (
-              <FilmCardBase key={i} variant="library" title="" loading />
+              <FilmCardBase
+                key={i}
+                variant="library"
+                layout={layout === 'list' ? 'landscape' : 'portrait'}
+                title=""
+                loading
+              />
             ))}
           </div>
         ) : error ? (
@@ -124,7 +132,7 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
           <p className={s.empty}>这个筛选下暂时没有片子，换个类型或年份试试</p>
         ) : (
           <>
-            <div className={s.grid} data-testid="library-grid">
+            <div className={s.grid} data-layout={layout} data-testid="library-grid">
               {films.map(film => (
                 <FilmCard
                   key={film.name}

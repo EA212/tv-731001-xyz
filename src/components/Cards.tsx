@@ -8,7 +8,10 @@ import { ProgressiveImage } from './media/ProgressiveImage'
 import { FALLBACK } from '../lib/poster'
 import { toStaticImage } from '../lib/tmdb'
 import { FilmCard } from './film-card/FilmCard'
-import { useCardSettings } from '../lib/prefs'
+import { CardLayoutToggle } from './ui/CardLayoutToggle'
+import { setCardLayout, useCardLayout, useCardSettings } from '../lib/prefs'
+import { nextCardLayout } from '../lib/card-layout'
+import { plainText } from '../lib/format'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
 
@@ -28,10 +31,12 @@ export const HotCard = memo(function HotCard({
   const year = (item.release_date ?? item.first_air_date ?? '').slice(0, 4)
   const posterSrc = item.poster_path ? toStaticImage(item.poster_path) : ''
   const settings = useCardSettings('hot')
+  const layout = useCardLayout('hot')
 
   return (
     <FilmCard
       variant="hot"
+      layout={layout === 'list' ? 'landscape' : 'portrait'}
       settings={settings}
       poster={<Poster src={posterSrc} alt={name} />}
       title={name}
@@ -65,10 +70,19 @@ export const ResultCard = memo(function ResultCard({
   const vod = group.vod
   const score = parseFloat(vod?.score ?? '') || undefined
   const settings = useCardSettings('search')
+  const layout = useCardLayout('search')
   return (
     <FilmCard
       variant="search"
+      layout={layout === 'list' ? 'landscape' : 'portrait'}
       settings={settings}
+      detail={{
+        genre: vod?.class,
+        actors: vod?.actor,
+        director: vod?.director,
+        lang: vod?.lang,
+        overview: plainText(vod?.content)
+      }}
       poster={
         <ProgressiveImage
           src={src}
@@ -115,6 +129,7 @@ export const HotSection = memo(function HotSection({
   onZoom?: (src: string, name: string) => void
 }) {
   const rowRef = useRef<HTMLDivElement>(null)
+  const layout = useCardLayout('hot')
 
   const scroll = (direction: 'prev' | 'next') => {
     const row = rowRef.current
@@ -133,6 +148,10 @@ export const HotSection = memo(function HotSection({
         </h2>
         {items.length > 0 && (
           <div className="hot-row-nav">
+            <CardLayoutToggle
+              layout={layout}
+              onToggle={() => setCardLayout('hot', nextCardLayout(layout))}
+            />
             <button type="button" className="nav-btn" aria-label="向左" onClick={() => scroll('prev')}>
               <ChevronLeft className="w-4 h-4" />
             </button>

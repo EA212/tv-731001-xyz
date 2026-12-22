@@ -10,6 +10,18 @@ import s from './film-card.module.css'
 /** 四个场景 variant：只影响卡片宽度与横滑对齐，不改变信息结构。 */
 export type FilmCardVariant = 'hot' | 'search' | 'similar' | 'library'
 
+/** 卡片布局：portrait 竖版（默认，现网样式）；landscape 横屏（左海报 1 份、右详情 2 份）。 */
+export type FilmCardLayout = 'portrait' | 'landscape'
+
+/** 横屏详情列补充信息：有数据才渲染，各场景按自身数据源填充。 */
+export interface FilmCardDetail {
+  genre?: string
+  actors?: string
+  director?: string
+  lang?: string
+  overview?: string
+}
+
 /** 每个场景可独立开关的元素，定义在 lib/card-elements，设置面板与骨架共用同一份。 */
 export type CardElementSettings = CardSceneSettings
 
@@ -21,6 +33,18 @@ function normalizeArea(raw?: string): string {
   if (!raw) return ''
   const parts = raw.split(/[,，、/|;；]+/).map(part => part.trim()).filter(Boolean)
   return Array.from(new Set(parts)).slice(0, 3).join(' · ')
+}
+
+/** 正文区容器：竖版直排；横版包一层绝对定位滚动层，行高只由海报决定。 */
+function Body({ landscape, children }: { landscape: boolean; children: ReactNode }) {
+  if (landscape) {
+    return (
+      <div className={`${s.body} ${s.bodyLandscape}`}>
+        <div className={s.scroll}>{children}</div>
+      </div>
+    )
+  }
+  return <div className={s.body}>{children}</div>
 }
 
 interface Props {
@@ -40,6 +64,12 @@ interface Props {
   remarks?: string
   zoomSrc?: string
 
+  /** 横屏布局的详情补充字段，缺失自动跳过。 */
+  detail?: FilmCardDetail
+
+  /** 卡片布局，默认 portrait（保持现网竖版）。 */
+  layout?: FilmCardLayout
+
   /** 元素开关，按场景覆盖默认值。 */
   settings?: Partial<CardElementSettings>
 
@@ -52,7 +82,7 @@ interface Props {
   className?: string
 }
 
-/** 统一卡片骨架：四个场景共用同一套 DOM 与样式。 */
+/** 统一卡片骨架：四个场景共用同一套 DOM 与样式，横屏只是同一信息结构的另一种排布。 */
 export const FilmCard = memo(function FilmCard({
   variant,
   poster,
@@ -63,6 +93,8 @@ export const FilmCard = memo(function FilmCard({
   sourceCount,
   remarks,
   zoomSrc,
+  detail,
+  layout = 'portrait',
   settings: settingsPartial,
   loading = false,
   onSelect,
@@ -70,7 +102,13 @@ export const FilmCard = memo(function FilmCard({
   className
 }: Props) {
   const settings = { ...DEFAULT_SETTINGS, ...settingsPartial }
-  const rootClassName = [s.root, s[`variant-${variant}`], className].filter(Boolean).join(' ')
+  const landscape = layout === 'landscape'
+  const rootClassName = [
+    s.root,
+    s[`variant-${variant}`],
+    landscape ? s['layout-landscape'] : '',
+    className
+  ].filter(Boolean).join(' ')
 
   if (loading) {
     return (
@@ -79,10 +117,10 @@ export const FilmCard = memo(function FilmCard({
           <div className={s.poster}>
             <span className={s.skPoster} />
           </div>
-          <div className={s.body}>
+          <Body landscape={landscape}>
             <span className={`${s.skLine} ${s.skShort}`} />
             <span className={s.skLine} />
-          </div>
+          </Body>
         </div>
       </div>
     )
@@ -102,6 +140,49 @@ export const FilmCard = memo(function FilmCard({
   if (settings.showMetaArea && areaText) metaParts.push(areaText)
   if (settings.showMetaSources && hasSourcesOnMeta) metaParts.push(`${sourceCount} 源`)
   const meta = metaParts.join(' · ')
+
+  // ---- 横屏详情列：既有开关照常生效，评分/备注从海报角标移到这里，避免同一信息出现两次 ----
+  const detailRows: { label: string; value: string }[] = []
+  if (detail?.genre?.trim()) detailRows.push({ label: '类型', value: detail.genre.trim() })
+  if (detail?.actors?.trim()) detailRows.push({ label: '主演', value: detail.actors.trim() })
+  if (detail?.director?.trim()) detailRows.push({ label: '导演', value: detail.director.trim() })
+  if (detail?.lang?.trim()) detailRows.push({ label: '语言', value: detail.lang.trim() })
+  const overview = detail?.overview?.replace(/\s+/g, ' ').trim() ?? ''
+  const showLandscapeTags = (settings.showScore && hasScore) || (settings.showRemarks && hasRemarks)
+
+  const bodyContent = landscape ? (
+    <>
+      <span className={`${s.title} ${s.titleLandscape} text-clamp-2`}>{title}</span>
+      {meta && <span className={s.meta}>{meta}</span>}
+      {showLandscapeTags && (
+        <div className={s.tagsLine}>
+          {settings.showScore && hasScore && (
+            <span className={s.detailScore}>
+              <Star aria-hidden />
+              {score!.toFixed(1)}
+            </span>
+          )}
+          {settings.showRemarks && hasRemarks && <span className={s.detailRemarks}>{remarks}</span>}
+        </div>
+      )}
+      {detailRows.length > 0 && (
+        <dl className={s.detailList}>
+          {detailRows.map(row => (
+            <div className={s.detailRow} key={row.label}>
+              <dt>{row.label}</dt>
+              <dd>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {overview && <p className={s.overview}>{overview}</p>}
+    </>
+  ) : (
+    <>
+      {meta && <span className={s.meta}>{meta}</span>}
+      <span className={`${s.title} text-clamp-2`}>{title}</span>
+    </>
+  )
 
   return (
     <div className={rootClassName}>
@@ -128,10 +209,7 @@ export const FilmCard = memo(function FilmCard({
           )}
         </div>
 
-        <div className={s.body}>
-          {meta && <span className={s.meta}>{meta}</span>}
-          <span className={`${s.title} text-clamp-2`}>{title}</span>
-        </div>
+        <Body landscape={landscape}>{bodyContent}</Body>
       </button>
 
       {settings.showZoom && zoomSrc && onZoom && (

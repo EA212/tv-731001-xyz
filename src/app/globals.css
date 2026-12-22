@@ -221,6 +221,7 @@ input { font: inherit; }
   margin-bottom: 20px;
 }
 .search-result-head .section-header { margin-bottom: 0; }
+.search-result-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .stream-progress {
   display: inline-flex;
   align-items: center;
@@ -253,6 +254,8 @@ input { font: inherit; }
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: var(--gap);
 }
+/* 横屏布局：每行一张卡（左海报 1 份、右详情 2 份，卡内由 FilmCard 横屏规则负责） */
+.result-grid[data-layout="list"] { grid-template-columns: 1fr; gap: 14px; }
 .loading-row { display: grid; place-items: center; padding: 48px 0; }
 .empty-hint { text-align: center; color: var(--text-dim); padding: 40px 0; }
 
@@ -724,6 +727,12 @@ input { font: inherit; }
   max-width: 132px;
   flex: 0 0 auto;
 }
+/* 横屏预览：放宽到预览框整宽，否则 1:2 的海报与详情会被 132px 挤扁 */
+.panel .card-preview[data-layout="list"] > * {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
 
 /* 开关：原生 checkbox 保留键盘与读屏语义，视觉交给相邻轨道 */
 .switch {
@@ -922,7 +931,8 @@ input { font: inherit; }
   .hero-desc { -webkit-line-clamp: 2; }
   .result-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .search-result-head { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-  .hot-row-nav { display: none; }
+  /* 窄屏保留布局切换按钮（带 aria-pressed），左右箭头隐藏、直接滑动即可 */
+  .hot-row-nav .nav-btn:not([aria-pressed]) { display: none; }
   .space-entry { padding: 8px 12px; font-size: 12px; }
   .space-entry svg:last-child { display: none; }
   .nav-actions { gap: 8px; }
