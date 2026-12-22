@@ -23,6 +23,8 @@ import {
 import { mergeVodFields } from '../../lib/film-profile/from-vod'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
+import { filmTitle } from '../../lib/document-title'
+import { useDocumentTitle } from '../../lib/use-document-title'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
 import { BuildStamp } from '../../components/BuildStamp'
@@ -271,6 +273,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const sourceName = currentSource?.site_name ?? ''
   const groupName = currentGroup?.name ?? ''
   const groupPic = currentGroup?.pic ?? ''
+
+  // ---- 标签标题：跟随当前影片（片名 - 品牌），标签页、书签、下载默认名都取它。
+  //      依赖原始字符串而非 group 对象，测速回写 group 时标题不抖动。 ----
+  useDocumentTitle(filmTitle(showDetail ? groupName : ''))
 
   useEffect(() => {
     if (!showDetail || !currentUrl) return

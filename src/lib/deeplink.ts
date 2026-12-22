@@ -49,11 +49,26 @@ export function clearShareParams(p: URLSearchParams): void {
   p.delete('sn')
 }
 
+/** 只读片名：锁屏页拿到的是 next 里的 d，没有 sid 时也要能显示标题。非法或缺失返回空串。 */
+export function readShareName(p: URLSearchParams): string {
+  const name = (p.get('d') ?? '').trim()
+  return name && name.length <= 120 ? name : ''
+}
+
+/** 从站内落点（如 /jilaotv?d=片名&sid=…）解析片名，供锁屏页在解锁前显示影片标题。 */
+export function shareNameFromTarget(target: string): string {
+  try {
+    return readShareName(new URL(target, 'https://local.invalid').searchParams)
+  } catch {
+    return ''
+  }
+}
+
 /** 读出并严格校验定位线索；缺 d 或 sid 非法一律返回 null（fail-closed）。 */
 export function readShareTarget(p: URLSearchParams): ShareTarget | null {
-  const name = (p.get('d') ?? '').trim()
+  const name = readShareName(p)
   const sid = p.get('sid') ?? ''
-  if (!name || name.length > 120 || !sid) return null
+  if (!name || !sid) return null
   const i = sid.indexOf(':')
   if (i < 1) return null
   const siteKey = sid.slice(0, i)
