@@ -1,9 +1,8 @@
 /**
  * GET /api/library —— 机佬片库分页浏览。
  *
- * 普适原则：对 SITES 里所有活跃站并发发同样的 ac=videolist 请求，
- * 能力差异全部交给合并层消化——支持 year/area 的站直接回筛选结果，
- * 不支持的站回最新列表，由结果侧按 year/area 字段二次过滤；
+ * 能力分层：站点差异由 site-capabilities 能力表声明，筛选只向支持的站下发；
+ * 未声明的站在筛选视图直接跳过，避免「忽略参数 + 结果侧兜底」造成的失真。
  * 匹配不到分类或请求失败的站直接跳过。站点增删只改 search-core，这里零维护。
  *
  * 分类 t 为运行时动态匹配：ac=list 的 class 表按别名命中，缓存 6 小时。
@@ -12,6 +11,7 @@
 
 import { SITES, plain } from '../_lib/search-core.js'
 import { LIB_TYPES } from '../_lib/library-map.js'
+import { typeIdOf, supportsArea, supportsYear } from '../_lib/site-capability.js'
 
 const SITE_TIMEOUT = 6_000
 const MAX_PAGE = 200
@@ -124,12 +124,18 @@ export async function onRequestGet(context) {
   if (typeId !== 'latest' && !LIB_TYPES[typeId]) return json({ error: '未知分类' }, 400)
   const aliases = typeId === 'latest' ? null : LIB_TYPES[typeId].aliases
 
-  const sites = SITES.filter(site => site.active)
+  // 筛选视图只保留声明支持该能力的站：不支持的站会忽略参数、返回最新列表，混进来只会让结果失真。
+  const sites = SITES.filter(
+    site => site.active && supportsArea(site.key, area) && supportsYear(site.key, year)
+  )
 
   // 先并发拿分类表解析各站 t（latest 免查表），再并发拉列表。
+  // 先取能力表里的分类 ID（零请求）；未收录的站回退到运行时 class 表别名匹配。
   const typeIds = await Promise.all(
     sites.map(async site => {
       if (!aliases) return { site, t: 0 }
+      const known = typeIdOf(site.key, typeId)
+      if (known) return { site, t: known }
       const classes = await fetchClasses(site)
       return { site, t: classes ? resolveType(classes, aliases) : 0 }
     })
