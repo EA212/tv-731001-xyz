@@ -49,7 +49,7 @@ export function FilterBar({ query, onChange }: Props) {
   }
 
   return (
-    <div className={s.filters}>
+    <div className={s.filters} data-pull-ignore>
       <button
         type="button"
         className={s.filterToggle}

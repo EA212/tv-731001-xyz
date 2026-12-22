@@ -1,8 +1,11 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
-const DRAG = 72   // 触屏续滑距离
-const WHEEL = 240 // 滚轮累积距离
+const DRAG = 120  // 触屏续滑距离
+const WHEEL = 480 // 滚轮累积距离
 const IDLE = 480  // 滚轮停顿多久算新的一次手势
+const FLICK = 1.1 // px/ms：快滑是滚动惯性，不算续拉手势
+/** 这些区域里的滑动/点击交给控件自己，别被当成续拉。 */
+const NO_PULL = '[data-pull-ignore],button,a,input,textarea,select,[role="button"]'
 
 /**
  * 翻到头之后继续拉一下就触发，两头共用一套：
@@ -11,6 +14,11 @@ const IDLE = 480  // 滚轮停顿多久算新的一次手势
  * 传入 scrollRef 时按该容器判断，不传按整个页面。
  * 只认「起手时已经在头/尾」的手势：一路翻到底不会顺手触发，
  * 需要停下来再拉一下，意图更明确。进度写进 --pull，不触发 React 重渲染。
+ *
+ * 防误触三道闸（之前一滑就退出就是缺这些）：
+ * 1. 起手点落在控件上（按钮/链接/输入框/标记了 data-pull-ignore 的区域）→ 不参与；
+ * 2. 横向为主的滑动（卡片横滑、图片拖动）→ 不参与；
+ * 3. 快滑（惯性滚动）→ 不参与，只认匀速慢拉。
  */
 export function usePullToContinue(
   onTrigger: () => void,
@@ -28,6 +36,8 @@ export function usePullToContinue(
     const root = scrollRef?.current ?? null
     const start = edge === 'start'
     let startY = 0
+    let startX = 0
+    let startAt = 0
     let pulled = 0
     let locked = false
     let touchReady = false
@@ -42,8 +52,13 @@ export function usePullToContinue(
           ? root.scrollTop + root.clientHeight >= root.scrollHeight - 2
           : window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
 
-    // 事件必须落在自己的滚动容器里：上层详情浮层的滑动不能带着空间退出
-    const inRoot = (e: Event) => !root || root.contains(e.target as Node)
+    // 事件必须落在自己的滚动容器里：上层详情浮层的滑动不能带着空间退出；
+    // 起手落在控件或声明了 data-pull-ignore 的区域也不认，交还给控件自己处理。
+    const inRoot = (e: Event) => {
+      const target = e.target
+      if (root && !(target instanceof Node && root.contains(target))) return false
+      return !(target instanceof Element && target.closest(NO_PULL))
+    }
 
     const paint = (progress: number) => {
       if (!hint) return
@@ -69,7 +84,10 @@ export function usePullToContinue(
     const onTouchStart = (e: TouchEvent) => {
       locked = false
       touchReady = inRoot(e) && atEdge()
-      startY = e.touches[0].clientY
+      const touch = e.touches[0]
+      startY = touch.clientY
+      startX = touch.clientX
+      startAt = performance.now()
       pulled = 0
       paint(0)
     }
@@ -77,9 +95,18 @@ export function usePullToContinue(
     const onTouchMove = (e: TouchEvent) => {
       if (locked || !touchReady || e.touches.length > 1 || !inRoot(e)) return
       if (!atEdge()) return reset()
+      const touch = e.touches[0]
       // 到尽头后手指继续往同一方向拉
-      pulled = start ? e.touches[0].clientY - startY : startY - e.touches[0].clientY
-      if (pulled <= 0) return reset()
+      const dy = start ? touch.clientY - startY : startY - touch.clientY
+      if (dy <= 0) return reset()
+      // 横向位移更大：当作横滑/图片拖动，不认
+      if (Math.abs(touch.clientX - startX) > dy) return reset()
+      // 一抬手就滑出去几十像素的是惯性滚动，不认这次手势
+      if (dy / Math.max(1, performance.now() - startAt) > FLICK) {
+        touchReady = false
+        return reset()
+      }
+      pulled = dy
       if (pulled >= DRAG) return fire()
       paint(pulled / DRAG)
     }

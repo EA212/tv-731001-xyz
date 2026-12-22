@@ -28,9 +28,9 @@
 }
 
 /* ---------------------------------------------------------------- 2 顶栏 */
+/* 顶栏随内容滚走；常驻页头的是下面的筛选栏。 */
 .topbar {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 3;
   display: flex;
   align-items: center;
@@ -73,14 +73,15 @@
   margin: 0 auto;
   padding: 0 var(--gutter) calc(64px + env(safe-area-inset-bottom));
 }
-/* 折叠态只占一行摘要；展开后是分段网格，网格样式复用 globals 的 .segmented。 */
+/* 折叠态只占一行摘要；展开后是分段网格，网格样式复用 globals 的 .segmented。
+   背景必须不透明：展开时下方的卡片会从半透明底色里透出来。 */
 .filters {
   position: sticky;
-  top: var(--topbar-h);
+  top: 0;
   z-index: 2;
   margin: 0 calc(-1 * var(--gutter));
   padding: 6px var(--gutter);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: var(--bg);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }

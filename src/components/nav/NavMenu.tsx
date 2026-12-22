@@ -39,7 +39,9 @@ export function NavMenu({ open, onOpenChange, label, icon: Icon, children }: Nav
       ?.querySelector<HTMLElement>('[data-autofocus]')
       ?.focus({ preventScroll: true })
 
-    const onPointerDown = (event: PointerEvent) => {
+    // 关闭只认「点外面」：用 click 而不是 pointerdown。
+    // 手指从浮层边缘起滑时先落 pointerdown，滚动本来不该关面板，浏览器也不会为滚动补发 click。
+    const onClick = (event: MouseEvent) => {
       if (!wrapRef.current?.contains(event.target as Node)) onOpenChangeRef.current(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -53,10 +55,10 @@ export function NavMenu({ open, onOpenChange, label, icon: Icon, children }: Nav
       buttonRef.current?.focus()
     }
 
-    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('click', onClick, true)
     document.addEventListener('keydown', onKeyDown)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('click', onClick, true)
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
