@@ -106,6 +106,7 @@ function SimilarCard({
       layout={landscape}
       settings={settings}
       detail={{ overview: film.overview, source: 'TMDB' }}
+      favoriteContext={favoriteContextOfFilm(film)}
       poster={
         <ProgressiveImage
           src={src}

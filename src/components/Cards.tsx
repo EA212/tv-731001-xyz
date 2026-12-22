@@ -12,6 +12,8 @@ import { CardLayoutToggle } from './ui/CardLayoutToggle'
 import { setCardLayout, useCardLayout, useCardSettings } from '../lib/prefs'
 import { nextCardLayout } from '../lib/card-layout'
 import { plainText } from '../lib/format'
+import { favoriteContextOf } from '../lib/watch-history'
+import { cloudWatchContext } from './media/FilmZoomLightbox'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
 
@@ -38,7 +40,8 @@ export const HotCard = memo(function HotCard({
       variant="hot"
       layout={layout === 'list' ? 'landscape' : 'portrait'}
       settings={settings}
-      detail={{ source: 'TMDB' }}
+      detail={{ overview: item.overview, source: 'TMDB' }}
+      favoriteContext={cloudWatchContext(name, posterSrc)}
       poster={<Poster src={posterSrc} alt={name} />}
       title={name}
       score={item.vote_average}
@@ -85,6 +88,7 @@ export const ResultCard = memo(function ResultCard({
         overview: plainText(vod?.content),
         source: '采集站'
       }}
+      favoriteContext={favoriteContextOf(group)}
       poster={
         <ProgressiveImage
           src={src}

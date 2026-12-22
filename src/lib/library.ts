@@ -3,6 +3,7 @@ import { RESOURCES } from './cache'
 import { buildLibraryKey } from './cache/key'
 import { LIB_GROUPS, LIB_TYPES } from '../../cloud-functions/_lib/library-map.js'
 import type { Source } from './types'
+import type { VodFields } from './film-profile/types'
 
 export interface LibraryFilm {
   name: string
@@ -27,6 +28,21 @@ export interface LibraryPage {
 /** 一个筛选条件一条缓存条目，内部按页号存已取到的页。 */
 export interface LibraryPages {
   pages: Record<number, LibraryPage>
+}
+
+/**
+ * 片库条目 → 采集站档案字段：横屏卡与放大镜共用同一份已取到的数据成档，
+ * 放大镜不再按片名重新查采集站/TMDB，也不会产生与列表重复的缓存条目。
+ */
+export function libraryFilmToVodFields(film: LibraryFilm): VodFields {
+  return {
+    year: film.year,
+    score: film.score,
+    class: film.genre,
+    area: film.area,
+    remarks: film.remarks,
+    content: film.overview
+  }
 }
 
 export interface LibraryQuery {

@@ -4,7 +4,9 @@ import { memo } from 'react'
 import { Star } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ZoomButton } from '../media/ZoomButton'
+import { FavoriteButton } from '../FavoriteButton'
 import { DEFAULT_CARD_SCENE_SETTINGS, type CardSceneSettings } from '../../lib/card-elements'
+import type { WatchContext } from '../../lib/watch-history'
 import s from './film-card.module.css'
 
 /** 四个场景 variant：只影响卡片宽度与横滑对齐，不改变信息结构。 */
@@ -72,6 +74,9 @@ interface Props {
   /** 卡片布局，默认 portrait（保持现网竖版）。 */
   layout?: FilmCardLayout
 
+  /** 收藏上下文：传入后横屏卡片标题行右侧显示收藏按钮（与放大层同一份上下文）。 */
+  favoriteContext?: WatchContext
+
   /** 元素开关，按场景覆盖默认值。 */
   settings?: Partial<CardElementSettings>
 
@@ -97,6 +102,7 @@ export const FilmCard = memo(function FilmCard({
   zoomSrc,
   detail,
   layout = 'portrait',
+  favoriteContext,
   settings: settingsPartial,
   loading = false,
   onSelect,
@@ -144,35 +150,42 @@ export const FilmCard = memo(function FilmCard({
   const meta = metaParts.join(' · ')
 
   // ---- 横屏详情列：顺序对齐放大镜里的影片档案——
-  //      标题 → 年份·地区·源数（评分/备注同行）→ 类型 → 剧情介绍 → 导演/主演/语言 → 数据来源 ----
-  const genreText = detail?.genre?.trim() ?? ''
+  //      标题（收藏同排右侧）→ 年份/地区/源数胶囊 → 类型标签 → 剧情介绍 → 导演/主演/语言 → 数据来源
+  //      评分 / 源数 / 备注仍留在海报角标上（与竖版旧布局一致），右列不重复展示 ----
+  const genres = (detail?.genre ?? '')
+    .split(/[,，、/|;；]+/)
+    .map(item => item.trim())
+    .filter(Boolean)
+    .slice(0, 6)
+  const areaParts = areaText ? areaText.split(' · ') : []
   const peopleRows: { label: string; value: string }[] = []
   if (detail?.director?.trim()) peopleRows.push({ label: '导演', value: detail.director.trim() })
   if (detail?.actors?.trim()) peopleRows.push({ label: '主演', value: detail.actors.trim() })
   if (detail?.lang?.trim()) peopleRows.push({ label: '语言', value: detail.lang.trim() })
   const overview = detail?.overview?.replace(/\s+/g, ' ').trim() ?? ''
   const source = detail?.source?.trim() ?? ''
-  const showLandscapeTags = (settings.showScore && hasScore) || (settings.showRemarks && hasRemarks)
+  const hasLandscapePills =
+    (settings.showMetaYear && !!yearText) ||
+    (settings.showMetaArea && areaParts.length > 0) ||
+    (settings.showMetaSources && hasSourcesOnMeta)
 
   const bodyContent = landscape ? (
     <>
-      <span className={`${s.title} ${s.titleLandscape} text-clamp-2`}>{title}</span>
-      {(meta || showLandscapeTags) && (
-        <div className={s.metaLine}>
-          {meta && <span className={s.meta}>{meta}</span>}
-          {settings.showScore && hasScore && (
-            <span className={s.detailScore}>
-              <Star aria-hidden />
-              {score!.toFixed(1)}
-            </span>
-          )}
-          {settings.showRemarks && hasRemarks && <span className={s.detailRemarks}>{remarks}</span>}
+      <span className={`${s.title} ${s.titleLandscape} text-clamp-2${favoriteContext ? ` ${s.titleWithFav}` : ''}`}>
+        {title}
+      </span>
+      {hasLandscapePills && (
+        <div className={s.pillRow}>
+          {settings.showMetaYear && yearText && <span className={s.pill}>{yearText}</span>}
+          {settings.showMetaArea && areaParts.map(part => (
+            <span className={`${s.pill} ${s.pillRegion}`} key={part}>{part}</span>
+          ))}
+          {settings.showMetaSources && hasSourcesOnMeta && <span className={s.pill}>{sourceCount} 源</span>}
         </div>
       )}
-      {genreText && (
-        <div className={s.detailRow}>
-          <span className={s.rowLabel}>类型</span>
-          <span className={s.rowValue}>{genreText}</span>
+      {genres.length > 0 && (
+        <div className={s.genreRow}>
+          {genres.map(genre => <span className={s.genreTag} key={genre}>{genre}</span>)}
         </div>
       )}
       {overview && <p className={s.overview}>{overview}</p>}
@@ -222,6 +235,13 @@ export const FilmCard = memo(function FilmCard({
 
         <Body landscape={landscape}>{bodyContent}</Body>
       </button>
+
+      {/* 收藏：与标题同一行、贴详情列右上角；独立于卡片点击区，避免按钮嵌套 */}
+      {landscape && favoriteContext && (
+        <div className={s.favSlot}>
+          <FavoriteButton context={favoriteContext} />
+        </div>
+      )}
 
       {settings.showZoom && zoomSrc && onZoom && (
         <ZoomButton onClick={onZoom} />

@@ -42,6 +42,7 @@ import { nextCardLayout } from '../../lib/card-layout'
 import { ensureUid } from '../../lib/identity'
 import { recordSearch } from '../../lib/search-history'
 import {
+  favoriteContextOf,
   markCompleted,
   mergeRemote,
   recordProgress,
@@ -63,21 +64,6 @@ const LibraryView = dynamic(() => import('./library'), { ssr: false })
 
 const ENABLE_TMDB_POSTER_FALLBACK = true
 const HERO_INTERVAL = 6_000
-
-/** 收藏上下文：沿用详情页原有取线路方式，放大层未播影片按片名建书签。 */
-const favoriteContextOf = (group: Group, episode?: { index: number; name: string }): WatchContext => {
-  const source = group.sources[0]
-  return {
-    id: source ? watchId(source.site_key, source.vod_id) : `cloud:${group.name}`,
-    name: group.name,
-    pic: group.pic,
-    siteKey: source?.site_key ?? '',
-    vodId: source?.vod_id ?? '',
-    siteName: source?.site_name ?? '',
-    episodeIndex: episode?.index ?? 0,
-    episodeName: episode?.name ?? '正片'
-  }
-}
 
 function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const searchParams = useSearchParams()

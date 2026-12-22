@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { createStoredState, useStoredSelector } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
 import { utcDay, type KvEntry } from './history/codec'
+import type { Group } from './types'
 
 /**
  * 最多保留的影片数。
@@ -337,4 +338,22 @@ export function mergeRemote(entries: readonly KvEntry[]): void {
         .slice(0, MAX_WATCH_ENTRIES)
     }
   })
+}
+
+/**
+ * 搜索结果聚合 → 收藏上下文：优先用首条线路的稳定 id，无线路时按片名建 cloud 书签。
+ * 详情页、搜索结果卡片与放大层共用同一份，避免三处各算各的。
+ */
+export function favoriteContextOf(group: Group, episode?: { index: number; name: string }): WatchContext {
+  const source = group.sources[0]
+  return {
+    id: source ? watchId(source.site_key, source.vod_id) : `cloud:${group.name}`,
+    name: group.name,
+    pic: group.pic,
+    siteKey: source?.site_key ?? '',
+    vodId: source?.vod_id ?? '',
+    siteName: source?.site_name ?? '',
+    episodeIndex: episode?.index ?? 0,
+    episodeName: episode?.name ?? '正片'
+  }
 }

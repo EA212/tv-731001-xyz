@@ -8,7 +8,7 @@ import { FilmCard } from '../../components/library/FilmCard'
 import { FilmCard as FilmCardBase } from '../../components/film-card/FilmCard'
 import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
 import { PullHint } from '../../components/PullHint'
-import { fetchLibrary, type LibraryFilm, type LibraryQuery } from '../../lib/library'
+import { fetchLibrary, libraryFilmToVodFields, type LibraryFilm, type LibraryQuery } from '../../lib/library'
 import { useCardLayout } from '../../lib/prefs'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import s from '../../components/library/library.module.css'
@@ -138,13 +138,15 @@ export default function LibraryView({ open, query, onClose, onQuery, onSelect }:
                   key={film.name}
                   film={film}
                   onSelect={onSelect}
-                  onZoom={(src, name) =>
+                  onZoom={film =>
                     setZoom({
-                      src,
-                      alt: name,
-                      name,
+                      src: film.pic,
+                      alt: film.name,
+                      name: film.name,
                       scene: 'search',
-                      context: cloudWatchContext(name, src)
+                      // 放大镜与横屏卡共用列表已取到的字段成档，不再按片名重复查接口
+                      vodFields: libraryFilmToVodFields(film),
+                      context: cloudWatchContext(film.name, film.pic)
                     })
                   }
                 />

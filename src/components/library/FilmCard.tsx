@@ -5,12 +5,13 @@ import { memo } from 'react'
 import { Poster } from '../Poster'
 import { FilmCard as FilmCardBase } from '../film-card/FilmCard'
 import { useCardLayout, useCardSettings } from '../../lib/prefs'
+import { cloudWatchContext } from '../media/FilmZoomLightbox'
 import type { LibraryFilm } from '../../lib/library'
 
 interface Props {
   film: LibraryFilm
   onSelect: (film: LibraryFilm) => void
-  onZoom?: (src: string, name: string) => void
+  onZoom?: (film: LibraryFilm) => void
 }
 
 export const FilmCard = memo(function FilmCard({ film, onSelect, onZoom }: Props) {
@@ -25,6 +26,7 @@ export const FilmCard = memo(function FilmCard({ film, onSelect, onZoom }: Props
       layout={layout === 'list' ? 'landscape' : 'portrait'}
       settings={settings}
       detail={{ genre: film.genre || undefined, overview: film.overview, source: '采集站' }}
+      favoriteContext={cloudWatchContext(film.name, film.pic)}
       poster={<Poster src={film.pic} alt={film.name} referrerPolicy="no-referrer" />}
       title={film.name}
       score={Number.isFinite(score) ? score : undefined}
@@ -34,7 +36,7 @@ export const FilmCard = memo(function FilmCard({ film, onSelect, onZoom }: Props
       remarks={film.remarks || undefined}
       zoomSrc={film.pic || undefined}
       onSelect={() => onSelect(film)}
-      onZoom={onZoom ? () => onZoom(film.pic, film.name) : undefined}
+      onZoom={onZoom ? () => onZoom(film) : undefined}
     />
   )
 })
