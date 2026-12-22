@@ -1,5 +1,6 @@
 'use client'
 
+import { request } from './cache/http'
 import { createStoredState, useStoredState } from './storage/local-store'
 import { STORAGE_KEYS, STORAGE_VERSION } from './storage/keys'
 import { UID_COOKIE, generateUid, parseUid, type UidParseResult } from './uid'
@@ -98,13 +99,13 @@ export async function adoptUid(raw: string): Promise<UidParseResult> {
   if (parsed.uid === readUid()) return parsed
 
   try {
-    const response = await fetch('/api/identity', {
+    // 身份属于安全边界：直通统一出口，不读缓存也不写缓存。
+    await request('/api/identity', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ uid: parsed.uid }),
       credentials: 'same-origin'
     })
-    if (!response.ok) return { ok: false, reason: 'network' }
   } catch {
     return { ok: false, reason: 'network' }
   }

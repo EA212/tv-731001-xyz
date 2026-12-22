@@ -1,5 +1,6 @@
-/** 片库数据层：类型契约、筛选配置、请求与会话缓存。与视图无关。 */
-import { fetchJson } from './api'
+/** 片库数据层：类型契约、筛选配置与取数入口。与视图无关。 */
+import { RESOURCES } from './cache'
+import { buildLibraryKey } from './cache/key'
 import { LIB_GROUPS, LIB_TYPES } from '../../cloud-functions/_lib/library-map.js'
 import type { Source } from './types'
 
@@ -19,6 +20,11 @@ export interface LibraryPage {
   page: number
   pagecount: number
   total: number
+}
+
+/** 一个筛选条件一条缓存条目，内部按页号存已取到的页。 */
+export interface LibraryPages {
+  pages: Record<number, LibraryPage>
 }
 
 export interface LibraryQuery {
@@ -47,49 +53,22 @@ export const YEAR_OPTIONS: string[] = (() => {
 
 export const AREA_OPTIONS = ['大陆', '美国', '韩国', '日本', '英国', '泰国', '台湾', '香港', '印度']
 
-const PREFIX = 'jilaotv:lib:v1:'
-const TTL = 10 * 60_000
-
-const cacheKey = (q: LibraryQuery) => `${PREFIX}${q.type}:${q.year}:${q.area}:${q.pg}`
-
-function readCache(q: LibraryQuery): LibraryPage | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = window.sessionStorage.getItem(cacheKey(q))
-    if (!raw) return null
-    const entry = JSON.parse(raw) as { at: number; data: LibraryPage }
-    if (Date.now() - entry.at > TTL) {
-      window.sessionStorage.removeItem(cacheKey(q))
-      return null
-    }
-    return entry.data
-  } catch {
-    return null
-  }
-}
-
-function writeCache(q: LibraryQuery, data: LibraryPage): void {
-  try {
-    window.sessionStorage.setItem(cacheKey(q), JSON.stringify({ at: Date.now(), data }))
-  } catch {
-    /* 隐私模式或配额满：缓存失败不影响功能 */
-  }
-}
-
-/** 拉一页片库；同参 10 分钟内命中会话缓存，来回切筛选不重复打上游。 */
+/**
+ * 拉一页片库。
+ *
+ * 先走标准读取：fresh 直返、stale 先回显并在后台刷新；
+ * 条目存在但还没这一页时必须强制回源——否则内核会把「条目存在」当成「数据已齐」。
+ */
 export async function fetchLibrary(q: LibraryQuery, signal?: AbortSignal): Promise<LibraryPage> {
-  const cached = readCache(q)
-  if (cached) return cached
+  const resource = q.type === 'latest' ? RESOURCES.libraryLatest : RESOURCES.libraryPage
+  const key = buildLibraryKey(q)
 
-  const params = new URLSearchParams({ type: q.type, pg: String(q.pg) })
-  if (q.year) params.set('year', q.year)
-  if (q.area) params.set('area', q.area)
+  const cached = await resource.load(key, { signal })
+  const known = cached?.pages[q.pg]
+  if (known) return known
 
-  const data = await fetchJson<LibraryPage & { error?: string }>(
-    `/api/library?${params}`,
-    signal
-  )
-  if (data.error) throw new Error(data.error)
-  writeCache(q, data)
-  return data
+  const refreshed = await resource.refresh(key, { signal })
+  const page = refreshed?.pages[q.pg]
+  if (!page) throw new Error('片库暂时没有这一页')
+  return page
 }

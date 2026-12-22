@@ -6,9 +6,10 @@
     "dev": "next dev --turbopack",
     "prebuild": "node scripts/generate-version.js",
     "build": "next build",
-    "postbuild": "node scripts/verify-key-absence.js",
+    "postbuild": "node scripts/verify-key-absence.js && node scripts/cache-audit.mjs",
     "start": "next start",
     "lint": "next lint",
+    "cache:audit": "node scripts/cache-audit.mjs",
     "key:rotate": "node scripts/generate-key-shares.js",
     "key:verify": "node scripts/verify-key-absence.js"
   },

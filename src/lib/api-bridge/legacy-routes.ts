@@ -10,6 +10,7 @@
  */
 
 import { SITES, searchAll } from '../../../cloud-functions/_lib/search-core.js'
+import { request as sendRequest } from '../cache/http'
 
 interface Site {
   key: string
@@ -77,10 +78,10 @@ export async function detail(request: Request): Promise<Response> {
   if (!site) return json({ error: 'Site not found' }, 404)
 
   try {
-    const res = await fetch(`${site.api}?ac=detail&ids=${encodeURIComponent(id)}&out=json`, {
-      signal: AbortSignal.timeout(6000)
-    })
-    if (!res.ok) throw new Error(`upstream ${res.status}`)
+    const res = await sendRequest(
+      `${site.api}?ac=detail&ids=${encodeURIComponent(id)}&out=json`,
+      { timeout: 6000 }
+    )
     return json(await res.json())
   } catch {
     return json({ error: 'Source Error' }, 500)
@@ -95,7 +96,7 @@ export async function check(request: Request): Promise<Response> {
 
   const started = Date.now()
   try {
-    await fetch(`${site.api}?ac=list&pg=1`, { signal: AbortSignal.timeout(3000) })
+    await sendRequest(`${site.api}?ac=list&pg=1`, { timeout: 3000 })
     return json({ latency: Date.now() - started })
   } catch {
     return json({ latency: 9999 })

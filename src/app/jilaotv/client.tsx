@@ -6,14 +6,20 @@ import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
 import { Search, Play, Loader2, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
-import { fetchJson, loadScript } from '../../lib/api'
+import { loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
 import { usePosterMap } from '../../lib/posters/hooks'
 import { getPoster, loadPoster, seedPoster } from '../../lib/posters/store'
-import { filmSearchResource } from '../../lib/search-query'
+import { RESOURCES } from '../../lib/cache'
 import { resolvePosterSources, resolveZoomPoster } from '../../lib/image-loading/resolve'
-import { groupResults, parseEpisodes, toVodFields, type VodDetailItem } from '../../lib/data'
+import {
+  fetchVodDetail,
+  groupResults,
+  parseEpisodes,
+  probeSiteLatency,
+  toVodFields
+} from '../../lib/data'
 import { mergeVodFields } from '../../lib/film-profile/from-vod'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
@@ -424,12 +430,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setLoadingDetail(true)
     setEpisodeList([])
     try {
-      const res = await fetchJson<{ list?: VodDetailItem[] }>(
-        `/api/detail?site_key=${encodeURIComponent(source.site_key)}&id=${encodeURIComponent(source.vod_id)}`,
-        ctrl.signal
-      )
+      const item = await fetchVodDetail(source.site_key, source.vod_id, ctrl.signal)
       if (ctrl.signal.aborted) return false
-      const item = res.list?.[0]
       const episodes = parseEpisodes(item?.vod_play_url)
       setEpisodeList(episodes)
 
@@ -466,8 +468,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const resolveByName = useCallback(async (name: string, resume?: ResumeHint) => {
     setLoadingDetail(true)
     try {
-      const res = await filmSearchResource.load(name)
-      const groups = groupResults(res.list ?? [])
+      const res = await RESOURCES.searchFilm.load(name)
+      const groups = groupResults(res?.list ?? [])
       const hit = groups.find(g => g.name === name) ?? groups[0]
       if (!hit) return
       setCurrentGroup(hit)
@@ -502,16 +504,12 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     if (pending.length > 0) {
       const ctrl = new AbortController()
       speedAbort.current = ctrl
-      Promise.all(pending.map(async source => {
-        try {
-          const res = await fetchJson<{ latency?: number }>(
-            `/api/check?key=${encodeURIComponent(source.site_key)}`, ctrl.signal
-          )
-          return [source.site_key, res.latency ?? 999] as const
-        } catch {
-          return [source.site_key, 999] as const
-        }
-      })).then(pairs => {
+      Promise.all(
+        pending.map(
+          async source =>
+            [source.site_key, await probeSiteLatency(source.site_key, ctrl.signal)] as const
+        )
+      ).then(pairs => {
         if (ctrl.signal.aborted) return
         const latencies = new Map(pairs)
         setCurrentGroup(prev => prev && ({
@@ -545,8 +543,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
     // sid 失效才按精确片名兜底一次；仅同名命中才展开，绝不模糊误播。
     try {
-      const res = await filmSearchResource.load(target.name)
-      const hit = groupResults(res.list ?? []).find(g => g.name === target.name)
+      const res = await RESOURCES.searchFilm.load(target.name)
+      const hit = groupResults(res?.list ?? []).find(g => g.name === target.name)
       if (hit?.sources[0]) {
         setCurrentGroup(hit)
         if (await switchSource(hit.sources[0])) return

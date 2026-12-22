@@ -6,7 +6,7 @@
  *  2. 环境不支持 ReadableStream / 首字节超时 / 网络异常 → 降级到一次性 /api/search；
  *  3. 已收到部分批次后失败 → 保留已有结果，不重复请求、不重复渲染。
  */
-import { fetchJson } from './api'
+import { getJson, request } from './cache/http'
 import type { SearchResult } from './types'
 
 const STREAM_PATH = '/api/search-stream'
@@ -52,7 +52,11 @@ async function consume(wd: string, signal: AbortSignal | undefined, onBatch: Han
   const timer = setTimeout(() => ctrl.abort(), FIRST_BYTE_TIMEOUT)
 
   try {
-    const res = await fetch(`${STREAM_PATH}?wd=${encodeURIComponent(wd)}`, { signal: ctrl.signal })
+    // 流式响应由调用方与首字节超时自己管生命周期，这里不能再套总超时。
+    const res = await request(`${STREAM_PATH}?wd=${encodeURIComponent(wd)}`, {
+      signal: ctrl.signal,
+      timeout: 0
+    })
     if (!res.ok || !res.body) throw new Error('stream unavailable')
 
     const type = res.headers.get('content-type') ?? ''
@@ -101,8 +105,9 @@ async function consume(wd: string, signal: AbortSignal | undefined, onBatch: Han
 }
 
 async function fallback(wd: string, handlers: Handlers) {
-  const data = await fetchJson<{ list?: SearchResult[] }>(
-    `${FALLBACK_PATH}?wd=${encodeURIComponent(wd)}`, handlers.signal
+  const data = await getJson<{ list?: SearchResult[] }>(
+    `${FALLBACK_PATH}?wd=${encodeURIComponent(wd)}`,
+    { signal: handlers.signal }
   )
   const list = data.list ?? []
   if (list.length) handlers.onBatch(list, '')

@@ -2,9 +2,10 @@
 
 import { memo, useEffect, useId, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react'
-import { filmSimilarResource, type SimilarFilm } from '../lib/film-similar'
+import type { SimilarFilm } from '../lib/film-similar'
 import type { FilmDetail } from '../lib/film-detail'
-import { useCachedQuery } from '../lib/use-cached-query'
+import { RESOURCES } from '../lib/cache'
+import { useResource } from '../lib/use-resource'
 import { useCardSettings, usePreferences } from '../lib/prefs'
 import { seedPoster } from '../lib/posters/store'
 import { usePosterMap } from '../lib/posters/hooks'
@@ -123,7 +124,7 @@ function SimilarCardSkeleton() {
 }
 
 function SimilarPanelBase({ name, open, onSelect }: Props) {
-  const { data: result, loading, error } = useCachedQuery(filmSimilarResource, name, open)
+  const { data: result, loading, error } = useResource(RESOURCES.filmSimilar, name, open)
   const { posterImageSources, posterLoadModes, posterImageSizes } = usePreferences()
   const source = posterImageSources.similar
   const mode = posterLoadModes.similar

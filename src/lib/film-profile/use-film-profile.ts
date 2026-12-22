@@ -7,11 +7,11 @@
  */
 import { useMemo } from 'react'
 import { usePreferences } from '../prefs'
-import { filmDetailResource, type FilmDetail } from '../film-detail'
-import { useCachedQuery } from '../use-cached-query'
+import { RESOURCES } from '../cache'
+import { useResource } from '../use-resource'
+import type { FilmDetail } from '../film-detail'
 import { tmdbToProfile } from './from-tmdb'
 import { vodToProfile } from './from-vod'
-import { vodFieldsResource } from './vod-lookup'
 import type { FilmProfile, FilmProfileScene, VodFields } from './types'
 
 export interface FilmProfileState {
@@ -46,9 +46,9 @@ export function useFilmProfile({
   const source = usePreferences().filmProfileSources[scene]
   const seedVod = useMemo(() => vodToProfile(vodFields, name), [vodFields, name])
   const needLookup = enabled && source === 'vod' && !seedVod && !vodPending
-  const vodQuery = useCachedQuery(vodFieldsResource, name, needLookup)
+  const vodQuery = useResource(RESOURCES.vodLookup, name, needLookup)
   const lookedVod = useMemo(
-    () => (vodQuery.data ? vodToProfile(vodQuery.data, name) : null),
+    () => (vodQuery.data?.fields ? vodToProfile(vodQuery.data.fields, name) : null),
     [vodQuery.data, name]
   )
   const vod = seedVod ?? lookedVod
@@ -56,8 +56,8 @@ export function useFilmProfile({
   const seedTmdb = useMemo(() => (tmdbSeed ? tmdbToProfile(tmdbSeed, name) : null), [tmdbSeed, name])
   const tmdbEnabled =
     enabled && !seedTmdb && (source === 'tmdb' || (!vodPending && !vod && !vodQuery.loading))
-  const { data: tmdbFilm, loading: tmdbLoading, error: tmdbError } = useCachedQuery(
-    filmDetailResource,
+  const { data: tmdbFilm, loading: tmdbLoading, error: tmdbError } = useResource(
+    RESOURCES.filmDetail,
     name,
     tmdbEnabled
   )

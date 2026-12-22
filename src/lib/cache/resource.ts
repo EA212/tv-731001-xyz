@@ -1,0 +1,336 @@
+/**
+ * 资源工厂：读取流程的唯一实现。
+ *
+ * 三态读取、请求合并、stale-while-revalidate、负缓存、降级链、落盘与淘汰
+ * 全部只在这里写一遍。任何资源想改行为，只能改注册表里的声明，不能另起一套流程——
+ * 「另起一套」正是改造前 8 份缓存各自漂移的原因。
+ */
+import { buildKey } from './key'
+import { NEGATIVE_WINDOW, RETENTION, entryState, type EntryState, type Retention } from './policy'
+import { clearStores, listMemoryEntries, memoryAdapter, peekMemory, resolveAdapters } from './store'
+import type { CacheScope, Entry, StorageAdapter } from './store/types'
+
+/** provider 的调用上下文。 */
+export interface ProviderInit<T> {
+  /**
+   * 取消信号：只有调用方显式传入才会中止上游。
+   * 视图 hook 不传信号，因此组件卸载不会打断别人正在共享的请求。
+   */
+  readonly signal?: AbortSignal
+  /** 当前条目里的旧值（可能已过期）：供「一条条目含多个子单元」的资源增量构造返回值。 */
+  readonly current: T | null
+}
+
+/** 上游来源：降级链的单元。返回 null 表示「本次取不到」，抛错表示「上游不可用」。 */
+export interface Provider<T> {
+  readonly id: string
+  /**
+   * @param key 调用方原始入参（未归一化）——上游请求必须用它，避免清洗改掉查询语义。
+   */
+  load(key: string, init?: ProviderInit<T>): Promise<T | null>
+}
+
+/** 资源声明：注册表的唯一结构。 */
+export interface ResourceSpec<T> {
+  /** 唯一 ID，见命名规范 `{域}.{对象}`。 */
+  readonly name: string
+  /** schema 版本：变更即作废旧条目。 */
+  readonly version: number
+  readonly retention: Retention
+  readonly scope: readonly CacheScope[]
+  /** 是否缓存「确无结果」。 */
+  readonly negative?: boolean
+  /** 入参 → 归一化存储键；只能引用 key.ts 的实现，禁止自行清洗。 */
+  readonly normalize: (raw: string) => string
+  /** 顺序即优先级，第一个非 null 命中即停。 */
+  readonly providers: readonly Provider<T>[]
+}
+
+export interface LoadInit {
+  readonly signal?: AbortSignal
+}
+
+/** 同步快照：data 为 undefined 表示尚未得知，null 表示已确认无结果。 */
+export interface Snapshot<T> {
+  readonly data: T | null | undefined
+  readonly state: EntryState
+}
+
+export interface Resource<T> {
+  readonly name: string
+  /** 同步读取内存层快照（不触发任何请求）。 */
+  inspect(raw: string): Snapshot<T>
+  peek(raw: string): T | null | undefined
+  /** 标准读取：fresh 直返 / stale 先回显并后台刷新 / miss 走上游。 */
+  load(raw: string, init?: LoadInit): Promise<T | null>
+  /** 强制回源：跳过 fresh 短路，用于条目存在但缺子单元，或上游数据已确认失效。 */
+  refresh(raw: string, init?: LoadInit): Promise<T | null>
+  /** 已知值回填（seed）：不触发上游；null 视为「确无结果」，按负缓存窗口落盘。 */
+  prime(raw: string, value: T | null): void
+  invalidate(raw: string): void
+  subscribe(raw: string, listener: () => void): () => void
+}
+
+/** 视图层拿到的读取结果。 */
+export interface CacheResult<T> {
+  data: T | null
+  state: EntryState
+  loading: boolean
+  error: string
+}
+
+/** 字段级来源标记：融合型资源用，字段各自记来源与取值时间，才能局部刷新。 */
+export interface Field<T> {
+  value: T
+  source: string
+  at: number
+}
+
+export interface ResourceStats {
+  fresh: number
+  stale: number
+  miss: number
+  providerFailures: number
+  writeFailures: number
+}
+
+const statsByName = new Map<string, ResourceStats>()
+const notifiers: (() => void)[] = []
+let enabled = true
+
+/** 排障开关：关掉后读写全部直通，等价改造前「每次都打上游」。 */
+export function setCacheEnabled(next: boolean): void {
+  enabled = next
+}
+
+export function isCacheEnabled(): boolean {
+  return enabled
+}
+
+export async function clearCaches(): Promise<void> {
+  await clearStores()
+  for (const notify of notifiers) notify()
+}
+
+export function getCacheStats(): Record<string, ResourceStats> {
+  return Object.fromEntries(statsByName)
+}
+
+export function listCacheEntries(): { key: string; version: number; at: number; state: EntryState }[] {
+  return listMemoryEntries().map(({ key, entry }) => ({
+    key,
+    version: entry.v,
+    at: entry.at,
+    state: entryState(entry)
+  }))
+}
+
+const isAbort = (error: unknown): boolean =>
+  error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError')
+
+export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
+  const stats: ResourceStats = {
+    fresh: 0,
+    stale: 0,
+    miss: 0,
+    providerFailures: 0,
+    writeFailures: 0
+  }
+  statsByName.set(spec.name, stats)
+
+  const inflight = new Map<string, Promise<T | null>>()
+  const listeners = new Map<string, Set<() => void>>()
+
+  const storageKey = (raw: string): string => buildKey(spec.version, spec.name, spec.normalize(raw))
+
+  const notify = (key: string): void => {
+    const group = listeners.get(key)
+    if (group) for (const listener of group) listener()
+  }
+  notifiers.push(() => {
+    for (const key of listeners.keys()) notify(key)
+  })
+
+  const entryOf = (data: T | null): Entry<T | null> => {
+    const window = data === null ? NEGATIVE_WINDOW : RETENTION[spec.retention]
+    return { v: spec.version, at: Date.now(), ttl: window.fresh, staleTtl: window.stale, data }
+  }
+
+  const countWriteFailure = (): void => {
+    stats.writeFailures += 1
+  }
+
+  /** 内存层先落：它的写入同步生效，视图快照立刻可见，不必等持久层。 */
+  const writeMemory = (key: string, entry: Entry<T | null>): void => {
+    void memoryAdapter.set<T | null>(key, entry).catch(countWriteFailure)
+    notify(key)
+  }
+
+  const persist = (
+    key: string,
+    entry: Entry<T | null>,
+    adapters: readonly StorageAdapter[]
+  ): Promise<unknown> =>
+    Promise.all(
+      adapters
+        .filter(adapter => adapter.scope !== 'memory')
+        .map(adapter => adapter.set<T | null>(key, entry).catch(countWriteFailure))
+    )
+
+  const readThrough = async (
+    adapters: readonly StorageAdapter[],
+    key: string
+  ): Promise<Entry<T | null> | null> => {
+    for (const adapter of adapters) {
+      const entry = await adapter.get<T | null>(key).catch(() => null)
+      if (!entry) continue
+      if (entry.v !== spec.version) {
+        void adapter.delete(key).catch(() => undefined)
+        continue
+      }
+      return entry
+    }
+    return null
+  }
+
+  /**
+   * 降级链执行：同 key 只发一次，多个调用方共享同一个 Promise。
+   *
+   * 语义边界：
+   * - 任一 provider 抛错不中断流程，继续下一个；
+   * - 全部抛错 → 向上抛（上游不可用，不能伪装成「没有结果」）；
+   * - 全部返回 null 且声明了负缓存 → 写一条短 TTL 的「确无结果」。
+   */
+  const runProviders = (
+    raw: string,
+    key: string,
+    adapters: readonly StorageAdapter[],
+    current: T | null,
+    signal?: AbortSignal
+  ): Promise<T | null> => {
+    const pending = inflight.get(key)
+    if (pending) return pending
+
+    const task = (async (): Promise<T | null> => {
+      let failure: unknown
+      for (const provider of spec.providers) {
+        try {
+          const value = await provider.load(raw, { signal, current })
+          if (value !== null) {
+            if (adapters.length > 0) {
+              const entry = entryOf(value)
+              writeMemory(key, entry)
+              await persist(key, entry, adapters)
+            }
+            return value
+          }
+        } catch (error) {
+          if (isAbort(error)) throw error
+          stats.providerFailures += 1
+          failure = error
+        }
+      }
+      if (failure !== undefined) throw failure
+      if (spec.negative && adapters.length > 0) {
+        const entry = entryOf(null)
+        writeMemory(key, entry)
+        await persist(key, entry, adapters)
+      }
+      return null
+    })().finally(() => {
+      inflight.delete(key)
+    })
+
+    inflight.set(key, task)
+    return task
+  }
+
+  const load = async (raw: string, init?: LoadInit): Promise<T | null> => {
+    const key = storageKey(raw)
+    if (!enabled) return runProviders(raw, key, [], null, init?.signal)
+
+    const adapters = await resolveAdapters(spec.scope)
+    const cached = await readThrough(adapters, key)
+    if (cached) {
+      const state = entryState(cached)
+      if (state === 'fresh') {
+        stats.fresh += 1
+        return cached.data
+      }
+      if (state === 'stale') {
+        stats.stale += 1
+        void runProviders(raw, key, adapters, cached.data, init?.signal).catch(() => undefined)
+        return cached.data
+      }
+    }
+    stats.miss += 1
+    return runProviders(raw, key, adapters, cached?.data ?? null, init?.signal)
+  }
+
+  const refresh = async (raw: string, init?: LoadInit): Promise<T | null> => {
+    const key = storageKey(raw)
+    if (!enabled) return runProviders(raw, key, [], null, init?.signal)
+
+    const adapters = await resolveAdapters(spec.scope)
+    const cached = await readThrough(adapters, key)
+    stats.miss += 1
+    return runProviders(raw, key, adapters, cached?.data ?? null, init?.signal)
+  }
+
+  const inspect = (raw: string): Snapshot<T> => {
+    if (!enabled) return { data: undefined, state: 'miss' }
+    const entry = peekMemory<T | null>(storageKey(raw))
+    if (!entry || entry.v !== spec.version) return { data: undefined, state: 'miss' }
+    const state = entryState(entry)
+    // 超出回退窗口的条目等同未知：视图该重新取，而不是把作废数据再渲染一遍。
+    if (state === 'miss') return { data: undefined, state }
+    return { data: entry.data, state }
+  }
+
+  const prime = (raw: string, value: T | null): void => {
+    if (!enabled) return
+    const key = storageKey(raw)
+    const entry = entryOf(value)
+    writeMemory(key, entry)
+    void resolveAdapters(spec.scope).then(adapters => persist(key, entry, adapters))
+  }
+
+  const invalidate = (raw: string): void => {
+    const key = storageKey(raw)
+    inflight.delete(key)
+    void memoryAdapter.delete(key).catch(() => undefined)
+    void resolveAdapters(spec.scope).then(adapters =>
+      Promise.all(
+        adapters
+          .filter(adapter => adapter.scope !== 'memory')
+          .map(adapter => adapter.delete(key).catch(() => undefined))
+      )
+    )
+    notify(key)
+  }
+
+  const subscribe = (raw: string, listener: () => void): (() => void) => {
+    const key = storageKey(raw)
+    let group = listeners.get(key)
+    if (!group) {
+      group = new Set()
+      listeners.set(key, group)
+    }
+    group.add(listener)
+    return () => {
+      group.delete(listener)
+      if (group.size === 0) listeners.delete(key)
+    }
+  }
+
+  return {
+    name: spec.name,
+    inspect,
+    peek: raw => inspect(raw).data,
+    load,
+    refresh,
+    prime,
+    invalidate,
+    subscribe
+  }
+}

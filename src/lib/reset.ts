@@ -1,6 +1,7 @@
 'use client'
 
 import { SYNC_COOKIE, UID_COOKIE } from './uid'
+import { clearCaches } from './cache'
 
 /**
  * 全量重置：把站点在这台浏览器上留下的东西一次抹掉，回到「第一次访问」的状态。
@@ -30,8 +31,8 @@ function expireCookie(name: string): void {
  * 清空本机数据。调用方负责随后刷新页面——
  * 拆成两步是为了能单独测「清干净了没有」，而不必在测试里跑导航。
  */
-export function clearBrowserState(): void {
-  // 先清 sessionStorage：片库分页缓存按筛选条件存在这里，留着会让「新用户」看到旧结果。
+export async function clearBrowserState(): Promise<void> {
+  // 先清 sessionStorage：残留的会话态会让「新用户」看到上一个人的界面。
   try {
     window.sessionStorage.clear()
   } catch {
@@ -44,12 +45,15 @@ export function clearBrowserState(): void {
     // 同上。清不掉也不该阻塞 Cookie 的吊销——那才是换身份的关键一步。
   }
 
+  // 缓存层（含 IndexedDB）不随 localStorage 一起消失，必须显式清一次。
+  await clearCaches()
+
   for (const name of RESET_COOKIES) expireCookie(name)
 }
 
 /** 清空并回到入口页：由服务端重新下发 UID，避免前端自造一个没有签名的 ID。 */
-export function resetAndReload(): void {
-  clearBrowserState()
+export async function resetAndReload(): Promise<void> {
+  await clearBrowserState()
   // replace 而不是 assign：重置后不该还能用「后退」回到上一个人的页面。
   window.location.replace('/')
 }

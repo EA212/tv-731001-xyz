@@ -1,20 +1,9 @@
 /**
- * 统一的请求层：所有网络调用都带 AbortSignal，脚本只加载一次。
- * 组件卸载或请求被取代时调用 abort()，杜绝竞态与卸载后 setState。
+ * 脚本按需加载：同一个 src 全局只插入一次。
+ *
+ * 网络请求已全部收敛到 lib/cache/http.ts（全站唯一 fetch 出口），这里不再提供请求封装——
+ * 留一个 fetchJson 就等于留一条绕过缓存层的合法通道。
  */
-
-export async function fetchJson<T>(
-  url: string,
-  signal?: AbortSignal,
-  init?: RequestInit
-): Promise<T> {
-  const res = await fetch(url, { ...init, signal })
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new Error(body?.error || `HTTP ${res.status}`)
-  }
-  return (await res.json()) as T
-}
 
 const scripts = new Map<string, Promise<void>>()
 

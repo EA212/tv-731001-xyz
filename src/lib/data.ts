@@ -1,4 +1,5 @@
 /** 纯数据层：分组与剧集解析都不依赖 React，便于复用与测试。 */
+import { getJson } from './cache/http'
 import { isBadPic } from './poster'
 import { mergeVodFields } from './film-profile/from-vod'
 import type { SearchResult, Group, Episode } from './types'
@@ -8,6 +9,35 @@ import type { VodFields } from './film-profile/types'
 export interface VodDetailItem extends Partial<SearchResult> {
   vod_type_name?: string
   vod_play_url?: string
+}
+
+/**
+ * 播放源解析：时效性强，一律直通不缓存。
+ *
+ * 线路随时可能失效，缓存一份「能点开但播不了」的地址，比多打一次请求糟糕得多。
+ */
+export async function fetchVodDetail(
+  siteKey: string,
+  vodId: string,
+  signal?: AbortSignal
+): Promise<VodDetailItem | null> {
+  const res = await getJson<{ list?: VodDetailItem[] }>(
+    `/api/detail?site_key=${encodeURIComponent(siteKey)}&id=${encodeURIComponent(vodId)}`,
+    { signal }
+  )
+  return res.list?.[0] ?? null
+}
+
+/** 线路测速：只影响排序，直通不缓存；失败回 999 的固定哨兵值。 */
+export async function probeSiteLatency(siteKey: string, signal?: AbortSignal): Promise<number> {
+  try {
+    const res = await getJson<{ latency?: number }>(`/api/check?key=${encodeURIComponent(siteKey)}`, {
+      signal
+    })
+    return res.latency ?? 999
+  } catch {
+    return 999
+  }
 }
 
 /** 采集站文本可能带 HTML（详情接口未清洗），统一压成纯文本再进档案。 */

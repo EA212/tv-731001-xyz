@@ -40,7 +40,7 @@ export function SettingsPanel() {
     setConfirming(false)
     // 不再逐个调 clearHistory / clearSearchHistory：那清的是「内容」，
     // 这里要清的是「这个人」，连偏好与 Cookie 一起换掉，刷新后由服务端重发 UID。
-    resetAndReload()
+    void resetAndReload()
   }
 
   return (

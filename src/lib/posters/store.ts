@@ -1,41 +1,20 @@
 /**
- * 海报仓库：按「片名 × 图源」维护会话内海报地址，作为全站唯一事实来源。
+ * 海报仓库：视图侧的订阅投影，值本身存在缓存层。
  *
  * 分层关系：
- * - 数据入口（搜索结果、影片档案、相似推荐）把已知海报 seed 进来；
- * - 场景按自身偏好读取所需图源，缺失时才走 provider（lib/poster）查询，
- *   查询同 key 合并，任何场景先拿到的结果都会被其他场景直接复用。
+ * - 数据入口（搜索结果、影片档案、相似推荐）把已知海报 seed 进缓存层；
+ * - 场景按自身偏好读所需图源，缺失时由缓存层决定要不要打上游、要不要落盘；
+ * - 这里只保留两条业务规则：首次有效值优先、已确认无图可被后来的有效地址升级。
  */
-import { isBadPic, lookupPoster, lookupVodPoster } from '../poster'
+import { isBadPic } from '../poster'
+import { RESOURCES } from '../cache'
 import type { ImageSource } from '../image-loading/types'
 
 /** undefined 表示尚未得知，null 表示已确认没有该图源。 */
 export type PosterValue = string | null | undefined
 
-const values = new Map<string, string | null>()
-const inflight = new Map<string, Promise<string | null>>()
-const listeners = new Map<string, Set<() => void>>()
-
-const keyOf = (source: ImageSource, name: string) => `${source}:${name}`
-
-function normalize(source: ImageSource, url: string | null | undefined): string | null {
-  if (!url) return null
-  return source === 'vod' && isBadPic(url) ? null : url
-}
-
-/** 首次得到的有效值优先；已确认无图（null）可被后来的有效地址升级，反过来不覆盖。 */
-function put(key: string, next: string | null): boolean {
-  const current = values.get(key)
-  if (current === undefined || (current === null && next !== null)) {
-    values.set(key, next)
-    return true
-  }
-  return false
-}
-
-function emit(key: string): void {
-  listeners.get(key)?.forEach(listener => listener())
-}
+const resourceOf = (source: ImageSource) =>
+  source === 'vod' ? RESOURCES.posterVod : RESOURCES.posterTmdb
 
 /** 写入已知海报：供搜索结果、影片档案、相似推荐等数据入口调用。 */
 export function seedPoster(
@@ -44,39 +23,27 @@ export function seedPoster(
   url: string | null | undefined
 ): void {
   if (!name) return
-  const next = normalize(source, url)
+  const next = url ? (source === 'vod' && isBadPic(url) ? null : url) : null
   // 采集站缺图只代表本次条目没带图，不当作最终结论，仍允许后续补查。
   if (next === null && source === 'vod') return
-  const key = keyOf(source, name)
-  if (put(key, next)) emit(key)
+
+  const resource = resourceOf(source)
+  const current = resource.peek(name)
+  // 首次有效值优先；已确认无图可被后来的有效地址升级，反过来不覆盖。
+  if (current === undefined || (current === null && next !== null)) resource.prime(name, next)
 }
 
 export function getPoster(name: string, source: ImageSource): PosterValue {
-  return values.get(keyOf(source, name))
+  return name ? resourceOf(source).peek(name) : undefined
 }
 
-/** 确保该图源已解析：命中缓存直接返回，否则发起一次共享查询。 */
+/** 确保该图源已解析：命中缓存直接返回，否则由缓存层发起一次共享查询。 */
 export function loadPoster(name: string, source: ImageSource): Promise<string | null> {
-  const key = keyOf(source, name)
-  const cached = values.get(key)
-  if (cached !== undefined) return Promise.resolve(cached)
-
-  const pending = inflight.get(key)
-  if (pending) return pending
-
-  const lookup = source === 'vod' ? lookupVodPoster(name) : lookupPoster(name)
-  const task = lookup
-    .then(url => {
-      if (put(key, normalize(source, url))) emit(key)
-      return values.get(key) ?? null
-    })
-    .catch(() => values.get(key) ?? null)
-    .finally(() => {
-      inflight.delete(key)
-    })
-
-  inflight.set(key, task)
-  return task
+  const resource = resourceOf(source)
+  return resource
+    .load(name)
+    .then(value => value ?? null)
+    .catch(() => resource.peek(name) ?? null)
 }
 
 export function subscribePoster(
@@ -84,15 +51,5 @@ export function subscribePoster(
   source: ImageSource,
   listener: () => void
 ): () => void {
-  const key = keyOf(source, name)
-  let group = listeners.get(key)
-  if (!group) {
-    group = new Set()
-    listeners.set(key, group)
-  }
-  group.add(listener)
-  return () => {
-    group.delete(listener)
-    if (group.size === 0) listeners.delete(key)
-  }
+  return name ? resourceOf(source).subscribe(name, listener) : () => {}
 }
