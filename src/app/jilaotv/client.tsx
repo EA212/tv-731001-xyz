@@ -35,6 +35,7 @@ import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { PersonalPanel } from '../../components/nav/PersonalPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import { useBodyScrollLock } from '../../lib/use-body-scroll-lock'
+import { useAutoPlayNext } from '../../lib/use-autoplay-next'
 import { usePreferences } from '../../lib/prefs'
 import { ensureUid } from '../../lib/identity'
 import { recordSearch } from '../../lib/search-history'
@@ -278,6 +279,21 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   //      依赖原始字符串而非 group 对象，测速回写 group 时标题不抖动。 ----
   useDocumentTitle(filmTitle(showDetail ? groupName : ''))
 
+  /** 选集 / 自动续播共用：清掉待续播点，避免上一部片的落点串到这一集。 */
+  const playEpisode = useCallback((episode: Episode, index: number) => {
+    pendingSeek.current = null
+    setActiveEpisode({ index, name: episode.name })
+    setCurrentUrl(episode.url)
+  }, [])
+
+  // ---- 自动播放下一集：回调恒定，不参与播放器重建；开关来自偏好（播放设置面板） ----
+  const handleEnded = useAutoPlayNext({
+    enabled: preferences.autoplayNext,
+    episodes: episodeList,
+    activeIndex: activeEpisode.index,
+    onPlay: playEpisode
+  })
+
   useEffect(() => {
     if (!showDetail || !currentUrl) return
     let cancelled = false
@@ -317,7 +333,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
         unbind = bindPlaybackTracking(video, {
           onProgress: (position, duration) => recordProgress(context, position, duration),
-          onEnded: () => markCompleted(context),
+          onEnded: () => {
+            markCompleted(context)
+            handleEnded()
+          },
           // 连续看满阈值才上行一次；快照在 onProgress 之后读取，拿到的就是最新进度。
           onWatch: () => pushHistory(syncSnapshot())
         })
@@ -337,7 +356,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       dplayerRef.current?.destroy()
       dplayerRef.current = null
     }
-  }, [showDetail, currentUrl, sourceKey, vodId, sourceName, groupName, groupPic, activeEpisode])
+  }, [showDetail, currentUrl, sourceKey, vodId, sourceName, groupName, groupPic, activeEpisode, handleEnded])
 
   useEffect(() => () => {
     detailAbort.current?.abort()
@@ -611,13 +630,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       { episodeIndex: entry.episodeIndex, position }
     )
   }, [openDetail, openFilm, preferences.resume])
-
-  /** 手动选集：清掉待续播点，避免上一部片的落点串到这一集。 */
-  const playEpisode = useCallback((episode: Episode, index: number) => {
-    pendingSeek.current = null
-    setActiveEpisode({ index, name: episode.name })
-    setCurrentUrl(episode.url)
-  }, [])
 
   /**
    * 相似推荐：展开 TMDB 相似影片面板（不走 AI 策展）。

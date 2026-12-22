@@ -49,6 +49,10 @@ export interface Preferences {
   theme: ThemePreference
   /** 断点续播开关：只影响是否自动跳转，历史照常记录。 */
   resume: boolean
+  /** 自动播放下一集：当前集播完自动切到下一集。 */
+  autoplayNext: boolean
+  /** 短剧模式：当前只记录开关，播放行为待接入。 */
+  shortDrama: boolean
   /** 各场景独立的海报图源，默认采集站图床。 */
   posterImageSources: PosterImageSources
   /** 各场景独立的海报加载方式。 */
@@ -65,6 +69,8 @@ export interface Preferences {
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
   resume: true,
+  autoplayNext: false,
+  shortDrama: false,
   posterImageSources: { ...DEFAULT_IMAGE_SOURCES },
   posterLoadModes: { ...DEFAULT_IMAGE_LOAD_MODES },
   posterImageSizes: { ...DEFAULT_IMAGE_SIZES },
@@ -175,6 +181,10 @@ function sanitizePreferences(value: unknown): Preferences | null {
   return {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : DEFAULT_PREFERENCES.theme,
     resume: typeof raw.resume === 'boolean' ? raw.resume : DEFAULT_PREFERENCES.resume,
+    autoplayNext:
+      typeof raw.autoplayNext === 'boolean' ? raw.autoplayNext : DEFAULT_PREFERENCES.autoplayNext,
+    shortDrama:
+      typeof raw.shortDrama === 'boolean' ? raw.shortDrama : DEFAULT_PREFERENCES.shortDrama,
     posterImageSources: sources,
     // 更早版本默认「先小图后大图」，升级时重置一次为新默认「直接出大图」。
     posterLoadModes: keepLoadModes ? sanitizeLoadModes(raw) : { ...DEFAULT_IMAGE_LOAD_MODES },
@@ -198,6 +208,14 @@ export function setTheme(theme: ThemePreference): void {
 
 export function setResume(enabled: boolean): void {
   preferencesStore.set(prev => (prev.resume === enabled ? prev : { ...prev, resume: enabled }))
+}
+
+export function setAutoplayNext(enabled: boolean): void {
+  preferencesStore.set(prev => (prev.autoplayNext === enabled ? prev : { ...prev, autoplayNext: enabled }))
+}
+
+export function setShortDrama(enabled: boolean): void {
+  preferencesStore.set(prev => (prev.shortDrama === enabled ? prev : { ...prev, shortDrama: enabled }))
 }
 
 export function setPosterImageSource(scene: ImageSourceScene, source: ImageSource): void {

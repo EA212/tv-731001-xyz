@@ -1,11 +1,14 @@
 'use client'
 
-import { X, Tv, Sparkles, Info, Loader2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { X, Tv, Sparkles, Info, Loader2, Settings } from 'lucide-react'
 import type { Episode, Group, Source } from '../../lib/types'
 import type { WatchContext } from '../../lib/watch-history'
 import { FavoriteButton } from '../FavoriteButton'
 import { FilmDetailPanel } from '../FilmDetailPanel'
 import { SimilarPanel } from '../SimilarPanel'
+import { PopoverMenu } from '../ui/PopoverMenu'
+import { PlaybackSettingsPanel } from './PlaybackSettingsPanel'
 import s from './detail.module.css'
 
 /** 线路延迟配色：<500ms 绿，<2s 黄，其余红。 */
@@ -52,6 +55,13 @@ export function DetailOverlay({
   onPlayEpisode,
   onSelectSimilar
 }: Props) {
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  // 关闭详情就收起播放设置，下次打开是干净状态。
+  useEffect(() => {
+    if (!open) setSettingsOpen(false)
+  }, [open])
+
   return (
     <div className={`${s.overlay} ${open ? s.active : ''}`} aria-hidden={!open}>
       <button type="button" className={s.closeBtn} onClick={onClose} aria-label="关闭">
@@ -99,6 +109,17 @@ export function DetailOverlay({
             >
               <Info className="w-4 h-4" /> 影片详情
             </button>
+            {/* 播放设置：齿轮在行尾，浮层与面板视觉复用首页设置（popover-panel + .panel） */}
+            <PopoverMenu
+              open={settingsOpen}
+              onOpenChange={setSettingsOpen}
+              label="播放设置"
+              icon={Settings}
+              rootClassName={s.settingsMenu}
+              triggerClassName="tool-icon-btn"
+            >
+              <PlaybackSettingsPanel />
+            </PopoverMenu>
           </div>
 
           <FilmDetailPanel

@@ -19,7 +19,7 @@ export function FavoriteButton({ context }: { context: WatchContext }) {
   return (
     <button
       type="button"
-      className="fav-btn"
+      className="tool-icon-btn fav-btn"
       data-on={favorited ? '' : undefined}
       aria-pressed={favorited}
       aria-label={favorited ? '取消收藏' : '收藏'}

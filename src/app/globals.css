@@ -256,8 +256,8 @@ input { font: inherit; }
 .loading-row { display: grid; place-items: center; padding: 48px 0; }
 .empty-hint { text-align: center; color: var(--text-dim); padding: 40px 0; }
 
-/* ============ 详情页：收藏按钮（其余样式见 components/film-detail/detail.module.css） ============ */
-.fav-btn {
+/* ============ 详情页工具条：纯图标方形按钮（收藏 / 播放设置共用，其余样式见 components/film-detail/detail.module.css） ============ */
+.tool-icon-btn {
   display: grid;
   place-items: center;
   width: 40px;
@@ -268,8 +268,14 @@ input { font: inherit; }
   color: var(--text-dim);
   transition: color 0.18s, border-color 0.18s, background 0.18s;
 }
-.fav-btn:hover { color: var(--text); border-color: var(--accent); }
-.fav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool-icon-btn:hover { color: var(--text); border-color: var(--accent); }
+.tool-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 展开态（浮层打开）：主题色描边 + 浅底 */
+.tool-icon-btn[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
 /* 已收藏：红色 + 实心 + 白色对勾——颜色与形状双重变化，不依赖辨色 */
 .fav-btn[data-on] {
   color: var(--fav);
@@ -375,7 +381,7 @@ input { font: inherit; }
 .space-entry:hover { border-color: var(--accent); }
 
 /* ============ 顶栏图标按钮与浮层 ============ */
-.nav-menu { position: relative; }
+.popover-menu { position: relative; }
 .nav-icon-btn {
   position: relative;
   display: grid;
@@ -393,7 +399,8 @@ input { font: inherit; }
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
-.nav-popover {
+/* 锚定浮层容器：顶栏设置/我的、详情页播放设置共用同一套视觉 */
+.popover-panel {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
@@ -769,6 +776,35 @@ input { font: inherit; }
   outline-offset: 2px;
 }
 
+/* 设置浮层内的一行：左标签、右控件（开关 / 胶囊按钮），新增设置项直接复用 */
+.panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.panel-row + .panel-row { margin-top: 12px; }
+.panel-row-label { font-size: 13px; color: var(--text); }
+.panel-pill {
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.6;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+.panel-pill:hover { color: var(--text); border-color: var(--accent); }
+.panel-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel-pill[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  font-weight: 600;
+}
+
 /* ============ 观看历史 ============ */
 .history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .history-item { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 10px; }
@@ -922,7 +958,7 @@ input { font: inherit; }
   .nav-actions { gap: 8px; }
   .nav-icon-btn { width: 36px; height: 36px; }
   /* 窄屏不再从图标下方弹出，改为贴顶通栏，避免右侧溢出屏幕 */
-  .nav-popover {
+  .popover-panel {
     position: fixed;
     top: calc(var(--header-h) + 2px);
     left: 12px;
