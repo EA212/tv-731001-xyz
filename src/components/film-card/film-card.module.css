@@ -177,7 +177,8 @@
 .layout-landscape .remarks { display: none; }
 
 .titleLandscape { font-size: 15px; }
-.tagsLine { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+/* meta 一行：年份 · 地区 · 源数，评分与备注跟在同行 */
+.metaLine { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .detailScore {
   display: inline-flex;
   align-items: center;
@@ -196,11 +197,12 @@
   color: var(--text-dim);
   white-space: nowrap;
 }
-.detailList { display: grid; gap: 4px; margin: 4px 0 0; }
 .detailRow { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; }
-.detailRow dt { flex: 0 0 auto; color: var(--text-dim); }
-.detailRow dd { margin: 0; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
-.overview { margin: 4px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-dim); }
+.rowLabel { flex: 0 0 auto; color: var(--text-dim); }
+.rowValue { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.overview { margin: 0; font-size: 12px; line-height: 1.65; color: var(--text); }
+.peopleRows { display: grid; gap: 4px; }
+.source { margin-top: 2px; font-size: 11px; color: var(--text-dim); opacity: 0.7; }
 
 /* 榜单横滑行里的横屏卡：变宽但仍在 .hot-row 内左右滑动 */
 .variant-hot.layout-landscape { width: clamp(280px, 32vw, 420px); }

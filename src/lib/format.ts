@@ -38,12 +38,13 @@ export function plainText(raw?: string | null): string {
   return raw
     .replace(/<br\s*\/?>|<\/p>/gi, ' ')
     .replace(/<[^>]+>/g, '')
+    // 先还原 &amp;，避免 &amp;nbsp; 这类二次转义残留成字面量
+    .replace(/&amp;/gi, '&')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
-    .replace(/&amp;/gi, '&')
     .replace(/\s+/g, ' ')
     .trim()
 }

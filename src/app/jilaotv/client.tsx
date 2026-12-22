@@ -620,7 +620,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     // 云端回填的条目只有片名，没有线路：按片名重新解析一次，仍然续播到原时间点。
     if (!entry.siteKey || !entry.vodId) {
       void openFilm(
-        { name: entry.name, year: '', area: '', genre: '', score: '', remarks: '', pic: entry.pic, sources: [] },
+        { name: entry.name, year: '', area: '', genre: '', score: '', remarks: '', overview: '', pic: entry.pic, sources: [] },
         { episodeIndex: entry.episodeIndex, position }
       )
       return

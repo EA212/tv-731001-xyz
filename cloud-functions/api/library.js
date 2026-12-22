@@ -98,6 +98,8 @@ async function fetchLibrarySite(site, t, { pg, year, area, signal }) {
         genre: plain(item.vod_class || item.type_name, 120),
         score: plain(item.vod_score, 8),
         remarks: plain(item.vod_remarks, 60),
+        // 简介随列表透传（blurb 优先，其次 content）：先还原 &amp; 让 &amp;nbsp; 能被 plain 正确清理
+        overview: plain(String(item.vod_blurb || item.vod_content || '').replace(/&amp;/gi, '&'), 300),
         pic: safePic(item.vod_pic),
         siteKey: site.key,
         siteName: site.name,
@@ -171,11 +173,12 @@ export async function onRequestGet(context) {
           genre: item.genre,
           score: item.score,
           remarks: item.remarks,
+          overview: item.overview,
           pic: item.pic,
           sources: [{ site_key: item.siteKey, site_name: item.siteName, vod_id: item.vodId, latency: 999 }]
         })
       } else {
-        for (const field of ['pic', 'year', 'area', 'genre', 'score', 'remarks']) {
+        for (const field of ['pic', 'year', 'area', 'genre', 'score', 'remarks', 'overview']) {
           if (!group[field] && item[field]) group[field] = item[field]
         }
         if (!group.sources.some(source => source.site_key === item.siteKey)) {

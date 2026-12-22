@@ -11,6 +11,8 @@ export interface LibraryFilm {
   genre: string
   score: string
   remarks: string
+  /** 剧情简介（列表接口透传的纯文本，最长 300 字；缺失为空串） */
+  overview: string
   pic: string
   sources: Source[]
 }

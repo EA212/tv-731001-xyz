@@ -38,6 +38,7 @@ export const HotCard = memo(function HotCard({
       variant="hot"
       layout={layout === 'list' ? 'landscape' : 'portrait'}
       settings={settings}
+      detail={{ source: 'TMDB' }}
       poster={<Poster src={posterSrc} alt={name} />}
       title={name}
       score={item.vote_average}
@@ -81,7 +82,8 @@ export const ResultCard = memo(function ResultCard({
         actors: vod?.actor,
         director: vod?.director,
         lang: vod?.lang,
-        overview: plainText(vod?.content)
+        overview: plainText(vod?.content),
+        source: '采集站'
       }}
       poster={
         <ProgressiveImage

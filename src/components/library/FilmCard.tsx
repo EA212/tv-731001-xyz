@@ -24,7 +24,7 @@ export const FilmCard = memo(function FilmCard({ film, onSelect, onZoom }: Props
       variant="library"
       layout={layout === 'list' ? 'landscape' : 'portrait'}
       settings={settings}
-      detail={{ genre: film.genre || undefined }}
+      detail={{ genre: film.genre || undefined, overview: film.overview, source: '采集站' }}
       poster={<Poster src={film.pic} alt={film.name} referrerPolicy="no-referrer" />}
       title={film.name}
       score={Number.isFinite(score) ? score : undefined}

@@ -20,6 +20,8 @@ export interface FilmCardDetail {
   director?: string
   lang?: string
   overview?: string
+  /** 详情列最下方的数据来源标注（如 采集站 / TMDB），与放大镜档案的「数据来源 · xx」同文案 */
+  source?: string
 }
 
 /** 每个场景可独立开关的元素，定义在 lib/card-elements，设置面板与骨架共用同一份。 */
@@ -141,21 +143,23 @@ export const FilmCard = memo(function FilmCard({
   if (settings.showMetaSources && hasSourcesOnMeta) metaParts.push(`${sourceCount} 源`)
   const meta = metaParts.join(' · ')
 
-  // ---- 横屏详情列：既有开关照常生效，评分/备注从海报角标移到这里，避免同一信息出现两次 ----
-  const detailRows: { label: string; value: string }[] = []
-  if (detail?.genre?.trim()) detailRows.push({ label: '类型', value: detail.genre.trim() })
-  if (detail?.actors?.trim()) detailRows.push({ label: '主演', value: detail.actors.trim() })
-  if (detail?.director?.trim()) detailRows.push({ label: '导演', value: detail.director.trim() })
-  if (detail?.lang?.trim()) detailRows.push({ label: '语言', value: detail.lang.trim() })
+  // ---- 横屏详情列：顺序对齐放大镜里的影片档案——
+  //      标题 → 年份·地区·源数（评分/备注同行）→ 类型 → 剧情介绍 → 导演/主演/语言 → 数据来源 ----
+  const genreText = detail?.genre?.trim() ?? ''
+  const peopleRows: { label: string; value: string }[] = []
+  if (detail?.director?.trim()) peopleRows.push({ label: '导演', value: detail.director.trim() })
+  if (detail?.actors?.trim()) peopleRows.push({ label: '主演', value: detail.actors.trim() })
+  if (detail?.lang?.trim()) peopleRows.push({ label: '语言', value: detail.lang.trim() })
   const overview = detail?.overview?.replace(/\s+/g, ' ').trim() ?? ''
+  const source = detail?.source?.trim() ?? ''
   const showLandscapeTags = (settings.showScore && hasScore) || (settings.showRemarks && hasRemarks)
 
   const bodyContent = landscape ? (
     <>
       <span className={`${s.title} ${s.titleLandscape} text-clamp-2`}>{title}</span>
-      {meta && <span className={s.meta}>{meta}</span>}
-      {showLandscapeTags && (
-        <div className={s.tagsLine}>
+      {(meta || showLandscapeTags) && (
+        <div className={s.metaLine}>
+          {meta && <span className={s.meta}>{meta}</span>}
           {settings.showScore && hasScore && (
             <span className={s.detailScore}>
               <Star aria-hidden />
@@ -165,17 +169,24 @@ export const FilmCard = memo(function FilmCard({
           {settings.showRemarks && hasRemarks && <span className={s.detailRemarks}>{remarks}</span>}
         </div>
       )}
-      {detailRows.length > 0 && (
-        <dl className={s.detailList}>
-          {detailRows.map(row => (
-            <div className={s.detailRow} key={row.label}>
-              <dt>{row.label}</dt>
-              <dd>{row.value}</dd>
-            </div>
-          ))}
-        </dl>
+      {genreText && (
+        <div className={s.detailRow}>
+          <span className={s.rowLabel}>类型</span>
+          <span className={s.rowValue}>{genreText}</span>
+        </div>
       )}
       {overview && <p className={s.overview}>{overview}</p>}
+      {peopleRows.length > 0 && (
+        <div className={s.peopleRows}>
+          {peopleRows.map(row => (
+            <div className={s.detailRow} key={row.label}>
+              <span className={s.rowLabel}>{row.label}</span>
+              <span className={s.rowValue}>{row.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {source && <div className={s.source}>数据来源 · {source}</div>}
     </>
   ) : (
     <>

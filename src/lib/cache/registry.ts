@@ -184,7 +184,7 @@ export const RESOURCES = {
   }),
   libraryPage: createResource<LibraryPages>({
     name: 'library.page',
-    version: 1,
+    version: 2,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeLibraryKey,
@@ -193,7 +193,7 @@ export const RESOURCES = {
   /** 「最新」时效性强，单独一档：档位是资源级常量，无法按 key 变化。 */
   libraryLatest: createResource<LibraryPages>({
     name: 'library.latest',
-    version: 1,
+    version: 2,
     retention: 'realtime',
     scope: ['memory', 'idb'],
     normalize: normalizeLibraryKey,
