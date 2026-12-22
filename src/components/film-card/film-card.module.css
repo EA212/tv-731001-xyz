@@ -143,12 +143,16 @@
 }
 
 /* ======== 横屏布局（list）：左海报 1 份 : 右详情 2 份；右列高度跟随海报，内容多时内部上下滚动 ======== */
-.layout-landscape .hit {
+.hitLandscape {
   display: grid;
   grid-template-columns: 1fr 2fr;
   gap: var(--gap);
   align-items: stretch;
+  width: 100%;
+  border-radius: var(--radius);
+  transition: transform 0.2s ease;
 }
+.hitLandscape:hover { transform: translateY(-2px); }
 .layout-landscape .poster { grid-column: 1; }
 .layout-landscape .bodyLandscape {
   position: relative;
@@ -173,8 +177,22 @@
   background: color-mix(in srgb, var(--border) 80%, transparent);
 }
 .titleLandscape { font-size: 15px; }
-/* 有收藏按钮时给标题右侧留位，避免被右上角按钮压住 */
-.titleWithFav { padding-right: 40px; }
+/* 标题行：标题按钮在左、收藏按钮在右，同处滚动层内一起随内容上移 */
+.titleRow { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.titleHit {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.titleHit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.favInline { flex: 0 0 auto; display: inline-flex; }
+.favInline > button { width: 30px; height: 30px; }
 
 /* 年份 / 地区 / 源数：圆角胶囊一行；地区用暖色底区分，风格对齐放大镜档案的标签 */
 .pillRow { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -204,10 +222,6 @@
   line-height: 1.55;
   color: var(--text);
 }
-/* 收藏按钮：贴详情列右上角，与标题同一行 */
-.favSlot { position: absolute; top: 0; right: 0; z-index: 2; }
-.favSlot button { width: 34px; height: 34px; }
-
 .detailRow { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; }
 .rowLabel { flex: 0 0 auto; color: var(--text-dim); }
 .rowValue { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
@@ -220,6 +234,6 @@
 
 /* ======== 动画偏好 ======== */
 @media (prefers-reduced-motion: reduce) {
-  .hit { transition: none; }
-  .hit:hover { transform: none; }
+  .hit, .hitLandscape { transition: none; }
+  .hit:hover, .hitLandscape:hover { transform: none; }
 }

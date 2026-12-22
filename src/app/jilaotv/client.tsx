@@ -751,37 +751,52 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           sectionKey={section.key}
           items={initialData[section.field] ?? []}
           onSelect={autoSearch}
-          onZoom={(src, name) =>
+          onZoom={(src, item) => {
+            const name = item.title ?? item.name ?? ''
             setZoomPoster({
               src,
               alt: name,
               name,
-              scene: 'search',
+              scene: 'hot',
+              // 首页榜单数据本身来自 TMDB：用种子直接成档，放大镜与卡片同一份数据，不再按片名重查
+              tmdbSeed: {
+                title: name,
+                year: (item.release_date ?? item.first_air_date ?? '').slice(0, 4),
+                voteAverage: item.vote_average,
+                overview: item.overview ?? '',
+                poster: src
+              },
               context: cloudWatchContext(name, src)
             })
-          }
+          }}
         />
       ))}
 
       {/* 搜索结果 */}
       <section id="search-result-anchor" className="section-container" hidden={!searched}>
         <div className="search-result-head">
-          <div className="section-header">
-            <div className="section-line" />
-            <h2 className="section-title">搜索结果</h2>
-            {streaming && (
-              <span className="stream-progress" role="status">
-                <Loader2 className="spin" /> 继续搜索更多片源
-              </span>
-            )}
-          </div>
-          <div className="search-result-actions">
-            <CardLayoutToggle
-              layout={searchLayout}
-              onToggle={() => setCardLayout('search', nextCardLayout(searchLayout))}
-            />
+          {/* 左：清除搜索 + 动态标题（搜索中标题位显示旋转状态，不再单独占中间一列） */}
+          <div className="search-result-lead">
             <button type="button" className="btn-clear" onClick={clearSearch}>清除搜索 ×</button>
+            <div className="section-header">
+              <div className="section-line" />
+              <h2 className="section-title" role="status">
+                {loading || streaming ? (
+                  <>
+                    <Loader2 className="w-5 h-5 spin" aria-hidden />
+                    正在搜索…
+                  </>
+                ) : (
+                  '搜索结果'
+                )}
+              </h2>
+            </div>
           </div>
+          {/* 右：卡片布局切换 */}
+          <CardLayoutToggle
+            layout={searchLayout}
+            onToggle={() => setCardLayout('search', nextCardLayout(searchLayout))}
+          />
         </div>
         {loading ? (
           <div className="loading-row"><Loader2 className="spin" /></div>

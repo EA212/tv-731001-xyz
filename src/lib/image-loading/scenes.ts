@@ -9,8 +9,8 @@ import type { ImageLoadMode, ImageSource } from './types'
  * 支持独立配置加载策略与图源的场景注册表。
  * 新增场景只需在这里补一条：设置面板与偏好默认值会自动跟随，无需改其他代码。
  */
-export type ImageScene = 'detail' | 'similar' | 'search'
-export type ImageSourceScene = 'detail' | 'similar' | 'search'
+export type ImageScene = 'hot' | 'detail' | 'similar' | 'search'
+export type ImageSourceScene = 'hot' | 'detail' | 'similar' | 'search'
 
 export interface ImageSceneDefinition {
   id: ImageScene
@@ -25,6 +25,7 @@ export interface ImageSceneDefinition {
 }
 
 export const IMAGE_SCENES: readonly ImageSceneDefinition[] = [
+  { id: 'hot', label: '首页榜单', defaultMode: 'direct', defaultSource: 'tmdb', profileSource: true },
   { id: 'detail', label: '影片详情', defaultMode: 'direct', defaultSource: 'vod', profileSource: true },
   { id: 'similar', label: '相似推荐', defaultMode: 'direct', defaultSource: 'tmdb', profileSource: true },
   { id: 'search', label: '搜索结果', defaultMode: 'direct', defaultSource: 'vod', profileSource: true }

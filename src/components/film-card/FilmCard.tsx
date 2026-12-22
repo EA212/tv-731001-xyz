@@ -2,7 +2,7 @@
 
 import { memo } from 'react'
 import { Star } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { ZoomButton } from '../media/ZoomButton'
 import { FavoriteButton } from '../FavoriteButton'
 import { DEFAULT_CARD_SCENE_SETTINGS, type CardSceneSettings } from '../../lib/card-elements'
@@ -121,7 +121,7 @@ export const FilmCard = memo(function FilmCard({
   if (loading) {
     return (
       <div className={rootClassName} aria-hidden>
-        <div className={s.hit}>
+        <div className={landscape ? s.hitLandscape : s.hit}>
           <div className={s.poster}>
             <span className={s.skPoster} />
           </div>
@@ -169,83 +169,108 @@ export const FilmCard = memo(function FilmCard({
     (settings.showMetaArea && areaParts.length > 0) ||
     (settings.showMetaSources && hasSourcesOnMeta)
 
-  const bodyContent = landscape ? (
-    <>
-      <span className={`${s.title} ${s.titleLandscape} text-clamp-2${favoriteContext ? ` ${s.titleWithFav}` : ''}`}>
-        {title}
-      </span>
-      {hasLandscapePills && (
-        <div className={s.pillRow}>
-          {settings.showMetaYear && yearText && <span className={s.pill}>{yearText}</span>}
-          {settings.showMetaArea && areaParts.map(part => (
-            <span className={`${s.pill} ${s.pillRegion}`} key={part}>{part}</span>
-          ))}
-          {settings.showMetaSources && hasSourcesOnMeta && <span className={s.pill}>{sourceCount} 源</span>}
+  // 海报节点：竖版 / 横屏共用同一份结构与角标（评分、源数、备注都留在海报上）
+  const posterNode = (
+    <div className={s.poster}>
+      {poster}
+
+      {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) ? (
+        <div className={s.badgeStack}>
+          {settings.showScore && hasScore && (
+            <span className={s.badgeRating}>
+              <Star aria-hidden />
+              {score!.toFixed(1)}
+            </span>
+          )}
+          {settings.showSourcesOnPoster && hasSources && (
+            <span className={s.badgeSources}>{sourceCount} 源</span>
+          )}
         </div>
+      ) : null}
+
+      {settings.showRemarks && hasRemarks && (
+        <span className={s.remarks}>{remarks}</span>
       )}
-      {genres.length > 0 && (
-        <div className={s.genreRow}>
-          {genres.map(genre => <span className={s.genreTag} key={genre}>{genre}</span>)}
-        </div>
-      )}
-      {overview && <p className={s.overview}>{overview}</p>}
-      {peopleRows.length > 0 && (
-        <div className={s.peopleRows}>
-          {peopleRows.map(row => (
-            <div className={s.detailRow} key={row.label}>
-              <span className={s.rowLabel}>{row.label}</span>
-              <span className={s.rowValue}>{row.value}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      {source && <div className={s.source}>数据来源 · {source}</div>}
-    </>
-  ) : (
-    <>
-      {meta && <span className={s.meta}>{meta}</span>}
-      <span className={`${s.title} text-clamp-2`}>{title}</span>
-    </>
+    </div>
   )
+
+  const zoomButton = settings.showZoom && zoomSrc && onZoom ? <ZoomButton onClick={onZoom} /> : null
+
+  // 竖版：保持原 DOM 与按钮语义不变
+  if (!landscape) {
+    return (
+      <div className={rootClassName}>
+        <button type="button" className={s.hit} onClick={onSelect}>
+          {posterNode}
+          <div className={s.body}>
+            {meta && <span className={s.meta}>{meta}</span>}
+            <span className={`${s.title} text-clamp-2`}>{title}</span>
+          </div>
+        </button>
+        {zoomButton}
+      </div>
+    )
+  }
+
+  // 横屏点击区：点到收藏等内部按钮时不算选中影片
+  const handleSurfaceClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return
+    onSelect?.()
+  }
 
   return (
     <div className={rootClassName}>
-      <button type="button" className={s.hit} onClick={onSelect}>
-        <div className={s.poster}>
-          {poster}
+      <div className={s.hitLandscape} onClick={handleSurfaceClick}>
+        {posterNode}
 
-          {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) ? (
-            <div className={s.badgeStack}>
-              {settings.showScore && hasScore && (
-                <span className={s.badgeRating}>
-                  <Star aria-hidden />
-                  {score!.toFixed(1)}
+        <div className={`${s.body} ${s.bodyLandscape}`}>
+          <div className={s.scroll}>
+            {/* 标题与收藏同一行：都在滚动层内，随内容一起上移，不会固定挡住下面的信息 */}
+            <div className={s.titleRow}>
+              <button
+                type="button"
+                className={`${s.title} ${s.titleLandscape} ${s.titleHit} text-clamp-2`}
+                onClick={onSelect}
+              >
+                {title}
+              </button>
+              {favoriteContext && (
+                <span className={s.favInline}>
+                  <FavoriteButton context={favoriteContext} />
                 </span>
               )}
-              {settings.showSourcesOnPoster && hasSources && (
-                <span className={s.badgeSources}>{sourceCount} 源</span>
-              )}
             </div>
-          ) : null}
-
-          {settings.showRemarks && hasRemarks && (
-            <span className={s.remarks}>{remarks}</span>
-          )}
+            {hasLandscapePills && (
+              <div className={s.pillRow}>
+                {settings.showMetaYear && yearText && <span className={s.pill}>{yearText}</span>}
+                {settings.showMetaArea && areaParts.map(part => (
+                  <span className={`${s.pill} ${s.pillRegion}`} key={part}>{part}</span>
+                ))}
+                {settings.showMetaSources && hasSourcesOnMeta && <span className={s.pill}>{sourceCount} 源</span>}
+              </div>
+            )}
+            {genres.length > 0 && (
+              <div className={s.genreRow}>
+                {genres.map(genre => <span className={s.genreTag} key={genre}>{genre}</span>)}
+              </div>
+            )}
+            {overview && <p className={s.overview}>{overview}</p>}
+            {peopleRows.length > 0 && (
+              <div className={s.peopleRows}>
+                {peopleRows.map(row => (
+                  <div className={s.detailRow} key={row.label}>
+                    <span className={s.rowLabel}>{row.label}</span>
+                    <span className={s.rowValue}>{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {source && <div className={s.source}>数据来源 · {source}</div>}
+          </div>
         </div>
+      </div>
 
-        <Body landscape={landscape}>{bodyContent}</Body>
-      </button>
-
-      {/* 收藏：与标题同一行、贴详情列右上角；独立于卡片点击区，避免按钮嵌套 */}
-      {landscape && favoriteContext && (
-        <div className={s.favSlot}>
-          <FavoriteButton context={favoriteContext} />
-        </div>
-      )}
-
-      {settings.showZoom && zoomSrc && onZoom && (
-        <ZoomButton onClick={onZoom} />
-      )}
+      {zoomButton}
     </div>
   )
 })

@@ -5,9 +5,11 @@ export const FILM_PROFILE_SOURCE_OPTIONS: readonly { value: FilmProfileSource; l
   { value: 'tmdb', label: 'TMDB' }
 ]
 
-export const FILM_PROFILE_SCENES: readonly FilmProfileScene[] = ['detail', 'similar', 'search']
+export const FILM_PROFILE_SCENES: readonly FilmProfileScene[] = ['hot', 'detail', 'similar', 'search']
 
 export const DEFAULT_PROFILE_SOURCES: Record<FilmProfileScene, FilmProfileSource> = {
+  // 首页榜单数据本身来自 TMDB，默认同源，避免卡片标 TMDB 而放大镜却显示采集站
+  hot: 'tmdb',
   detail: 'vod',
   similar: 'vod',
   search: 'vod'

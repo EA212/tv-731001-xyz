@@ -104,6 +104,7 @@ function sanitizeImageSources(raw: Record<string, unknown>): PosterImageSources 
       : {}
   const shared = validSource(raw.posterImageSource)
   return {
+    hot: validSource(stored.hot) ?? shared ?? DEFAULT_IMAGE_SOURCES.hot,
     detail:
       validSource(stored.detail) ??
       shared ??
@@ -126,7 +127,9 @@ function sanitizeLoadModes(raw: Record<string, unknown>): PosterLoadModes {
       : {}
   const legacyShared = validMode(stored.poster)
   for (const scene of IMAGE_SCENES) {
-    const mode = validMode(stored[scene.id]) ?? (scene.id === 'search' ? undefined : legacyShared)
+    const mode =
+      validMode(stored[scene.id]) ??
+      (scene.id === 'detail' || scene.id === 'similar' ? legacyShared : undefined)
     if (mode) modes[scene.id] = mode
   }
   return modes
@@ -151,6 +154,7 @@ function sanitizeImageSizes(raw: Record<string, unknown>): PosterImageSizes {
       ? (raw.posterImageSizes as Record<string, unknown>)
       : {}
   return {
+    hot: validSize(stored.hot) ?? DEFAULT_IMAGE_SIZES.hot,
     detail: validSize(stored.detail) ?? DEFAULT_IMAGE_SIZES.detail,
     similar: validSize(stored.similar) ?? DEFAULT_IMAGE_SIZES.similar,
     search: validSize(stored.search) ?? DEFAULT_IMAGE_SIZES.search

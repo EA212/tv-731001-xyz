@@ -9,7 +9,7 @@ import { FALLBACK } from '../lib/poster'
 import { toStaticImage } from '../lib/tmdb'
 import { FilmCard } from './film-card/FilmCard'
 import { CardLayoutToggle } from './ui/CardLayoutToggle'
-import { setCardLayout, useCardLayout, useCardSettings } from '../lib/prefs'
+import { setCardLayout, useCardLayout, useCardSettings, usePreferences } from '../lib/prefs'
 import { nextCardLayout } from '../lib/card-layout'
 import { plainText } from '../lib/format'
 import { favoriteContextOf } from '../lib/watch-history'
@@ -27,20 +27,23 @@ export const HotCard = memo(function HotCard({
 }: {
   item: MovieItem
   onSelect: (name: string) => void
-  onZoom?: (src: string, name: string) => void
+  onZoom?: (src: string, item: MovieItem) => void
 }) {
   const name = item.title ?? item.name ?? ''
   const year = (item.release_date ?? item.first_air_date ?? '').slice(0, 4)
   const posterSrc = item.poster_path ? toStaticImage(item.poster_path) : ''
   const settings = useCardSettings('hot')
   const layout = useCardLayout('hot')
+  const preferences = usePreferences()
+  // 详情数据源跟随首页榜单自己的设置，与放大镜档案同一口径
+  const sourceLabel = preferences.filmProfileSources.hot === 'vod' ? '采集站' : 'TMDB'
 
   return (
     <FilmCard
       variant="hot"
       layout={layout === 'list' ? 'landscape' : 'portrait'}
       settings={settings}
-      detail={{ overview: item.overview, source: 'TMDB' }}
+      detail={{ overview: item.overview, source: sourceLabel }}
       favoriteContext={cloudWatchContext(name, posterSrc)}
       poster={<Poster src={posterSrc} alt={name} />}
       title={name}
@@ -48,7 +51,7 @@ export const HotCard = memo(function HotCard({
       year={year}
       zoomSrc={posterSrc || undefined}
       onSelect={() => onSelect(name)}
-      onZoom={posterSrc && onZoom ? () => onZoom(posterSrc, name) : undefined}
+      onZoom={posterSrc && onZoom ? () => onZoom(posterSrc, item) : undefined}
     />
   )
 })
@@ -132,7 +135,7 @@ export const HotSection = memo(function HotSection({
   sectionKey: string
   items: MovieItem[]
   onSelect: (name: string) => void
-  onZoom?: (src: string, name: string) => void
+  onZoom?: (src: string, item: MovieItem) => void
 }) {
   const rowRef = useRef<HTMLDivElement>(null)
   const layout = useCardLayout('hot')

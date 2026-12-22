@@ -3,7 +3,7 @@
 export type FilmProfileSource = 'vod' | 'tmdb'
 
 /** 支持独立选择详情数据源的场景，与设置面板分组一一对应。 */
-export type FilmProfileScene = 'detail' | 'similar' | 'search'
+export type FilmProfileScene = 'hot' | 'detail' | 'similar' | 'search'
 
 /** 采集站原始字段（已清洗、限长），由搜索结果按片名聚合而来。 */
 export interface VodFields {

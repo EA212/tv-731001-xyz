@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { setTheme, usePreferences, type ThemePreference } from '../../lib/prefs'
 import { IMAGE_SCENES } from '../../lib/image-loading/scenes'
 import { resetAndReload } from '../../lib/reset'
@@ -25,6 +26,8 @@ export function SettingsPanel() {
   const preferences = usePreferences()
   const uid = useUid()
   const [confirming, setConfirming] = useState(false)
+  const [playbackOpen, setPlaybackOpen] = useState(false)
+  const playbackBodyId = useId()
   const confirmTimer = useRef<number | null>(null)
 
   useEffect(() => () => {
@@ -58,8 +61,21 @@ export function SettingsPanel() {
       />
 
       <div className="panel-section">
-        <div className="panel-label">播放设置</div>
-        <PlaybackSettingsOptions />
+        <button
+          type="button"
+          className="panel-collapse-trigger"
+          aria-expanded={playbackOpen}
+          aria-controls={playbackBodyId}
+          onClick={() => setPlaybackOpen(prev => !prev)}
+        >
+          <span className="panel-label">播放设置</span>
+          <ChevronDown className="panel-collapse-icon" aria-hidden />
+        </button>
+        {playbackOpen && (
+          <div id={playbackBodyId} className="panel-collapse-body">
+            <PlaybackSettingsOptions />
+          </div>
+        )}
       </div>
 
       {IMAGE_SCENES.map(scene => (

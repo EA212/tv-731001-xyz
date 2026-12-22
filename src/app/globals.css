@@ -221,18 +221,8 @@ input { font: inherit; }
   margin-bottom: 20px;
 }
 .search-result-head .section-header { margin-bottom: 0; }
-.search-result-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.stream-progress {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: 12px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-dim);
-  animation: fade-in 0.3s ease;
-}
-.stream-progress .spin { width: 13px; height: 13px; }
+/* 左组：清除搜索在左，动态标题（搜索结果 / 旋转的正在搜索）紧随其后；布局切换独立贴最右 */
+.search-result-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .btn-clear {
   display: inline-flex;
   align-items: center;
