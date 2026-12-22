@@ -580,6 +580,9 @@ input { font: inherit; }
   border-radius: 10px;
   background: var(--surface-2);
 }
+.segmented[data-cols="3"] {
+  grid-template-columns: repeat(3, 1fr);
+}
 .segmented[data-cols="4"] {
   grid-template-columns: repeat(4, 1fr);
 }

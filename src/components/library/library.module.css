@@ -4,7 +4,6 @@
 .layer {
   --gutter: clamp(18px, 4vw, 48px);
   --topbar-h: 56px;
-  --filter-h: 108px;
   --card-min: 152px;
   position: fixed;
   inset: 0;
@@ -74,49 +73,53 @@
   margin: 0 auto;
   padding: 0 var(--gutter) calc(64px + env(safe-area-inset-bottom));
 }
+/* 折叠态只占一行摘要；展开后是分段网格，网格样式复用 globals 的 .segmented。 */
 .filters {
   position: sticky;
   top: var(--topbar-h);
   z-index: 2;
   margin: 0 calc(-1 * var(--gutter));
-  padding: 10px var(--gutter) 2px;
+  padding: 6px var(--gutter);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }
-.chipRow {
+.filterToggle {
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  scrollbar-width: none;
-}
-.chipRow::-webkit-scrollbar { display: none; }
-.rowLabel {
-  flex-shrink: 0;
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  width: 100%;
+  padding: 4px 0;
+  font-size: 13px;
   color: var(--text-dim);
-  writing-mode: horizontal-tb;
+  transition: color 0.2s;
 }
-.chip {
-  flex-shrink: 0;
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 12.5px;
-  color: var(--text-dim);
+.filterToggle:hover { color: var(--text); }
+.filterIcon,
+.filterChevron { flex-shrink: 0; width: 16px; height: 16px; }
+.filterChevron { transition: transform 0.2s; }
+.filterToggle[aria-expanded="true"] .filterChevron { transform: rotate(180deg); }
+.filterSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
-.chip:hover { border-color: var(--accent); color: var(--text); }
-.chip[data-on] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--text);
-  font-weight: 600;
+.filterBody {
+  display: grid;
+  gap: 10px;
+  max-height: min(58vh, 420px);
+  padding: 8px 0 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.filterBody::-webkit-scrollbar { width: 4px; }
+.filterBody::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 80%, transparent);
 }
 
 /* ---------------------------------------------------------------- 4 网格 */
