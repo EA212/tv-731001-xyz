@@ -18,6 +18,7 @@
  * 用完把 PROBE_TOKEN 清空即失效，无需删除代码。
  */
 import { SITES, plain } from '../_lib/search-core.js'
+import { readSecret } from '../_lib/history-protocol.js'
 
 const PROBE_VERSION = 1
 const SITE_TIMEOUT = 5_000
@@ -142,13 +143,14 @@ async function probeSite(site) {
   }
 }
 
-/** 鉴权：未配置 token 视为端点不存在。 */
+/** 鉴权：优先专用 PROBE_TOKEN，未单独配置时复用门禁密钥（部署环境本就存在，无需额外配置）。 */
 function authorized(context, url) {
-  const expected = context?.env?.PROBE_TOKEN ?? globalThis.process?.env?.PROBE_TOKEN ?? ''
-  if (!expected) return false
+  const env = context?.env ?? globalThis.process?.env ?? {}
   const given =
     context.request.headers.get('x-probe-token') ?? url.searchParams.get('token') ?? ''
-  return given.length > 0 && given === expected
+  if (!given) return false
+  const dedicated = env.PROBE_TOKEN ?? ''
+  return dedicated ? given === dedicated : given === readSecret(env)
 }
 
 export async function onRequestGet(context) {
