@@ -1,0 +1,27 @@
+/* 播放设置展开面板：与 FilmDetailPanel 相同的 grid 0fr→1fr 高度自适应展开；内容样式复用全局 .panel */
+
+.panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+}
+.panel.open { grid-template-rows: 1fr; opacity: 1; }
+.clip { overflow: hidden; min-height: 0; }
+.inner { padding-top: 4px; }
+
+.card {
+  margin-top: 8px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+@media (max-width: 520px) {
+  .card { padding: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+}

@@ -112,6 +112,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [showDetail, setShowDetail] = useState(false)
   const [detailExpanded, setDetailExpanded] = useState(false)
   const [similarExpanded, setSimilarExpanded] = useState(false)
+  const [settingsExpanded, setSettingsExpanded] = useState(false)
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null)
   const [currentSource, setCurrentSource] = useState<Source | null>(null)
   const [episodeList, setEpisodeList] = useState<Episode[]>([])
@@ -516,6 +517,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setCurrentGroup(group)
     setDetailExpanded(false)
     setSimilarExpanded(false)
+    setSettingsExpanded(false)
     setShowDetail(true)
     updateParams(p => applyShareParams(p, group.name, group.sources[0]))
 
@@ -632,12 +634,18 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [openDetail, openFilm, preferences.resume])
 
   /**
-   * 相似推荐：展开 TMDB 相似影片面板（不走 AI 策展）。
-   * 与「影片详情」互斥展开，避免两个面板同时撑开详情页。
+   * 相似推荐 / 影片详情 / 播放设置三个展开面板互斥，同一时刻只撑开一个。
    */
   const toggleSimilar = useCallback(() => {
     setSimilarExpanded(v => !v)
     setDetailExpanded(false)
+    setSettingsExpanded(false)
+  }, [])
+
+  const toggleSettings = useCallback(() => {
+    setSettingsExpanded(v => !v)
+    setDetailExpanded(false)
+    setSimilarExpanded(false)
   }, [])
 
   /** 相似卡片点击：按片名回到搜索结果，和手动搜索走同一条路径。 */
@@ -837,6 +845,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         currentUrl={currentUrl}
         similarExpanded={similarExpanded}
         detailExpanded={detailExpanded}
+        settingsExpanded={settingsExpanded}
         loadingDetail={loadingDetail}
         vodPending={loadingDetail}
         episodeList={episodeList}
@@ -844,7 +853,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         onClose={closeDetail}
         onCast={castVideo}
         onToggleSimilar={toggleSimilar}
-        onToggleDetail={() => { setDetailExpanded(v => !v); setSimilarExpanded(false) }}
+        onToggleDetail={() => { setDetailExpanded(v => !v); setSimilarExpanded(false); setSettingsExpanded(false) }}
+        onToggleSettings={toggleSettings}
         onSwitchSource={switchSource}
         onPlayEpisode={playEpisode}
         onSelectSimilar={selectSimilar}
