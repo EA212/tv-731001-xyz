@@ -46,7 +46,8 @@ const ROUTES: Record<string, Route> = {
     methods: ['GET', 'PUT']
   },
   library: { handler: nativeHandlers.library, methods: ['GET'] },
-  'vod-lookup': { handler: nativeHandlers.vodLookup, methods: ['GET'] }
+  'vod-lookup': { handler: nativeHandlers.vodLookup, methods: ['GET'] },
+  probe: { handler: nativeHandlers.probe, methods: ['GET'] }
 }
 
 /**

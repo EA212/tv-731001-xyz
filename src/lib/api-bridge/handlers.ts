@@ -15,6 +15,7 @@ import { onRequestGet as filmSimilarGet } from '../../../cloud-functions/api/fil
 import { onRequestGet as searchStreamGet } from '../../../cloud-functions/api/search-stream.js'
 import { onRequestGet as libraryGet } from '../../../cloud-functions/api/library.js'
 import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-lookup.js'
+import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
 
 import type { CloudContext, CloudHandler } from './types'
 
@@ -28,5 +29,6 @@ export const nativeHandlers = {
   filmSimilar: asHandler(filmSimilarGet),
   searchStream: asHandler(searchStreamGet),
   library: asHandler(libraryGet),
-  vodLookup: asHandler(vodLookupGet)
+  vodLookup: asHandler(vodLookupGet),
+  probe: asHandler(probeGet)
 } as const
