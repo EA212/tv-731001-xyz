@@ -52,22 +52,26 @@ function writeCache(key, data) {
   cache.set(key, { at: Date.now(), data })
 }
 
-/** 还原密钥并发起一次 GET；URL 含 key，绝不写日志。 */
+/** 还原密钥并发起一次 GET；URL 含 key，绝不写日志。失败返回 null（与其他网关同一约定）。 */
 async function request(path, params) {
   const url = new URL(`${BASE}${path}`)
   url.searchParams.set('api_key', deriveKey())
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v))
 
-  const res = await fetch(url.toString(), {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: { accept: 'application/json' }
-  })
-  if (!res.ok) throw new Error(`TMDB ${res.status}`)
-  return res.json()
+  try {
+    const res = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { accept: 'application/json' }
+    })
+    if (!res.ok) return null
+    return await res.json()
+  } catch {
+    return null
+  }
 }
 
 /**
- * 带短期缓存与请求合并的 GET。
+ * 带短期缓存与请求合并的 GET。失败返回 null（不缓存失败结果）。
  * 详情与相似推荐各自都要先查一次同名 /search/movie，合并后同一次查询只出一次外网请求。
  */
 export async function tmdbGet(path, params = {}) {
@@ -80,7 +84,7 @@ export async function tmdbGet(path, params = {}) {
 
   const task = request(path, params)
     .then(data => {
-      writeCache(key, data)
+      if (data !== null) writeCache(key, data)
       return data
     })
     .finally(() => inflight.delete(key))

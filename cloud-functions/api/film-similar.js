@@ -39,6 +39,7 @@ export async function onRequestGet(context) {
 
   try {
     const found = await tmdbGet('/search/movie', { query: name, language: 'zh-CN' })
+    if (!found) return json({ error: 'TMDB 暂时不可用，请稍后重试' }, 502)
     const hit = (found.results ?? [])[0]
     if (!hit) return json({ error: `没有找到「${name}」` }, 404)
 
@@ -46,6 +47,7 @@ export async function onRequestGet(context) {
       language: 'zh-CN',
       page: 1
     })
+    if (!recs) return json({ error: 'TMDB 暂时不可用，请稍后重试' }, 502)
     const films = (recs.results ?? []).slice(0, MAX_ITEMS).map(mapSimilar)
     return json({ query: name, sourceTitle: hit.title, films })
   } catch {

@@ -41,9 +41,16 @@ export async function collectAllSources(env = {}) {
       tmdbGet('/trending/all/day'),
       tmdbGet('/trending/all/week')
     ])
-    out.markets.global = {
-      tmdb_day: makeList(mapTmdb(day?.results)),
-      tmdb_week: makeList(mapTmdb(week?.results))
+    if (day || week) {
+      out.markets.global = {
+        tmdb_day: makeList(mapTmdb(day?.results)),
+        tmdb_week: makeList(mapTmdb(week?.results))
+      }
+    }
+    // 网关失败统一返回 null（不抛错），这里显式判空并标 degraded。
+    if (!day || !week) {
+      out.degraded = true
+      out.notes.push(`tmdb: ${!day ? 'day' : 'week'} 为空`)
     }
   } catch (error) {
     out.degraded = true
