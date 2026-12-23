@@ -16,6 +16,7 @@ import { onRequestGet as searchStreamGet } from '../../../cloud-functions/api/se
 import { onRequestGet as libraryGet } from '../../../cloud-functions/api/library.js'
 import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-lookup.js'
 import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
+import { onRequestGet as rankingsGet } from '../../../cloud-functions/api/rankings.js'
 
 import type { CloudContext, CloudHandler } from './types'
 
@@ -30,5 +31,6 @@ export const nativeHandlers = {
   searchStream: asHandler(searchStreamGet),
   library: asHandler(libraryGet),
   vodLookup: asHandler(vodLookupGet),
-  probe: asHandler(probeGet)
+  probe: asHandler(probeGet),
+  rankings: asHandler(rankingsGet)
 } as const
