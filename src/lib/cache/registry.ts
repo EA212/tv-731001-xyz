@@ -17,6 +17,7 @@ import { createLimiter } from './limiter'
 import { buildTmdbUrl, TMDB_IMG_URL } from '../tmdb'
 import { isBadPic, staticPosterOf } from '../poster'
 import { decodeHistory, type KvEntry } from '../history/codec'
+import { parseRecord, type RecordEnvelope } from '../sync/record'
 import type { FilmSearchResponse } from '../search-query'
 import type { VodLookupResult } from '../vod-lookup'
 import type { FilmDetail } from '../film-detail'
@@ -124,6 +125,24 @@ const historyProvider: Provider<KvEntry[]> = {
 }
 
 /**
+ * 统一信封下行：一次取回该身份的全部个人记录（每类一行，键固定）。
+ * 服务端已按 schema 收敛过，这里只做信封校验，坏条目丢弃而不影响其余。
+ */
+const recordsProvider: Provider<RecordEnvelope<unknown>[]> = {
+  id: 'records',
+  load: async () => {
+    const data = await getJson<{ records?: unknown[] }>('/api/records', {
+      credentials: 'same-origin',
+      headers: { accept: 'application/json' }
+    })
+    const list = Array.isArray(data?.records) ? data.records : []
+    return list
+      .map(parseRecord)
+      .filter((item): item is RecordEnvelope<unknown> => item !== null)
+  }
+}
+
+/**
  * 首批资源。
  *
  * 负缓存只覆盖「上游明确答复无结果」（搜索空列表、采集站无记录、TMDB 无图）；
@@ -207,5 +226,14 @@ export const RESOURCES = {
     scope: ['memory'],
     normalize: normalizeName,
     providers: [historyProvider]
+  }),
+  /** 个人记录下行同样只按会话节流、不落盘：换 UID 必须立刻失效。 */
+  recordsPull: createResource<RecordEnvelope<unknown>[]>({
+    name: 'records.pull',
+    version: 1,
+    retention: 'realtime',
+    scope: ['memory'],
+    normalize: normalizeName,
+    providers: [recordsProvider]
   })
 } as const

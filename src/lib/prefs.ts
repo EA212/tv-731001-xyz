@@ -230,6 +230,19 @@ export const preferencesStore = createStoredState<Preferences>({
   sanitize: sanitizePreferences
 })
 
+/**
+ * 云端回填设置。
+ *
+ * 设置是「整体一份」的语义（不像历史能逐条合并），所以远端更新时整份采用；
+ * 但必须先过 sanitizePreferences——它负责补齐缺失字段、丢弃非法枚举值，
+ * 并把旧 posterSettingsRevision 的结构升级成当前形态，避免远端旧数据把本机设置打花。
+ */
+export function applyRemotePreferences(value: unknown): void {
+  const safe = sanitizePreferences(value)
+  if (!safe) return
+  preferencesStore.set(() => safe)
+}
+
 export function setTheme(theme: ThemePreference): void {
   preferencesStore.set(prev => (prev.theme === theme ? prev : { ...prev, theme }))
 }

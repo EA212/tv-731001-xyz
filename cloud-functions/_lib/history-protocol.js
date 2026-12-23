@@ -14,6 +14,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export const UID_COOKIE = 'uid'
 export const SYNC_COOKIE = 'sl'
+/** 统一记录端点（/api/records）的限流时刻 Cookie，与历史端点分开计时。 */
+export const RECORD_COOKIE = 'sr'
 
 export const UID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 

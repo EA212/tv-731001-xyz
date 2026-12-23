@@ -121,6 +121,36 @@ export const watchHistoryStore = createStoredState<WatchHistoryState>({
 })
 
 /**
+ * 云端回填（统一信封里 history 的 payload 就是 WatchEntry[]，字段完整无损失）。
+ *
+ * 与 mergeRemote 的分工：mergeRemote 来自既有的有损行格式（只有天/分钟，无封面无线路），
+ * 只能"补进度、不覆盖"；这里字段齐全，所以按条取新——同 id 谁晚听谁，
+ * 收藏取并集（任一端收藏过就仍是收藏），与 recordFav 的语义一致。
+ *
+ * 必须先合并再交给 sanitizeHistory：它的按 id 去重发生在排序之前。
+ */
+export function applyRemoteWatchEntries(value: unknown): void {
+  const remote = sanitizeHistory(value)?.entries ?? []
+  if (!remote.length) return
+
+  watchHistoryStore.set(prev => {
+    const merged = new Map<string, WatchEntry>()
+    for (const entry of prev.entries) merged.set(entry.id, entry)
+    for (const entry of remote) {
+      const current = merged.get(entry.id)
+      if (!current) {
+        merged.set(entry.id, entry)
+        continue
+      }
+      const newer = entry.updatedAt >= current.updatedAt ? entry : current
+      const older = newer === entry ? current : entry
+      merged.set(entry.id, { ...newer, fav: newer.fav || older.fav })
+    }
+    return sanitizeHistory({ entries: [...merged.values()] }) ?? prev
+  })
+}
+
+/**
  * 记录/更新一条观看进度。
  * 调用方负责节流（播放器每 5 秒一次），这里只保证状态收敛：
  * 同一部片只留一条、置顶、超量裁剪、片尾自动判定为看完。

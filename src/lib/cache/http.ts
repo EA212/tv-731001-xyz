@@ -20,18 +20,27 @@ export interface HttpInit extends Omit<RequestInit, 'signal'> {
 /** 带上游状态码的错误：让 provider 能区分「没有这部片」与「上游挂了」。 */
 export class HttpError extends Error {
   readonly status: number
+  /** 限流响应（429）给出的等待秒数；没有该字段时 undefined。 */
+  readonly retryAfterSeconds?: number
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfterSeconds?: number) {
     super(message)
     this.name = 'HttpError'
     this.status = status
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
 /** 上游错误体统一带 error 字段，优先把它作为消息，避免把状态码甩给用户。 */
 async function toHttpError(response: Response): Promise<HttpError> {
-  const body = (await response.json().catch(() => null)) as { error?: string } | null
-  return new HttpError(response.status, body?.error || `HTTP ${response.status}`)
+  const body = (await response.json().catch(() => null)) as
+    | { error?: string; retryAfter?: unknown }
+    | null
+  const retryAfter =
+    typeof body?.retryAfter === 'number' && Number.isFinite(body.retryAfter) && body.retryAfter > 0
+      ? body.retryAfter
+      : undefined
+  return new HttpError(response.status, body?.error || `HTTP ${response.status}`, retryAfter)
 }
 
 /**

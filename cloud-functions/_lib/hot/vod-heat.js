@@ -28,8 +28,6 @@ const HEADERS = {
 const PAGE_TIMEOUT_MS = 8000
 /** 整轮采集的硬截止：云函数 maxDuration=60，留足余量给 TMDb/豆瓣。 */
 const SCAN_DEADLINE_MS = 26_000
-/** 这些站忽略 limit，实测每页 20 条。 */
-const PAGE_SIZE = 20
 const DEFAULT_PAGES = 6
 /** RRF 平滑常数，业界常用 60。 */
 const RRF_K = 60
@@ -69,7 +67,6 @@ export function mediaTypeOf(item) {
   if (!label.trim()) return ''
   const isSerial = /(短剧|电视剧|连续剧|美剧|韩剧|日剧|港剧|台剧|泰剧|综艺|动漫|动画|纪录|脱口秀)/.test(label)
   const isFilm = /(电影|影片)/.test(label)
-  if (isSerial && isFilm) return 'tv'
   if (isSerial) return 'tv'
   if (isFilm) return 'movie'
   return ''
@@ -159,7 +156,7 @@ export function mergeHeatLists(listsBySite, { limit = 50 } = {}) {
       const prev = fused.get(name)
       const gain = 1 / (RRF_K + (item.rank || list.length))
       if (!prev) {
-        fused.set(name, { ...item, score: 0, heat: item.heat ?? 0, sources: [item.source || 'vod'], _rrf: gain })
+        fused.set(name, { ...item, heat: item.heat ?? 0, _rrf: gain })
         continue
       }
       prev._rrf += gain
@@ -168,14 +165,13 @@ export function mergeHeatLists(listsBySite, { limit = 50 } = {}) {
       if (!prev.year && item.year) prev.year = item.year
       if (!prev.mediaType && item.mediaType) prev.mediaType = item.mediaType
       if (!prev.id && item.id) prev.id = item.id
-      if (!prev.sources.includes(item.source)) prev.sources.push(item.source)
     }
   }
 
   const ranked = [...fused.values()]
     .sort((a, b) => b._rrf - a._rrf || b.heat - a.heat)
     .slice(0, limit)
-    .map((item, i) => normalizeItem({ ...item, rank: i + 1, source: item.sources?.length > 1 ? 'vod+' : 'vod' }))
+    .map((item, i) => normalizeItem({ ...item, rank: i + 1, source: 'vod' }))
   return ranked
 }
 

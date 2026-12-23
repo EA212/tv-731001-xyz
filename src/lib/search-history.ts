@@ -61,6 +61,22 @@ export const searchHistoryStore = createStoredState<SearchHistoryState>({
   sanitize: sanitizeHistory
 })
 
+/**
+ * 云端回填搜索历史。
+ *
+ * 合并策略是"并集 + 同词取最近"：换设备时两边词表都该留住，
+ * 过期（TTL）与超量由 sanitizeHistory 收敛。
+ * 先合并再净化，因为按词去重发生在排序之前。
+ */
+export function applyRemoteSearchEntries(value: unknown): void {
+  const remote = sanitizeHistory(value)?.entries ?? []
+  if (!remote.length) return
+
+  searchHistoryStore.set(prev =>
+    sanitizeHistory({ entries: [...prev.entries, ...remote] }) ?? prev
+  )
+}
+
 /** 记一次显式搜索：去重置顶、顺手清掉过期项、超量裁剪。 */
 export function recordSearch(term: string): void {
   const clean = normalizeTerm(term)

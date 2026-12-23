@@ -36,3 +36,5 @@ async function handle(request: NextRequest, context: RouteContext): Promise<Resp
 export const GET = handle
 export const POST = handle
 export const PUT = handle
+// /api/records 的「删除我的云端数据」用 DELETE；缺这一行 Next 会在进 dispatch 前就回 405。
+export const DELETE = handle

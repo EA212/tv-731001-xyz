@@ -49,7 +49,16 @@ const ROUTES: Record<string, Route> = {
   'vod-lookup': { handler: nativeHandlers.vodLookup, methods: ['GET'] },
   probe: { handler: nativeHandlers.probe, methods: ['GET'] },
   rankings: { handler: nativeHandlers.rankings, methods: ['GET'] },
-  'hot-refresh': { handler: nativeHandlers['hot-refresh'], methods: ['GET'] }
+  'hot-refresh': { handler: nativeHandlers['hot-refresh'], methods: ['GET'] },
+  records: {
+    handler: ctx => {
+      const { method } = ctx.request
+      if (method === 'PUT') return nativeHandlers.recordsPut(ctx)
+      if (method === 'DELETE') return nativeHandlers.recordsDelete(ctx)
+      return nativeHandlers.recordsGet(ctx)
+    },
+    methods: ['GET', 'PUT', 'DELETE']
+  }
 }
 
 /**

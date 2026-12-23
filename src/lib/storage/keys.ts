@@ -8,7 +8,12 @@ export const STORAGE_KEYS = {
   preferences: 'jltv:preferences:v1',
   watchHistory: 'jltv:watch-history:v1',
   searchHistory: 'jltv:search-history:v1',
-  identity: 'jltv:identity:v1'
+  identity: 'jltv:identity:v1',
+  /**
+   * 统一记录同步的指纹游标：记录「上次与云端一致时」各类数据的哈希。
+   * 它不是个人数据，删掉只会触发一次重传，不会丢内容。
+   */
+  recordsCursor: 'jltv:records-cursor:v1'
 } as const
 
 /** 写入信封的版本号：结构变更时递增，旧数据会被安全丢弃而不是带崩 UI。 */

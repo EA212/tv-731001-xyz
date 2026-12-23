@@ -18,6 +18,11 @@ import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-l
 import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
 import { onRequestGet as rankingsGet } from '../../../cloud-functions/api/rankings.js'
 import { onRequestGet as hotRefreshGet } from '../../../cloud-functions/api/hot-refresh.js'
+import {
+  onRequestGet as recordsGet,
+  onRequestPut as recordsPut,
+  onRequestDelete as recordsDelete
+} from '../../../cloud-functions/api/records.js'
 
 import type { CloudContext, CloudHandler } from './types'
 
@@ -34,5 +39,8 @@ export const nativeHandlers = {
   vodLookup: asHandler(vodLookupGet),
   probe: asHandler(probeGet),
   rankings: asHandler(rankingsGet),
-  'hot-refresh': asHandler(hotRefreshGet)
+  'hot-refresh': asHandler(hotRefreshGet),
+  recordsGet: asHandler(recordsGet),
+  recordsPut: asHandler(recordsPut),
+  recordsDelete: asHandler(recordsDelete)
 } as const

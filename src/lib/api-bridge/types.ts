@@ -18,5 +18,5 @@ export interface CloudContext {
 /** 云函数 handler 的统一签名：同步或异步返回标准 Web Response。 */
 export type CloudHandler = (context: CloudContext) => Response | Promise<Response>
 
-/** 本桥接层关注的 HTTP 方法。 */
-export type HttpMethod = 'GET' | 'POST' | 'PUT'
+/** 本桥接层关注的 HTTP 方法。DELETE 供 /api/records 的「删除我的云端数据」使用。 */
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
