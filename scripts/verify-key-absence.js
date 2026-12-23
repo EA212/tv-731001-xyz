@@ -22,16 +22,18 @@ if (!fs.existsSync(metaPath)) {
 
 const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
 
-// 按长度分组：{ 32: [{ name, fingerprint }], 8: [...] }
+// 按长度分组：{ 32: [{ name, fingerprint, charset }], 8: [...], 43: [...] }
 const byLength = new Map()
 function addKey(name, entry) {
   if (!entry || !entry.fingerprint) return
-  const len = entry.length || (name === 'omdb' ? 8 : 32)
+  const len = entry.length || (name === 'omdb' ? 8 : name === 'trakt' ? 43 : 32)
+  const charset = entry.charset || (name === 'trakt' ? 'alnum' : 'hex')
   if (!byLength.has(len)) byLength.set(len, [])
-  byLength.get(len).push({ name, fingerprint: entry.fingerprint })
+  byLength.get(len).push({ name, fingerprint: entry.fingerprint, charset })
 }
 addKey('tmdb', meta.tmdb)
 addKey('omdb', meta.omdb)
+addKey('trakt', meta.trakt)
 // 兼容旧格式（只有顶层 fingerprint 一层）
 if (byLength.size === 0 && meta.fingerprint) addKey('tmdb', meta)
 if (byLength.size === 0) {
@@ -54,7 +56,10 @@ function sha256(value) {
 }
 
 const matchers = [...byLength.entries()].map(([len, keys]) => ({
-  regex: new RegExp(`[a-f0-9]{${len}}`, 'gi'),
+  // hex 密钥（TMDb/OMDb）大小写不敏感；alnum 密钥（Trakt Client ID）区分大小写，靠指纹精确比对兜底。
+  regex: keys.some(k => k.charset === 'alnum')
+    ? new RegExp(`[A-Za-z0-9]{${len}}`, 'g')
+    : new RegExp(`[a-f0-9]{${len}}`, 'gi'),
   keys
 }))
 
@@ -91,9 +96,12 @@ function walk(dir) {
         const matches = text.match(regex) || []
         candidates += matches.length
         for (const m of matches) {
-          const hash = sha256(m.toLowerCase())
-          if (keys.some(k => k.fingerprint === hash)) {
-            hits.push(`${path.relative(root, full)}  [${keys.find(k => k.fingerprint === hash).name}]`)
+          // hex 密钥指纹按小写存；Trakt 的 Client ID 区分大小写，按原样比。
+          const exact = sha256(m)
+          const lower = sha256(m.toLowerCase())
+          const hit = keys.find(k => k.fingerprint === exact || k.fingerprint === lower)
+          if (hit) {
+            hits.push(`${path.relative(root, full)}  [${hit.name}]`)
             break
           }
         }

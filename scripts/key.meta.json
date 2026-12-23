@@ -9,5 +9,11 @@
     "fingerprint": "61487dcec317e9db42a46b4dbad232951e7a5145ca0f71b0fa8bdf76f989dc91",
     "length": 8,
     "generatedAt": "2026-12-23T07:41:57.724Z"
+  },
+  "trakt": {
+    "fingerprint": "9db00048a6be816d3b0c5afa571a1b34cc6b6ca15979ea0a0af504da6d555404",
+    "length": 43,
+    "charset": "alnum",
+    "generatedAt": "2026-12-23T07:59:39.443Z"
   }
 }

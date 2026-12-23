@@ -12,6 +12,7 @@
     "cache:audit": "node scripts/cache-audit.mjs",
     "key:rotate": "node scripts/generate-key-shares.js",
     "key:rotate:omdb": "node scripts/generate-key-shares.js omdb",
+    "key:rotate:trakt": "node scripts/generate-key-shares.js trakt",
     "key:verify": "node scripts/verify-key-absence.js"
   },
   "dependencies": {

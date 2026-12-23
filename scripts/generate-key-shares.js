@@ -22,26 +22,26 @@ const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
 
-/** 各密钥目标：长度、环境变量名、写入位置。 */
+/** 各密钥目标：长度、字符集、环境变量名、轮换脚本。 */
 const TARGETS = {
-  tmdb: { length: 32, label: 'TMDb', env: 'TMDB_API_KEY', rotateCmd: 'npm run key:rotate' },
-  omdb: { length: 8, label: 'OMDb', env: 'OMDB_API_KEY', rotateCmd: 'npm run key:rotate:omdb' }
+  tmdb: { length: 32, label: 'TMDb', env: 'TMDB_API_KEY', rotateCmd: 'npm run key:rotate', charset: 'hex' },
+  omdb: { length: 8, label: 'OMDb', env: 'OMDB_API_KEY', rotateCmd: 'npm run key:rotate:omdb', charset: 'hex' },
+  trakt: { length: 43, label: 'Trakt', env: 'TRAKT_CLIENT_ID', rotateCmd: 'npm run key:rotate:trakt', charset: 'alnum' }
 }
 
 const argv = process.argv.slice(2)
-const targetName = argv[0] === 'omdb' ? 'omdb' : 'tmdb'
+const targetName = Object.prototype.hasOwnProperty.call(TARGETS, argv[0]) ? argv[0] : 'tmdb'
 const spec = TARGETS[targetName]
 
 // 兼容旧写法：`node scripts/generate-key-shares.js <32位hex>` 仍按 TMDb 处理。
-const rawKey =
-  process.env[spec.env] ||
-  (targetName === 'omdb' ? argv[1] : argv[0] === 'tmdb' ? argv[1] : argv[0]) ||
-  ''
-const key = rawKey.trim().toLowerCase()
+const rawKey = process.env[spec.env] || (Object.prototype.hasOwnProperty.call(TARGETS, argv[0]) ? argv[1] : argv[0]) || ''
+// 十六进制 key 统一小写；Trakt Client ID 区分大小写，原样保留。
+const key = spec.charset === 'hex' ? rawKey.trim().toLowerCase() : rawKey.trim()
 
-if (!new RegExp(`^[a-f0-9]{${spec.length}}$`).test(key)) {
-  console.error(`✗ 需要提供 ${spec.length} 位十六进制的 ${spec.label} API key`)
-  console.error(`  ${spec.env}=xxxxxxxx node scripts/generate-key-shares.js${targetName === 'omdb' ? ' omdb' : ''}`)
+const pattern = spec.charset === 'hex' ? new RegExp(`^[a-f0-9]{${spec.length}}$`) : new RegExp(`^[A-Za-z0-9]{${spec.length}}$`)
+if (!pattern.test(key)) {
+  console.error(`✗ 需要提供 ${spec.length} 位${spec.charset === 'hex' ? '十六进制' : '字母数字'}的 ${spec.label} ${spec.charset === 'hex' ? 'API key' : 'Client ID'}`)
+  console.error(`  ${spec.env}=xxxxxxxx node scripts/generate-key-shares.js${targetName === 'tmdb' ? '' : ' ' + targetName}`)
   process.exit(1)
 }
 
@@ -125,12 +125,18 @@ if (targetName === 'tmdb') {
     '// 与 src/lib/tmdb/share-a.ts、share-b.ts 同源：同一把密钥的两份份额。\n'
   writeShares(path.join(root, 'cloud-functions/_lib/tmdb-shares.js'), serverHeader)
   console.log('✓ 份额已生成：src/lib/tmdb/share-a.ts、share-b.ts、cloud-functions/_lib/tmdb-shares.js')
-} else {
+} else if (targetName === 'omdb') {
   const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
     '// 轮换密钥：OMDB_API_KEY=<新key> npm run key:rotate:omdb\n' +
     '// 仅云函数使用（评分补充），前端不接触；本文件只含随机份额，不含密钥明文。\n'
   writeShares(path.join(root, 'cloud-functions/_lib/omdb-shares.js'), serverHeader)
   console.log('✓ 份额已生成：cloud-functions/_lib/omdb-shares.js')
+} else {
+  const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
+    '// 轮换：TRAKT_CLIENT_ID=<新id> npm run key:rotate:trakt\n' +
+    '// 仅云函数使用（Trakt 公开榜单）；本文件只含随机份额，不含密钥明文；Client ID 区分大小写。\n'
+  writeShares(path.join(root, 'cloud-functions/_lib/trakt-shares.js'), serverHeader)
+  console.log('✓ 份额已生成：cloud-functions/_lib/trakt-shares.js')
 }
 
 // 只保存指纹（sha256），不保存密钥本身，供构建后校验使用
@@ -151,6 +157,7 @@ meta.note = NOTE
 meta[targetName] = {
   fingerprint: crypto.createHash('sha256').update(key).digest('hex'),
   length: keyBytes.length,
+  charset: spec.charset,
   generatedAt: new Date().toISOString()
 }
 fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8')
