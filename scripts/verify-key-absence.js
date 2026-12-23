@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 构建后自检：确认源码与 .next 产物里没有残留明文密钥。
+ * 构建后自检：确认源码与 .next 产物里没有残留明文密钥（TMDb / OMDb）。
  *
- * 做法：从 scripts/key.meta.json 读取密钥的 sha256 指纹（不含密钥本身），
- * 扫描所有文本文件中的 32 位十六进制串，逐个比对指纹。这样既能防止
+ * 做法：从 scripts/key.meta.json 读取各密钥的 sha256 指纹（不含密钥本身），
+ * 按各自的长度扫描所有文本文件中的十六进制串，逐个比对指纹。这样既能防止
  * 有人把明文写回代码，也能防止打包器把两个份额常量折叠成明文。
  *
  * 用法：node scripts/verify-key-absence.js   （已挂在 npm run postbuild）
@@ -20,8 +20,26 @@ if (!fs.existsSync(metaPath)) {
   process.exit(1)
 }
 
-const { fingerprint } = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
-const targets = ['src', 'public', 'scripts', '.next/static']
+const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
+
+// 按长度分组：{ 32: [{ name, fingerprint }], 8: [...] }
+const byLength = new Map()
+function addKey(name, entry) {
+  if (!entry || !entry.fingerprint) return
+  const len = entry.length || (name === 'omdb' ? 8 : 32)
+  if (!byLength.has(len)) byLength.set(len, [])
+  byLength.get(len).push({ name, fingerprint: entry.fingerprint })
+}
+addKey('tmdb', meta.tmdb)
+addKey('omdb', meta.omdb)
+// 兼容旧格式（只有顶层 fingerprint 一层）
+if (byLength.size === 0 && meta.fingerprint) addKey('tmdb', meta)
+if (byLength.size === 0) {
+  console.error('✗ scripts/key.meta.json 里没有可用的指纹，请重新执行密钥份额生成脚本')
+  process.exit(1)
+}
+
+const targets = ['src', 'public', 'scripts', '.next/static', 'cloud-functions']
 const textExt = new Set([
   '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css',
   '.html', '.htm', '.txt', '.map', '.md'
@@ -34,6 +52,11 @@ let candidates = 0
 function sha256(value) {
   return crypto.createHash('sha256').update(value).digest('hex')
 }
+
+const matchers = [...byLength.entries()].map(([len, keys]) => ({
+  regex: new RegExp(`[a-f0-9]{${len}}`, 'gi'),
+  keys
+}))
 
 function walk(dir) {
   let entries
@@ -63,12 +86,16 @@ function walk(dir) {
         continue
       }
       files++
-      const matches = text.match(/[a-f0-9]{32}/gi) || []
-      candidates += matches.length
-      for (const m of matches) {
-        if (sha256(m.toLowerCase()) === fingerprint) {
-          hits.push(path.relative(root, full))
-          break
+      for (const { regex, keys } of matchers) {
+        regex.lastIndex = 0
+        const matches = text.match(regex) || []
+        candidates += matches.length
+        for (const m of matches) {
+          const hash = sha256(m.toLowerCase())
+          if (keys.some(k => k.fingerprint === hash)) {
+            hits.push(`${path.relative(root, full)}  [${keys.find(k => k.fingerprint === hash).name}]`)
+            break
+          }
         }
       }
     }

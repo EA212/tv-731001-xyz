@@ -69,7 +69,8 @@ export async function pgSelect(table, { select = '*', filters = {}, limit = 100,
   try {
     const res = await fetch(url, { headers: headers(cfg), signal: AbortSignal.timeout(10_000) })
     if (!res.ok) return null
-    return res.json()
+    // 必须 await：`return res.json()` 不 await 时，读 body 阶段的超时/断流会逃出 try/catch 直接抛给调用方。
+    return await res.json()
   } catch {
     return null
   }
@@ -139,7 +140,7 @@ export async function pgRpc(fn, params = {}, env) {
       signal: AbortSignal.timeout(10_000)
     })
     if (!res.ok) return null
-    return res.json()
+    return await res.json()
   } catch {
     return null
   }

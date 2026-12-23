@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
- * 生成 TMDB 密钥的两份份额（运行时合成，源码与构建产物中不含明文）。
+ * 生成密钥份额文件（运行时合成，源码与构建产物中不含明文密钥）。
  *
  * 用法：
- *   TMDB_API_KEY=<32位hex> node scripts/generate-key-shares.js
- *   npm run key:rotate
+ *   TMDB_API_KEY=<32位hex> node scripts/generate-key-shares.js          # TMDb（前端 + 云函数）
+ *   OMDB_API_KEY=<8位hex>  node scripts/generate-key-shares.js omdb     # OMDb（仅云函数）
+ *   node scripts/generate-key-shares.js omdb <8位hex>
+ *   node scripts/generate-key-shares.js <32位hex>                      # 旧写法，等价于 TMDb
+ *   npm run key:rotate        /  npm run key:rotate:omdb
  *
  * 原理：
  *   cipher = key XOR mask
@@ -19,11 +22,26 @@ const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
 
-const key = (process.env.TMDB_API_KEY || process.argv[2] || '').trim().toLowerCase()
+/** 各密钥目标：长度、环境变量名、写入位置。 */
+const TARGETS = {
+  tmdb: { length: 32, label: 'TMDb', env: 'TMDB_API_KEY', rotateCmd: 'npm run key:rotate' },
+  omdb: { length: 8, label: 'OMDb', env: 'OMDB_API_KEY', rotateCmd: 'npm run key:rotate:omdb' }
+}
 
-if (!/^[a-f0-9]{32}$/.test(key)) {
-  console.error('✗ 需要提供 32 位十六进制的 API key')
-  console.error('  TMDB_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx node scripts/generate-key-shares.js')
+const argv = process.argv.slice(2)
+const targetName = argv[0] === 'omdb' ? 'omdb' : 'tmdb'
+const spec = TARGETS[targetName]
+
+// 兼容旧写法：`node scripts/generate-key-shares.js <32位hex>` 仍按 TMDb 处理。
+const rawKey =
+  process.env[spec.env] ||
+  (targetName === 'omdb' ? argv[1] : argv[0] === 'tmdb' ? argv[1] : argv[0]) ||
+  ''
+const key = rawKey.trim().toLowerCase()
+
+if (!new RegExp(`^[a-f0-9]{${spec.length}}$`).test(key)) {
+  console.error(`✗ 需要提供 ${spec.length} 位十六进制的 ${spec.label} API key`)
+  console.error(`  ${spec.env}=xxxxxxxx node scripts/generate-key-shares.js${targetName === 'omdb' ? ' omdb' : ''}`)
   process.exit(1)
 }
 
@@ -75,47 +93,67 @@ if (restored !== key) {
 }
 
 const root = path.resolve(__dirname, '..')
-const header = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
-  '// 轮换密钥：TMDB_API_KEY=<新key> npm run key:rotate\n' +
-  '// 本文件只含随机份额，不含密钥明文；单独看本文件无法推导出密钥。\n'
 
-fs.writeFileSync(
-  path.join(root, 'src/lib/tmdb/share-a.ts'),
-  header + `\nexport const SEED_A: number = ${seedA}\n\nexport const SHARE_A: number[] = [\n  ` +
-    shareA.join(', ') + '\n]\n',
-  'utf8'
-)
-fs.writeFileSync(
-  path.join(root, 'src/lib/tmdb/share-b.ts'),
-  header + `\nexport const SEED_B: number = ${seedB}\n\nexport const SHARE_B: number[] = [\n  ` +
-    shareB.join(', ') + '\n]\n',
-  'utf8'
-)
+function writeShares(filePath, header) {
+  fs.writeFileSync(
+    filePath,
+    header +
+      `\nexport const SEED_A = ${seedA}\n\nexport const SHARE_A = [\n  ${shareA.join(', ')}\n]\n\n` +
+      `export const SEED_B = ${seedB}\n\nexport const SHARE_B = [\n  ${shareB.join(', ')}\n]\n`,
+    'utf8'
+  )
+}
 
-// 云函数独占一份同源份额：服务端还原密钥，前端不接触。两份必须同时轮换。
-const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
-  '// 与 src/lib/tmdb/share-a.ts、share-b.ts 同源：同一把密钥的两份份额。\n'
-fs.writeFileSync(
-  path.join(root, 'cloud-functions/_lib/tmdb-shares.js'),
-  serverHeader +
-    `\nexport const SEED_A = ${seedA}\n\nexport const SHARE_A = [\n  ${shareA.join(', ')}\n]\n\n` +
-    `export const SEED_B = ${seedB}\n\nexport const SHARE_B = [\n  ${shareB.join(', ')}\n]\n`,
-  'utf8'
-)
+if (targetName === 'tmdb') {
+  const header = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
+    '// 轮换密钥：TMDB_API_KEY=<新key> npm run key:rotate\n' +
+    '// 本文件只含随机份额，不含密钥明文；单独看本文件无法推导出密钥。\n'
+  fs.writeFileSync(
+    path.join(root, 'src/lib/tmdb/share-a.ts'),
+    header + `\nexport const SEED_A: number = ${seedA}\n\nexport const SHARE_A: number[] = [\n  ` +
+      shareA.join(', ') + '\n]\n',
+    'utf8'
+  )
+  fs.writeFileSync(
+    path.join(root, 'src/lib/tmdb/share-b.ts'),
+    header + `\nexport const SEED_B: number = ${seedB}\n\nexport const SHARE_B: number[] = [\n  ` +
+      shareB.join(', ') + '\n]\n',
+    'utf8'
+  )
+  // 云函数独占一份同源份额：服务端还原密钥，前端不接触。两份必须同时轮换。
+  const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
+    '// 与 src/lib/tmdb/share-a.ts、share-b.ts 同源：同一把密钥的两份份额。\n'
+  writeShares(path.join(root, 'cloud-functions/_lib/tmdb-shares.js'), serverHeader)
+  console.log('✓ 份额已生成：src/lib/tmdb/share-a.ts、share-b.ts、cloud-functions/_lib/tmdb-shares.js')
+} else {
+  const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
+    '// 轮换密钥：OMDB_API_KEY=<新key> npm run key:rotate:omdb\n' +
+    '// 仅云函数使用（评分补充），前端不接触；本文件只含随机份额，不含密钥明文。\n'
+  writeShares(path.join(root, 'cloud-functions/_lib/omdb-shares.js'), serverHeader)
+  console.log('✓ 份额已生成：cloud-functions/_lib/omdb-shares.js')
+}
 
 // 只保存指纹（sha256），不保存密钥本身，供构建后校验使用
-fs.writeFileSync(
-  path.join(root, 'scripts/key.meta.json'),
-  JSON.stringify({
-    fingerprint: crypto.createHash('sha256').update(key).digest('hex'),
-    length: keyBytes.length,
-    generatedAt: new Date().toISOString(),
-    note: '仅用于校验源码与构建产物中是否残留明文密钥，不含密钥本身'
-  }, null, 2) + '\n',
-  'utf8'
-)
-
-console.log('✓ 份额已生成：src/lib/tmdb/share-a.ts、share-b.ts、cloud-functions/_lib/tmdb-shares.js')
+const metaPath = path.join(root, 'scripts/key.meta.json')
+const NOTE = '仅用于校验源码与构建产物中是否残留明文密钥，不含密钥本身'
+let meta = { note: NOTE }
+try {
+  const old = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
+  if (old && old.tmdb) meta = old
+  else if (old && old.fingerprint) {
+    // 旧格式（只有 TMDb 一层）→ 迁移成按目标分组
+    meta = { note: NOTE, tmdb: { fingerprint: old.fingerprint, length: old.length, generatedAt: old.generatedAt } }
+  }
+} catch {
+  // 首次生成
+}
+meta.note = NOTE
+meta[targetName] = {
+  fingerprint: crypto.createHash('sha256').update(key).digest('hex'),
+  length: keyBytes.length,
+  generatedAt: new Date().toISOString()
+}
+fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8')
 console.log('✓ 指纹已保存：scripts/key.meta.json（不含明文）')
 console.log('✓ 自检通过：两份份额可在运行时还原出正确的 key')
-console.log('  记得重新构建发布，并吊销旧 key。')
+console.log(`  记得重新构建发布（${spec.rotateCmd} 轮换旧 key）。`)
