@@ -17,6 +17,7 @@ import { onRequestGet as libraryGet } from '../../../cloud-functions/api/library
 import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-lookup.js'
 import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
 import { onRequestGet as rankingsGet } from '../../../cloud-functions/api/rankings.js'
+import { onRequestGet as hotRefreshGet } from '../../../cloud-functions/api/hot-refresh.js'
 
 import type { CloudContext, CloudHandler } from './types'
 
@@ -32,5 +33,6 @@ export const nativeHandlers = {
   library: asHandler(libraryGet),
   vodLookup: asHandler(vodLookupGet),
   probe: asHandler(probeGet),
-  rankings: asHandler(rankingsGet)
+  rankings: asHandler(rankingsGet),
+  'hot-refresh': asHandler(hotRefreshGet)
 } as const

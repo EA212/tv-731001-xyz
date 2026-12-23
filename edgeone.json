@@ -4,5 +4,14 @@
       "externalNodeModules": ["axios", "openai"],
       "maxDuration": 60
     }
-  }
+  },
+  "schedules": [
+    {
+      "name": "daily-hot-refresh",
+      "cron": "0 4 * * *",
+      "path": "/api/hot-refresh",
+      "method": "GET",
+      "timezone": "Asia/Shanghai"
+    }
+  ]
 }

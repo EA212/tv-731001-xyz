@@ -58,29 +58,44 @@ export async function doubanHot(type, { tag = '热门', limit = 20 } = {}) {
  * 经 RSSHub 的豆瓣榜单（可选增强）。
  * 需要可达的 RSSHub 实例；官方公共实例在部分网络不可达。
  */
+/**
+ * RSSHub 实例回退列表：显式配置 > 国内/香港可达实例 > 官方公共实例。
+ * 前两个已由用户实测可访问。
+ */
+const RSSHUB_BASES = [
+  'https://rsshub.liumingye.cn',
+  'https://rsshub.umzzz.com',
+  'https://rsshub.app'
+]
+
 export async function doubanRanking(route, { limit = 30, mediaType = 'movie' } = {}, env = {}) {
-  const base = (env ?? globalThis.process?.env ?? {}).RSSHUB_BASE || 'https://rsshub.app'
-  try {
-    const res = await fetch(`${base}${route}.json`, {
-      signal: AbortSignal.timeout(12_000),
-      headers: { accept: 'application/json' }
-    })
-    if (!res.ok) return null
-    const data = await res.json()
-    const items = Array.isArray(data?.items) ? data.items : []
-    if (!items.length) return null
-    return items.slice(0, limit).map((it, i) => ({
-      rank: i + 1,
-      id: '',
-      title: String(it?.title ?? '').replace(/\s+/g, ' ').trim(),
-      mediaType,
-      year: '',
-      poster: '',
-      score: 0,
-      source: DOUBAN_SOURCE,
-      url: it?.url ?? ''
-    })).filter(it => it.title)
-  } catch {
-    return null
+  const explicit = (env ?? globalThis.process?.env ?? {}).RSSHUB_BASE
+  const bases = explicit ? [explicit, ...RSSHUB_BASES] : RSSHUB_BASES
+
+  for (const base of bases) {
+    try {
+      const res = await fetch(`${base}${route}.json`, {
+        signal: AbortSignal.timeout(12_000),
+        headers: { accept: 'application/json' }
+      })
+      if (!res.ok) continue
+      const data = await res.json()
+      const items = Array.isArray(data?.items) ? data.items : []
+      if (!items.length) continue
+      return items.slice(0, limit).map((it, i) => ({
+        rank: i + 1,
+        id: '',
+        title: String(it?.title ?? '').replace(/\s+/g, ' ').trim(),
+        mediaType,
+        year: '',
+        poster: '',
+        score: 0,
+        source: DOUBAN_SOURCE,
+        url: it?.url ?? ''
+      })).filter(it => it.title)
+    } catch {
+      // 换下一个实例
+    }
   }
+  return null
 }

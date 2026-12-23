@@ -38,6 +38,23 @@ function headers(cfg) {
 }
 
 /**
+ * 过滤条件 → PostgREST 查询参数。
+ * 值可以是标量（eq）、数组（in）或 { op, value }（gte / lt / like 等）。
+ */
+function setFilters(searchParams, filters = {}) {
+  for (const [column, raw] of Object.entries(filters)) {
+    if (raw === undefined || raw === null) continue
+    if (Array.isArray(raw)) {
+      searchParams.set(column, `in.(${raw.map(v => String(v).replace(/[(),]/g, '')).join(',')})`)
+    } else if (typeof raw === 'object') {
+      searchParams.set(column, `${raw.op ?? 'eq'}.${raw.value}`)
+    } else {
+      searchParams.set(column, `eq.${raw}`)
+    }
+  }
+}
+
+/**
  * 查询若干行。filters 形如 { key: value }，转成 ?key=eq.value。
  * @returns {Promise<Array|null>} 失败返回 null
  */
@@ -46,7 +63,7 @@ export async function pgSelect(table, { select = '*', filters = {}, limit = 100,
   if (!cfg.ready) return null
   const url = new URL(`${cfg.url}/${table}`)
   url.searchParams.set('select', select)
-  for (const [k, v] of Object.entries(filters)) url.searchParams.set(k, `eq.${v}`)
+  setFilters(url.searchParams, filters)
   if (limit) url.searchParams.set('limit', String(limit))
   if (order) url.searchParams.set('order', order)
   try {
@@ -78,6 +95,27 @@ export async function pgInsert(table, rows, { onConflict } = {}, env) {
       method: 'POST',
       headers: h,
       body: JSON.stringify(rows),
+      signal: AbortSignal.timeout(10_000)
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 删除若干行。必须给出至少一个过滤条件，空条件一律拒绝（防误删全表）。
+ * @returns {Promise<boolean>} 是否删除成功
+ */
+export async function pgDelete(table, filters = {}, env) {
+  const cfg = pgEnv(env)
+  if (!cfg.ready || Object.keys(filters).length === 0) return false
+  try {
+    const url = new URL(`${cfg.url}/${table}`)
+    setFilters(url.searchParams, filters)
+    const res = await fetch(url, {
+      method: 'DELETE',
+      headers: { ...headers(cfg), Prefer: 'return=minimal' },
       signal: AbortSignal.timeout(10_000)
     })
     return res.ok
