@@ -27,9 +27,13 @@ import {
 } from './card-elements'
 import {
   DEFAULT_CARD_LAYOUTS,
+  DEFAULT_HOT_SECTION_LAYOUTS,
+  HOT_SECTION_KEYS,
   isCardLayout,
   type CardLayout,
-  type CardLayouts
+  type CardLayouts,
+  type HotSectionKey,
+  type HotSectionLayouts
 } from './card-layout'
 
 export type { ImageSource } from './image-loading/types'
@@ -71,6 +75,8 @@ export interface Preferences {
   cardElements: CardElementsSettings
   /** 各场景卡片的布局：grid 原网格 / list 横屏单列，默认 grid。 */
   cardLayouts: CardLayouts
+  /** 首页四个榜单各自的卡片布局：每个榜单独立，默认 grid。 */
+  hotSectionLayouts: HotSectionLayouts
   posterSettingsRevision: number
 }
 
@@ -85,6 +91,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   filmProfileSources: { ...DEFAULT_PROFILE_SOURCES },
   cardElements: DEFAULT_CARD_ELEMENTS,
   cardLayouts: DEFAULT_CARD_LAYOUTS,
+  hotSectionLayouts: DEFAULT_HOT_SECTION_LAYOUTS,
   posterSettingsRevision: POSTER_SETTINGS_REVISION
 }
 
@@ -196,6 +203,23 @@ function sanitizeCardLayouts(raw: Record<string, unknown>): CardLayouts {
   return next
 }
 
+/**
+ * 首页四个榜单的布局：只认合法值；旧版本只有一个全局 cardLayouts.hot，
+ * 缺字段时用它当初始值，升级后保持用户原来的观感。
+ */
+function sanitizeHotSectionLayouts(raw: Record<string, unknown>, legacyHot: CardLayout): HotSectionLayouts {
+  const stored =
+    raw.hotSectionLayouts && typeof raw.hotSectionLayouts === 'object'
+      ? (raw.hotSectionLayouts as Record<string, unknown>)
+      : {}
+  const next = { ...DEFAULT_HOT_SECTION_LAYOUTS }
+  for (const key of HOT_SECTION_KEYS) {
+    const value = stored[key]
+    next[key] = isCardLayout(value) ? value : legacyHot
+  }
+  return next
+}
+
 function sanitizePreferences(value: unknown): Preferences | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
@@ -205,6 +229,7 @@ function sanitizePreferences(value: unknown): Preferences | null {
   const sources = sanitizeImageSources(raw)
   // 相似推荐的封面本就由 TMDB 列表响应带回，默认不再为一张图去查采集站。
   if (revision < POSTER_SETTINGS_REVISION) sources.similar = 'tmdb'
+  const cardLayouts = sanitizeCardLayouts(raw)
   return {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : DEFAULT_PREFERENCES.theme,
     resume: typeof raw.resume === 'boolean' ? raw.resume : DEFAULT_PREFERENCES.resume,
@@ -218,7 +243,8 @@ function sanitizePreferences(value: unknown): Preferences | null {
     posterImageSizes: sanitizeImageSizes(raw),
     filmProfileSources: sanitizeProfileSources(raw),
     cardElements: sanitizeCardElements(raw),
-    cardLayouts: sanitizeCardLayouts(raw),
+    cardLayouts,
+    hotSectionLayouts: sanitizeHotSectionLayouts(raw, cardLayouts.hot),
     posterSettingsRevision: POSTER_SETTINGS_REVISION
   }
 }
@@ -312,6 +338,15 @@ export function setCardLayout(scene: CardScene, layout: CardLayout): void {
   )
 }
 
+/** 只改首页某一个榜单的卡片布局，同页其它榜单不受影响。 */
+export function setHotSectionLayout(section: HotSectionKey, layout: CardLayout): void {
+  preferencesStore.set(prev =>
+    prev.hotSectionLayouts[section] === layout
+      ? prev
+      : { ...prev, hotSectionLayouts: { ...prev.hotSectionLayouts, [section]: layout } }
+  )
+}
+
 export function resetPreferences(): void {
   preferencesStore.reset()
 }
@@ -332,5 +367,11 @@ export function useCardSettings(scene: CardScene): CardSceneSettings {
 /** 只订阅单个场景的卡片布局；其它场景或偏好变化不会触发重渲染。 */
 export function useCardLayout(scene: CardScene): CardLayout {
   const selector = useCallback((state: Preferences) => state.cardLayouts[scene], [scene])
+  return useStoredSelector(preferencesStore, selector)
+}
+
+/** 只订阅首页某一个榜单的卡片布局；同页其它榜单或偏好变化不会触发重渲染。 */
+export function useHotSectionLayout(section: HotSectionKey): CardLayout {
+  const selector = useCallback((state: Preferences) => state.hotSectionLayouts[section], [section])
   return useStoredSelector(preferencesStore, selector)
 }

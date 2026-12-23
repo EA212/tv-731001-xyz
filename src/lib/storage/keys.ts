@@ -8,6 +8,8 @@ export const STORAGE_KEYS = {
   preferences: 'jltv:preferences:v1',
   watchHistory: 'jltv:watch-history:v1',
   searchHistory: 'jltv:search-history:v1',
+  /** 点击行为记录：站内点击内参（点击率监控）的本地主存。 */
+  clickLog: 'jltv:click-log:v1',
   identity: 'jltv:identity:v1',
   /**
    * 统一记录同步的指纹游标：记录「上次与云端一致时」各类数据的哈希。

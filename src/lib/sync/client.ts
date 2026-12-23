@@ -63,6 +63,7 @@ function collectChanges(kinds: readonly RecordKind[]): Pending[] {
     const io = kindIO(kind)
     if (!io) continue
     const payload = io.read()
+    if (io.skipWhenEmpty && Array.isArray(payload) && payload.length === 0) continue
     const hash = hashValue(payload)
     if (hash === lastSyncedHash(kind)) continue
     out.push({ envelope: wrapRecord(kind, payload, Date.now()), hash })

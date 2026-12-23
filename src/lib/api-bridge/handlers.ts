@@ -18,6 +18,15 @@ import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-l
 import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
 import { onRequestGet as rankingsGet } from '../../../cloud-functions/api/rankings.js'
 import { onRequestGet as hotRefreshGet } from '../../../cloud-functions/api/hot-refresh.js'
+import { onRequestGet as clicksSummaryGet } from '../../../cloud-functions/api/clicks-summary.js'
+import { onRequestGet as expoBriefGet } from '../../../cloud-functions/api/expo-brief.js'
+import { onRequestGet as expoRadarGet } from '../../../cloud-functions/api/expo-radar.js'
+import { onRequestGet as expoTonightGet } from '../../../cloud-functions/api/expo-tonight.js'
+import { onRequestGet as expoRatingsGet } from '../../../cloud-functions/api/expo-ratings.js'
+import { onRequestGet as expoOnDemandGet } from '../../../cloud-functions/api/expo-ondemand.js'
+import { onRequestGet as expoProfileGet } from '../../../cloud-functions/api/expo-profile.js'
+import { onRequestGet as expoCollectionGet } from '../../../cloud-functions/api/expo-collection.js'
+import { onRequestGet as expoGemsGet } from '../../../cloud-functions/api/expo-gems.js'
 import {
   onRequestGet as recordsGet,
   onRequestPut as recordsPut,
@@ -40,6 +49,15 @@ export const nativeHandlers = {
   probe: asHandler(probeGet),
   rankings: asHandler(rankingsGet),
   'hot-refresh': asHandler(hotRefreshGet),
+  clicksSummary: asHandler(clicksSummaryGet),
+  expoBrief: asHandler(expoBriefGet),
+  expoRadar: asHandler(expoRadarGet),
+  expoTonight: asHandler(expoTonightGet),
+  expoRatings: asHandler(expoRatingsGet),
+  expoOnDemand: asHandler(expoOnDemandGet),
+  expoProfile: asHandler(expoProfileGet),
+  expoCollection: asHandler(expoCollectionGet),
+  expoGems: asHandler(expoGemsGet),
   recordsGet: asHandler(recordsGet),
   recordsPut: asHandler(recordsPut),
   recordsDelete: asHandler(recordsDelete)

@@ -9,8 +9,9 @@ import { FALLBACK } from '../lib/poster'
 import { toStaticImage } from '../lib/tmdb'
 import { FilmCard } from './film-card/FilmCard'
 import { CardLayoutToggle } from './ui/CardLayoutToggle'
-import { setCardLayout, useCardLayout, useCardSettings, usePreferences } from '../lib/prefs'
-import { nextCardLayout } from '../lib/card-layout'
+import { setHotSectionLayout, useCardLayout, useCardSettings, useHotSectionLayout, usePreferences } from '../lib/prefs'
+import { nextCardLayout, type CardLayout, type HotSectionKey } from '../lib/card-layout'
+import { useScrollAnchor } from '../lib/use-scroll-anchor'
 import { plainText } from '../lib/format'
 import { favoriteContextOf } from '../lib/watch-history'
 import { cloudWatchContext } from './media/FilmZoomLightbox'
@@ -22,10 +23,13 @@ import type { Group, MovieItem } from '../lib/types'
 /** 首页榜单卡（variant="hot"）。 */
 export const HotCard = memo(function HotCard({
   item,
+  layout,
   onSelect,
   onZoom
 }: {
   item: MovieItem
+  /** 所属榜单的布局：由 HotSection 按各自榜单传入，卡片本身不读全局偏好。 */
+  layout: CardLayout
   onSelect: (name: string) => void
   onZoom?: (src: string, item: MovieItem) => void
 }) {
@@ -33,7 +37,6 @@ export const HotCard = memo(function HotCard({
   const year = (item.release_date ?? item.first_air_date ?? '').slice(0, 4)
   const posterSrc = item.poster_path ? toStaticImage(item.poster_path) : ''
   const settings = useCardSettings('hot')
-  const layout = useCardLayout('hot')
   const preferences = usePreferences()
   // 详情数据源跟随首页榜单自己的设置，与放大镜档案同一口径
   const sourceLabel = preferences.filmProfileSources.hot === 'vod' ? '采集站' : 'TMDB'
@@ -115,9 +118,15 @@ export const ResultCard = memo(function ResultCard({
   )
 })
 
-function SkeletonRow() {
+function SkeletonRow({ layout }: { layout: CardLayout }) {
   return Array.from({ length: 8 }, (_, i) => (
-    <FilmCard key={i} variant="hot" title="" loading />
+    <FilmCard
+      key={i}
+      variant="hot"
+      layout={layout === 'list' ? 'landscape' : 'portrait'}
+      title=""
+      loading
+    />
   ))
 }
 
@@ -132,13 +141,16 @@ export const HotSection = memo(function HotSection({
 }: {
   title: string
   icon: LucideIcon
-  sectionKey: string
+  sectionKey: HotSectionKey
   items: MovieItem[]
   onSelect: (name: string) => void
   onZoom?: (src: string, item: MovieItem) => void
 }) {
   const rowRef = useRef<HTMLDivElement>(null)
-  const layout = useCardLayout('hot')
+  // 每个榜单独立记忆布局：点「电影榜」的切换只改电影榜，同页其它榜单保持原样
+  const layout = useHotSectionLayout(sectionKey)
+  // 切换前后把本榜单的标题行钉在视口原位，卡片占位变高变矮都不跳
+  const { ref: sectionRef, capture: captureAnchor } = useScrollAnchor<HTMLElement>()
 
   const scroll = (direction: 'prev' | 'next') => {
     const row = rowRef.current
@@ -148,8 +160,13 @@ export const HotSection = memo(function HotSection({
     row.scrollBy({ left: direction === 'prev' ? -amount : amount, behavior: 'smooth' })
   }
 
+  const toggleLayout = () => {
+    captureAnchor()
+    setHotSectionLayout(sectionKey, nextCardLayout(layout))
+  }
+
   return (
-    <section className="section-container">
+    <section className="section-container" data-section={sectionKey} ref={sectionRef}>
       <div className="section-header">
         <div className="section-line" />
         <h2 className="section-title">
@@ -157,10 +174,7 @@ export const HotSection = memo(function HotSection({
         </h2>
         {items.length > 0 && (
           <div className="hot-row-nav">
-            <CardLayoutToggle
-              layout={layout}
-              onToggle={() => setCardLayout('hot', nextCardLayout(layout))}
-            />
+            <CardLayoutToggle layout={layout} onToggle={toggleLayout} />
             <button type="button" className="nav-btn" aria-label="向左" onClick={() => scroll('prev')}>
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -170,10 +184,12 @@ export const HotSection = memo(function HotSection({
           </div>
         )}
       </div>
-      <div className="hot-row" data-section={sectionKey} ref={rowRef}>
+      <div className="hot-row" data-section={sectionKey} data-layout={layout} ref={rowRef}>
         {items.length > 0
-          ? items.map(item => <HotCard key={item.id} item={item} onSelect={onSelect} onZoom={onZoom} />)
-          : <SkeletonRow />}
+          ? items.map(item => (
+              <HotCard key={item.id} item={item} layout={layout} onSelect={onSelect} onZoom={onZoom} />
+            ))
+          : <SkeletonRow layout={layout} />}
       </div>
     </section>
   )

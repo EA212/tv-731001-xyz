@@ -50,6 +50,15 @@ const ROUTES: Record<string, Route> = {
   probe: { handler: nativeHandlers.probe, methods: ['GET'] },
   rankings: { handler: nativeHandlers.rankings, methods: ['GET'] },
   'hot-refresh': { handler: nativeHandlers['hot-refresh'], methods: ['GET'] },
+  'clicks-summary': { handler: nativeHandlers.clicksSummary, methods: ['GET'] },
+  'expo-brief': { handler: nativeHandlers.expoBrief, methods: ['GET'] },
+  'expo-radar': { handler: nativeHandlers.expoRadar, methods: ['GET'] },
+  'expo-tonight': { handler: nativeHandlers.expoTonight, methods: ['GET'] },
+  'expo-ratings': { handler: nativeHandlers.expoRatings, methods: ['GET'] },
+  'expo-ondemand': { handler: nativeHandlers.expoOnDemand, methods: ['GET'] },
+  'expo-profile': { handler: nativeHandlers.expoProfile, methods: ['GET'] },
+  'expo-collection': { handler: nativeHandlers.expoCollection, methods: ['GET'] },
+  'expo-gems': { handler: nativeHandlers.expoGems, methods: ['GET'] },
   records: {
     handler: ctx => {
       const { method } = ctx.request

@@ -37,7 +37,8 @@ const RULES = [
     dirs: ['src'],
     pattern: /\b\d[\d_]*\s*\*\s*(?:60_?000|1_?000|3_?600_?000|86_?400_?000)\b/,
     // search-history 的 7 天是「用户数据保留期」，不是缓存 TTL：它必须留在本地，不走缓存层。
-    allow: ['lib/cache/policy.ts', 'lib/cache/http.ts', 'lib/cache/store/', 'lib/search-history.ts'],
+    // click-log 的 10 分钟是「同一目标点击去重窗口」，与 /api/records 对 clicks 的节流同口径，也不是缓存 TTL。
+    allow: ['lib/cache/policy.ts', 'lib/cache/http.ts', 'lib/cache/store/', 'lib/search-history.ts', 'lib/click-log.ts'],
     message: 'TTL 只能选档位；时长常量只允许出现在 policy.ts / http.ts / store/'
   },
   {

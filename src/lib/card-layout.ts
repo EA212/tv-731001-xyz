@@ -16,6 +16,23 @@ export const DEFAULT_CARD_LAYOUTS: CardLayouts = {
   library: 'grid'
 }
 
+/**
+ * 首页四个榜单：卡片布局按榜单各自记忆，点某个榜单的切换按钮只改它自己，
+ * 不会把同页其它榜单一起改掉。
+ */
+export const HOT_SECTION_KEYS = ['movie', 'tv', 'cn', 'krjp'] as const
+
+export type HotSectionKey = (typeof HOT_SECTION_KEYS)[number]
+
+export type HotSectionLayouts = Record<HotSectionKey, CardLayout>
+
+export const DEFAULT_HOT_SECTION_LAYOUTS: HotSectionLayouts = {
+  movie: 'grid',
+  tv: 'grid',
+  cn: 'grid',
+  krjp: 'grid'
+}
+
 export function isCardLayout(value: unknown): value is CardLayout {
   return value === 'grid' || value === 'list'
 }

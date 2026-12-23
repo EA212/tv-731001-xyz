@@ -1,15 +1,22 @@
-/* 机佬片库样式：1 层 / 2 顶栏 / 3 筛选 / 4 网格 / 5 状态 / 6 响应式 */
+/* 机佬片库样式：1 层 / 2 底部旋钮栏 / 3 筛选 / 4 网格 / 5 状态 / 6 响应式 */
 
 /* ---------------------------------------------------------------- 1 层 */
 .layer {
   --gutter: clamp(18px, 4vw, 48px);
-  --topbar-h: 56px;
+  --dock-h: 58px;
   --card-min: 152px;
   position: fixed;
   inset: 0;
   z-index: 90;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* 纵向滚动交还给浏览器，横向拖动留给旋钮手势 */
+  touch-action: pan-y;
+  /* 片库内是 App 式操作区：不选中文字、不触发图片原生拖拽，
+     否则在文案/海报上起手拖动会被浏览器判成选字或拖图，直接 pointercancel 掉手势 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   background: var(--bg);
   opacity: 0;
   visibility: hidden;
@@ -17,6 +24,14 @@
   transition: opacity 0.26s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s;
 }
 .layer[data-open='true'] { opacity: 1; visibility: visible; transform: none; }
+/* 往右拧过「退出」：整层向右滑走（写在 data-open 之后，同优先级时覆盖它） */
+.layer[data-leaving='right'] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(min(22vw, 150px));
+}
+.layer img { -webkit-user-drag: none; }
+.layer[data-dragging='true'] { cursor: grabbing; }
 
 .ambient {
   position: fixed;
@@ -27,43 +42,230 @@
     radial-gradient(42% 34% at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
 }
 
-/* ---------------------------------------------------------------- 2 顶栏 */
-/* 顶栏随内容滚走；常驻页头的是下面的筛选栏。 */
-.topbar {
-  position: relative;
-  z-index: 3;
+/* ---------------------------------------------------------------- 2 底部悬浮旋钮栏（旋钮 + 调频刻度 + 按住确认） */
+/* 悬浮胶囊式底栏：左「退出」、中间当前版块、右边「机佬影展」及后续栏目。
+   底色用实底（主题 surface：深色 #1a1a1a / 浅色白）——不靠半透明 + 模糊做主底色，
+   避免部分手机浏览器上透明失效、底下内容透出来和旋钮糊在一起。
+   往上滑（往下读）时半收缩 + 半沉出屏幕底部 + 半透明，把空间还给内容；
+   回滑、回到顶部、碰底栏或切换版块时再滑回来恢复原状。 */
+.dock {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 6;
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: var(--topbar-h);
-  padding: 0 var(--gutter);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(16px);
+  justify-content: center;
+  height: var(--dock-h);
+  padding: 0 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.26);
+  transition:
+    height 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.26s ease,
+    background-color 0.26s ease;
 }
-.back {
+.dock[data-collapsed='true'] {
+  --dock-h: 42px;
+  /* 半透明：先给实底兜底，支持 color-mix 的浏览器再叠一层 72% 底色 */
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  /* 下沉 20px：胶囊有一截沉出屏幕底边，内容整体偏上一点，标题/图标仍完整可见、不被底边裁掉 */
+  padding-bottom: 8px;
+  transform: translateY(20px);
+  opacity: 0.76;
+}
+.dock[data-collapsed='true'] .dialWrap { height: calc(var(--dock-h) - 8px); }
+.dock[data-collapsed='true'] .dialItem { font-size: 17px; letter-spacing: 0.08em; padding-bottom: 6px; }
+.dock[data-collapsed='true'] .dialIcon { width: 14px; height: 14px; }
+.dock[data-collapsed='true'] .dialMark { bottom: 0; }
+.dialWrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  height: var(--dock-h);
+  transition: height 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* 调频窗口：两侧渐隐，越靠边越朦胧 */
+.dialViewport {
+  position: relative;
+  width: min(100%, 520px);
+  height: 100%;
+  overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+}
+.dial {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+/* 旋钮上的每一项：绝对居中，位置 / 角度 / 缩放 / 虚化全由行内样式按 pos 连续计算 */
+.dialItem {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  flex-shrink: 0;
+  padding: 4px 2px 10px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  color: var(--text);
+  white-space: nowrap;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity, filter;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer;
+  transition: font-size 0.26s ease, padding 0.26s ease;
+}
+.layer[data-dragging='true'] .dialItem { cursor: grabbing; }
+.dialIcon { flex-shrink: 0; width: 17px; height: 17px; transition: width 0.26s ease, height 0.26s ease; }
+.dialItem[data-active] .dialIcon { color: var(--accent); }
+.dialItem[data-kind='exit'] .dialLabel { letter-spacing: 0.16em; }
+.dialLabel { display: inline-block; }
+/* 正中项脚下的一小段红色指示条 */
+.dialMark {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  transform-origin: 50% 50%;
+}
+.count {
+  position: absolute;
+  top: 50%;
+  right: 18px;
+  transform: translateY(-50%);
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* 栏顶刻度尺：像收音机调频刻度一样随旋钮（或拖动时的跟手偏移）滚动，正中一根红色指针 */
+.scale {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 9px;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 26%, #000 74%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 26%, #000 74%, transparent);
+}
+.scaleTicks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--text-dim) 0 1px,
+    transparent 1px 9px
+  );
+  opacity: 0.55;
+  background-size: 9px 5px;
+  background-repeat: repeat-x;
+  background-position: 0 top;
+  transition: background-position-x 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* 拖动时刻度线实时跟手，不要过渡；松手没到阈值再平滑弹回 */
+.layer[data-dragging='true'] .scaleTicks { transition: none; }
+.scaleNeedle {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+/* 按住确认：底栏上方浮出的提示胶囊 + 顶边红色进度线（沿用顶部「继续下拉」那条红线的视觉） */
+.holdHint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 28px);
   padding: 8px 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: 13px;
-  transition: border-color 0.2s, color 0.2s;
-}
-.back:hover { border-color: var(--accent); color: var(--accent); }
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
   white-space: nowrap;
+  pointer-events: none;
+  animation: hold-hint-in 0.18s ease-out both;
 }
-.count { margin-left: auto; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+@keyframes hold-hint-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.96); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.holdDot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+.holdText { min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.holdCancel { flex-shrink: 0; font-size: 11px; color: var(--text-dim); }
+.holdBar {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.dock[data-holding='true'] .holdBar { opacity: 1; }
+.dock[data-holding='true'] .scaleTicks { opacity: 0.2; }
+.holdBar > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  transform-origin: center;
+  transform: scaleX(0);
+  transition: transform 0.06s linear;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dock[data-holding='true'] .holdDot { animation: hold-dot 0.9s ease-in-out infinite; }
+}
+@keyframes hold-dot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.6); opacity: 0.55; }
+}
 
 /* ---------------------------------------------------------------- 3 筛选 */
 .main {
@@ -71,7 +273,93 @@
   z-index: 1;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 0 var(--gutter) calc(64px + env(safe-area-inset-bottom));
+  /* 底部留出悬浮旋钮栏的高度 + 底边距，最后一行内容不会被栏压住 */
+  padding: 0 var(--gutter) calc(var(--dock-h) + 58px + env(safe-area-inset-bottom));
+}
+/* 每次只渲染当前版块这一页：一屏一页，不把两页并排塞进同一个视口（避免两页挤在一屏互相干涉）。
+   切版块时新页面只从对应一侧轻滑 30px 淡入，像旋钮落挡后换上的下一屏。 */
+.viewport { position: relative; overflow-x: clip; overflow-y: visible; }
+.page { min-width: 0; }
+.page[data-enter='1'] { animation: page-in-right 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.page[data-enter='-1'] { animation: page-in-left 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes page-in-right {
+  from { opacity: 0; transform: translate3d(30px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes page-in-left {
+  from { opacity: 0; transform: translate3d(-30px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page[data-enter] { animation: none; }
+}
+
+/* ---------------------------------------------------------------- 3.5 机佬影展（策展预告） */
+.expo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100svh - var(--dock-h) - 140px);
+  padding: 20px 0 56px;
+  text-align: center;
+}
+.expoReel {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 32px;
+  border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
+  border-radius: 50%;
+  color: var(--accent);
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 68%);
+  box-shadow:
+    0 0 0 10px color-mix(in srgb, var(--accent) 5%, transparent),
+    0 0 60px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.expoReel::before {
+  content: '';
+  position: absolute;
+  inset: -13px;
+  border: 1px dashed color-mix(in srgb, var(--text-dim) 34%, transparent);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .expoReel::before { animation: expo-reel 36s linear infinite; }
+}
+@keyframes expo-reel { to { transform: rotate(360deg); } }
+.expoKicker {
+  margin: 0 0 14px;
+  font-size: 12px;
+  letter-spacing: 0.34em;
+  color: var(--accent);
+}
+.expoTitle {
+  margin: 0 0 16px;
+  font-size: clamp(28px, 4.4vw, 44px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+}
+.expoDesc {
+  max-width: 27em;
+  margin: 0 0 28px;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1.85;
+}
+.expoHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
 }
 /* 折叠态只占一行摘要；展开后是分段网格，网格样式复用 globals 的 .segmented。
    背景必须不透明：展开时下方的卡片会从半透明底色里透出来。
@@ -169,17 +457,25 @@
 
 /* ---------------------------------------------------------------- 6 响应式 */
 @media (max-width: 768px) {
-  .layer { --topbar-h: 52px; --card-min: 104px; }
+  .layer { --dock-h: 52px; --card-min: 104px; }
   .grid { gap: 18px 10px; margin-top: 16px; }
   .chip { padding: 6px 12px; font-size: 12px; }
+  .dialItem { gap: 6px; padding: 4px 2px 9px; font-size: 18px; letter-spacing: 0.08em; }
+  .dialIcon { width: 15px; height: 15px; }
+  .dock[data-collapsed='true'] { --dock-h: 38px; padding-bottom: 7px; transform: translateY(17px); }
+  .dock[data-collapsed='true'] .dialWrap { height: calc(var(--dock-h) - 7px); }
+  .dock[data-collapsed='true'] .dialItem { font-size: 15px; letter-spacing: 0.06em; padding-bottom: 5px; }
+  .dock[data-collapsed='true'] .dialIcon { width: 13px; height: 13px; }
+  .holdHint { padding: 7px 12px; font-size: 12px; gap: 7px; }
+}
+
+@media (max-width: 640px) {
+  .count { display: none; }
 }
 
 @media (max-width: 420px) {
   .layer { --gutter: 14px; }
-  .topbar { gap: 8px; }
-  .back { width: 34px; height: 34px; padding: 0; justify-content: center; }
-  .backLabel { display: none; }
-  .brand { font-size: 12px; letter-spacing: 0.04em; }
-  .count { display: none; }
+  .expoReel { width: 78px; height: 78px; margin-bottom: 26px; }
+  .expoDesc { font-size: 13px; }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
 }

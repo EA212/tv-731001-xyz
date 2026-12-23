@@ -10,6 +10,7 @@
  * 也不在这里做业务规则：去重、TTL、条数上限一律回到各 store 的 applyRemote*，
  * 用它们原有的 sanitize 收敛，保证校验逻辑只有一个出处。
  */
+import { applyRemoteClicks, clickLogStore } from '../click-log'
 import { applyRemotePreferences, preferencesStore } from '../prefs'
 import { applyRemoteSearchEntries, searchHistoryStore } from '../search-history'
 import { applyRemoteWatchEntries, watchHistoryStore } from '../watch-history'
@@ -17,9 +18,10 @@ import type { RecordKind } from './record'
 
 /**
  * 已经接线的类别。
+ * clicks 是点击行为记录，与 history/search 共用同一套信封与节流。
  * 'taste' 留空：口味画像还没实现，不提前占位写假数据。
  */
-export const SYNCED_KINDS = ['history', 'settings', 'search'] as const
+export const SYNCED_KINDS = ['history', 'settings', 'search', 'clicks'] as const
 
 export type SyncedKind = (typeof SYNCED_KINDS)[number]
 
@@ -30,6 +32,12 @@ interface KindIO {
   apply: (value: unknown) => void
   /** 订阅本地变化，供同步层防抖上传。 */
   subscribe: (listener: () => void) => () => void
+  /**
+   * 本地是空数组时不上传。
+   * 点击记录用它：新设备首开不能先写一条空记录白占 10 分钟节流窗口，
+   * 否则刚进站前 10 分钟内的真实点击会被服务端 429 挡在门外。
+   */
+  skipWhenEmpty?: boolean
 }
 
 const KIND_IO: Record<SyncedKind, KindIO> = {
@@ -47,6 +55,12 @@ const KIND_IO: Record<SyncedKind, KindIO> = {
     read: () => searchHistoryStore.get().entries,
     apply: applyRemoteSearchEntries,
     subscribe: searchHistoryStore.subscribe
+  },
+  clicks: {
+    read: () => clickLogStore.get().entries,
+    apply: applyRemoteClicks,
+    subscribe: clickLogStore.subscribe,
+    skipWhenEmpty: true
   }
 }
 

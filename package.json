@@ -13,7 +13,8 @@
     "key:rotate": "node scripts/generate-key-shares.js",
     "key:rotate:omdb": "node scripts/generate-key-shares.js omdb",
     "key:rotate:trakt": "node scripts/generate-key-shares.js trakt",
-    "key:verify": "node scripts/verify-key-absence.js"
+    "key:verify": "node scripts/verify-key-absence.js",
+    "build:imdb": "node scripts/build-imdb-top.mjs"
   },
   "dependencies": {
     "@edgeone/pages-blob": "^0.0.21",

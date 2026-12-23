@@ -23,6 +23,18 @@ import type { VodLookupResult } from '../vod-lookup'
 import type { FilmDetail } from '../film-detail'
 import type { SimilarResult } from '../film-similar'
 import type { LibraryPage, LibraryPages } from '../library'
+import { parseClickSummaryKey, type ClickSummary } from '../click-stats'
+import type {
+  ExpoBrief,
+  ExpoCollection,
+  ExpoGems,
+  ExpoOnDemand,
+  ExpoProfile,
+  ExpoRadar,
+  ExpoRatings,
+  ExpoTonight,
+  ImdbTop
+} from '../expo'
 
 /** 相似推荐一次要 12 张图、封面补查一次扫多站：限并发，避免瞬间打满上游与浏览器连接。 */
 const tmdbLimit = createLimiter(4)
@@ -148,6 +160,75 @@ const recordsProvider: Provider<RecordEnvelope<unknown>[]> = {
  * 负缓存只覆盖「上游明确答复无结果」（搜索空列表、采集站无记录、TMDB 无图）；
  * 4xx/5xx 一律按错误处理、不写负缓存——把瞬时故障缓存成「确无结果」比多打一次请求更糟。
  */
+/**
+ * 点击内参聚合：站内点击内参（点击率监控）读端。
+ * 键为 kind|days|limit（见 click-stats.ts），命中 hot 档缓存；失败按缓存层统一降级，不特殊处理。
+ */
+const clickSummaryProvider: Provider<ClickSummary> = {
+  id: 'click-summary',
+  load: async key => {
+    const { kind, days, limit } = parseClickSummaryKey(key)
+    const params = new URLSearchParams({ days: String(days), limit: String(limit) })
+    if (kind) params.set('kind', kind)
+    return getJson<ClickSummary>(`/api/clicks-summary?${params}`, {
+      headers: { accept: 'application/json' }
+    })
+  }
+}
+
+/* ---------------------------------------------------------------- 机佬影展各栏目 */
+
+const JSON_ACCEPT = { headers: { accept: 'application/json' } } as const
+
+const expoBriefProvider: Provider<ExpoBrief> = {
+  id: 'expo-brief',
+  load: () => getJson<ExpoBrief>('/api/expo-brief', JSON_ACCEPT)
+}
+
+const expoRadarProvider: Provider<ExpoRadar> = {
+  id: 'expo-radar',
+  load: key => {
+    const days = Number.parseInt(key.replace(/[^\d]/g, ''), 10) || 14
+    return getJson<ExpoRadar>(`/api/expo-radar?days=${Math.min(30, Math.max(7, days))}`, JSON_ACCEPT)
+  }
+}
+
+const expoTonightProvider: Provider<ExpoTonight> = {
+  id: 'expo-tonight',
+  load: () => getJson<ExpoTonight>('/api/expo-tonight', JSON_ACCEPT)
+}
+
+const expoRatingsProvider: Provider<ExpoRatings> = {
+  id: 'expo-ratings',
+  load: () => getJson<ExpoRatings>('/api/expo-ratings', JSON_ACCEPT)
+}
+
+const expoOnDemandProvider: Provider<ExpoOnDemand> = {
+  id: 'expo-ondemand',
+  load: () => getJson<ExpoOnDemand>('/api/expo-ondemand', JSON_ACCEPT)
+}
+
+const expoProfileProvider: Provider<ExpoProfile> = {
+  id: 'expo-profile',
+  load: () => getJson<ExpoProfile>('/api/expo-profile', JSON_ACCEPT)
+}
+
+const expoCollectionProvider: Provider<ExpoCollection> = {
+  id: 'expo-collection',
+  load: () => getJson<ExpoCollection>('/api/expo-collection', JSON_ACCEPT)
+}
+
+const expoGemsProvider: Provider<ExpoGems> = {
+  id: 'expo-gems',
+  load: () => getJson<ExpoGems>('/api/expo-gems', JSON_ACCEPT)
+}
+
+/** B3 IMDb 影史榜：scripts/build-imdb-top.mjs 离线产出的静态 JSON（不是实时接口）。 */
+const imdbTopProvider: Provider<ImdbTop> = {
+  id: 'imdb-top',
+  load: () => getJson<ImdbTop>('/static-data/imdb-top.json', JSON_ACCEPT)
+}
+
 export const RESOURCES = {
   searchFilm: createResource<FilmSearchResponse>({
     name: 'search.film',
@@ -235,5 +316,95 @@ export const RESOURCES = {
     scope: ['memory'],
     normalize: normalizeName,
     providers: [recordsProvider]
+  }),
+  /** 点击内参聚合（/api/clicks-summary）：按目标汇总 clicks / 独立设备数，给点击内参榜用。 */
+  clicksSummary: createResource<ClickSummary>({
+    name: 'clicks.summary',
+    version: 1,
+    retention: 'hot',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [clickSummaryProvider]
+  }),
+  /** A1 今日风向：当日快照里的多源热榜 + 跨榜交叉焦点。 */
+  expoBrief: createResource<ExpoBrief>({
+    name: 'expo.brief',
+    version: 1,
+    retention: 'hot',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoBriefProvider]
+  }),
+  /** A2 榜单雷达：基于 hot_snapshot 历史的名次变化与月榜。 */
+  expoRadar: createResource<ExpoRadar>({
+    name: 'expo.radar',
+    version: 1,
+    retention: 'hot',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoRadarProvider]
+  }),
+  /** A3 今晚播出：TVmaze 排期 + Trakt 期待榜 + TMDb 在播。 */
+  expoTonight: createResource<ExpoTonight>({
+    name: 'expo.tonight',
+    version: 1,
+    retention: 'hot',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoTonightProvider]
+  }),
+  /** B1 四个世界四种分数：TMDb / 豆瓣 / OMDb 多站评分对照（OMDb 限额，warm 档缓存一天）。 */
+  expoRatings: createResource<ExpoRatings>({
+    name: 'expo.ratings',
+    version: 1,
+    retention: 'warm',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoRatingsProvider]
+  }),
+  /** B2 可播热度周报：采集站片库的线路数 / 更新进度 / 长期热度。 */
+  expoOnDemand: createResource<ExpoOnDemand>({
+    name: 'expo.ondemand',
+    version: 1,
+    retention: 'hot',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoOnDemandProvider]
+  }),
+  /** C1 人物特稿：今日热门主创的人物小传与片单。 */
+  expoProfile: createResource<ExpoProfile>({
+    name: 'expo.profile',
+    version: 1,
+    retention: 'hot',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoProfileProvider]
+  }),
+  /** C2 系列片补完计划：今日热门里的系列片时间线。 */
+  expoCollection: createResource<ExpoCollection>({
+    name: 'expo.collection',
+    version: 1,
+    retention: 'warm',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoCollectionProvider]
+  }),
+  /** C3 冷门佳片抢救室：每日轮换母题的高分低票片单。 */
+  expoGems: createResource<ExpoGems>({
+    name: 'expo.gems',
+    version: 1,
+    retention: 'hot',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [expoGemsProvider]
+  }),
+  /** B3 IMDb 影史榜：离线静态数据，warm 档缓存。 */
+  imdbTop: createResource<ImdbTop>({
+    name: 'imdb.top',
+    version: 1,
+    retention: 'warm',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [imdbTopProvider]
   })
 } as const

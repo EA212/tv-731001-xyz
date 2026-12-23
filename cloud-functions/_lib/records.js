@@ -10,27 +10,30 @@
  */
 
 import { pgInsert, pgSelect, pgDelete } from './pg.js'
+import { MAX_CLICK_ENTRIES, sanitizeClickEntries } from './clicks.js'
 
-export const RECORD_KINDS = ['history', 'settings', 'search', 'taste']
+export const RECORD_KINDS = ['history', 'settings', 'search', 'clicks', 'taste']
 export const RECORD_SCHEMA_VERSION = 1
 export const SELF = 'self'
 
 /** 单次 PUT 的字节上限，与 /api/history 同档。 */
 export const MAX_RECORDS_BYTES = 64 * 1024
 /** 每个 kind 的条数与字段长度上限。 */
-export const RECORD_LIMITS = { history: 200, search: 20, settings: 1, taste: 256 }
+export const RECORD_LIMITS = { history: 200, search: 20, clicks: MAX_CLICK_ENTRIES, settings: 1, taste: 256 }
 const MAX_TEXT = 200
 const MAX_SETTINGS_BYTES = 12 * 1024
 
 /**
  * 服务端自己的节流口径（客户端的参数不可信，这里才是最终裁决）。
  * 历史在播放中高频变更，与 /api/history 同档压到 10 分钟；
+ * 点击采集与历史同档压到 10 分钟，防止刷榜；
  * 设置与搜索词是用户显式操作，60 秒足够，且要保住「换设备马上能拿到」。
  */
 export const RECORD_MIN_INTERVAL_MS = {
   history: 10 * 60 * 1000,
   settings: 60 * 1000,
   search: 60 * 1000,
+  clicks: 10 * 60 * 1000,
   taste: 10 * 60 * 1000
 }
 
@@ -125,6 +128,10 @@ export function sanitizePayload(kind, payload) {
     entries.sort((a, b) => b.at - a.at)
     return entries
   }
+
+  // 点击采集：每台设备存自己最近的一小段点击（上限 120 条），跨设备统计在聚合接口里按目标汇总。
+  // kind 枚举、上限、去重窗口与字段护栏全部复用共享契约 _lib/clicks.js（与前端 click-log 同源）。
+  if (kind === 'clicks') return sanitizeClickEntries(payload)
 
   if (kind === 'settings' || kind === 'taste') {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null

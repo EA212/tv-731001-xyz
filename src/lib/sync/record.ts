@@ -17,6 +17,7 @@
  * - history  → WatchEntry[]        （含 fav 标志位，收藏视图由它过滤得出）
  * - settings → Preferences
  * - search   → SearchEntry[]
+ * - clicks   → ClickEntry[]          （点击行为记录，仅作站内点击率内参）
  * - taste    → Record<string, number>（预留：口味画像算法未落地）
  */
 
@@ -29,9 +30,9 @@
  *
  * 'taste' 是给口味画像预留的槽位：等画像算法落地再接进来，不提前建表也不提前写假数据。
  */
-export type RecordKind = 'history' | 'settings' | 'search' | 'taste'
+export type RecordKind = 'history' | 'settings' | 'search' | 'clicks' | 'taste'
 
-export const RECORD_KINDS: readonly RecordKind[] = ['history', 'settings', 'search', 'taste']
+export const RECORD_KINDS: readonly RecordKind[] = ['history', 'settings', 'search', 'clicks', 'taste']
 
 /** 每个 kind 一行，id 固定。 */
 const SELF = 'self'

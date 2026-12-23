@@ -26,6 +26,7 @@ import type { ShareTarget } from '../../lib/deeplink'
 import { filmTitle } from '../../lib/document-title'
 import { useDocumentTitle } from '../../lib/use-document-title'
 import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
+import { DEFAULT_LIBRARY_SECTION, resolveLibrarySection } from '../../components/library/sections'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
 import { CardLayoutToggle } from '../../components/ui/CardLayoutToggle'
 import { BuildStamp } from '../../components/BuildStamp'
@@ -39,7 +40,9 @@ import { useBodyScrollLock } from '../../lib/use-body-scroll-lock'
 import { useAutoPlayNext } from '../../lib/use-autoplay-next'
 import { setCardLayout, useCardLayout, usePreferences } from '../../lib/prefs'
 import { nextCardLayout } from '../../lib/card-layout'
+import { useScrollAnchor } from '../../lib/use-scroll-anchor'
 import { ensureUid } from '../../lib/identity'
+import { recordClick } from '../../lib/click-log'
 import { startRecordSync } from '../../lib/sync/client'
 import { recordSearch } from '../../lib/search-history'
 import {
@@ -78,6 +81,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const [bootShare] = useState(() => readShareTarget(new URLSearchParams(searchParams.toString())))
   // 片库与详情正交：lib=1 即片库在场，详情由 d 叠加在上层（z-index 更高），互不否决。
   const libOpen = searchParams.get('lib') === '1'
+  // 片库里的版块（机佬片库 / 机佬影展 …）：sec 只认清单内的 id，默认版块不写参。
+  const libSection = resolveLibrarySection(searchParams.get('sec'))
   const libQuery: LibraryQuery = {
     type: searchParams.get('type') ?? 'latest',
     year: searchParams.get('year') ?? '',
@@ -97,6 +102,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const preferences = usePreferences()
   const isDark = preferences.theme === 'dark'
   const searchLayout = useCardLayout('search')
+  // 搜索结果切换卡片布局时把标题行钉在视口原位，结果列表变高变矮都不跳
+  const { ref: searchSectionRef, capture: captureSearchAnchor } = useScrollAnchor<HTMLElement>()
   const [menu, setMenu] = useState<'settings' | 'user' | null>(null)
 
   const [showDetail, setShowDetail] = useState(false)
@@ -374,6 +381,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       p.set('q', kw)
       clearShareParams(p)
       p.delete('lib')
+      p.delete('sec')
       p.delete('type')
       p.delete('year')
       p.delete('area')
@@ -417,17 +425,30 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setMenu(null)
   }, [autoSearch])
 
+  /** 影展里点片：记一次搜索意图，关掉片库并在首页发起片名搜索（doSearch 会清掉 lib / sec 参数）。 */
+  const openFromExpo = useCallback((name: string) => {
+    recordSearch(name)
+    autoSearch(name)
+  }, [autoSearch])
+
   // 进入片库即切换上下文：URL 只表达片库筛选，不带搜索词，也不带上一步的详情线索。
   const openLibrary = useCallback(() => updateParams(p => {
     clearShareParams(p)
     p.delete('q')
+    p.delete('sec')
     p.set('lib', '1')
   }), [updateParams])
   // 顶栏浮层打开时只让浮层自己滚动，不把滑动交给进入片库的全局手势。
   usePullToContinue(openLibrary, !libOpen && !showDetail && !menu && !zoomPoster, pullHint)
   const closeLibrary = useCallback(() => updateParams(p => {
-    p.delete('lib'); p.delete('type'); p.delete('year'); p.delete('area'); p.delete('pg')
+    p.delete('lib'); p.delete('sec'); p.delete('type'); p.delete('year'); p.delete('area'); p.delete('pg')
     clearShareParams(p)
+  }), [updateParams])
+  /** 旋钮切版块：写 sec；回到默认版块时删参，URL 保持干净。 */
+  const setLibrarySection = useCallback((id: string) => updateParams(p => {
+    p.set('lib', '1')
+    if (id === DEFAULT_LIBRARY_SECTION) p.delete('sec')
+    else p.set('sec', id)
   }), [updateParams])
   /** 筛选写回 URL：默认值直接删参，保证分享链接短且干净。 */
   const setLibraryQuery = useCallback((patch: Partial<LibraryQuery>) => updateParams(p => {
@@ -504,6 +525,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [switchSource, updateParams])
 
   const openDetail = useCallback((group: Group, resume?: ResumeHint) => {
+    // 点击内参采集：与观看历史同一套 records 信封同步，服务端 10 分钟节流
+    recordClick('film', group.name)
     setMenu(null)
     seedPoster(group.name, 'vod', group.pic)
     setCurrentGroup(group)
@@ -595,6 +618,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       return
     }
 
+    // 没有线路的片不进 openDetail，这里补记一次影片点击
+    recordClick('film', film.name)
     setCurrentGroup({ name: film.name, pic: film.pic, sources: [] })
     setShowDetail(true)
     updateParams(p => applyShareParams(p, film.name))
@@ -648,6 +673,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     updateParams(p => {
       clearShareParams(p)
       p.delete('lib')
+      p.delete('sec')
       p.delete('type')
       p.delete('year')
       p.delete('area')
@@ -776,7 +802,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       ))}
 
       {/* 搜索结果 */}
-      <section id="search-result-anchor" className="section-container" hidden={!searched}>
+      <section id="search-result-anchor" className="section-container" hidden={!searched} ref={searchSectionRef}>
         <div className="search-result-head">
           {/* 左：清除搜索 + 动态标题（搜索中标题位显示旋转状态，不再单独占中间一列） */}
           <div className="search-result-lead">
@@ -798,7 +824,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           {/* 右：卡片布局切换 */}
           <CardLayoutToggle
             layout={searchLayout}
-            onToggle={() => setCardLayout('search', nextCardLayout(searchLayout))}
+            onToggle={() => {
+              captureSearchAnchor()
+              setCardLayout('search', nextCardLayout(searchLayout))
+            }}
           />
         </div>
         {loading ? (
@@ -841,14 +870,14 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         )}
       </section>
 
+      {/* 到底再下滑：进入机佬片库（提示在上，页尾署名与来源声明在下） */}
+      <PullHint side="bottom" hintRef={pullHint} label="继续下滑，进入机佬片库" />
+
       <footer className="footer">
         <div>机佬TV 改编 爱吃王哥呆阿龟头 原创</div>
         <div className="footer-sub">片源与海报来自公开影视资料库</div>
         <BuildStamp />
       </footer>
-
-      {/* 到底再下滑：进入机佬片库 */}
-      <PullHint side="bottom" hintRef={pullHint} label="继续下滑，进入机佬片库" />
 
       {/* 播放详情页 */}
       <DetailOverlay
@@ -876,10 +905,13 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       {libLoaded && (
         <LibraryView
           open={libOpen}
+          section={libSection}
           query={libQuery}
           onClose={closeLibrary}
+          onSection={setLibrarySection}
           onQuery={setLibraryQuery}
           onSelect={openFilm}
+          onOpenFilm={openFromExpo}
         />
       )}
 

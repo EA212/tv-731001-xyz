@@ -58,7 +58,7 @@ export function DetailOverlay({
   onSelectSimilar
 }: Props) {
   return (
-    <div className={`${s.overlay} ${open ? s.active : ''}`} aria-hidden={!open}>
+    <div className={`${s.overlay} ${open ? s.active : ''}`} data-detail-layer data-open={open} aria-hidden={!open}>
       <button type="button" className={s.closeBtn} onClick={onClose} aria-label="关闭">
         <X className="w-6 h-6" />
       </button>
