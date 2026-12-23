@@ -1,11 +1,10 @@
 /**
  * 豆瓣榜单数据源。
  *
- * 两条通路，按可用性排序：
+ * 两条通路：
  * 1. doubanHot —— 豆瓣自有 JSON 接口（movie.douban.com/j/search_subjects），
  *    无需第三方实例，带封面/评分/豆瓣 id，当前环境可达，作为主用。
- * 2. doubanRanking —— 经 RSSHub 的榜单（实时热门/口碑榜），需要可达的 RSSHub 实例；
- *    实例基址用环境变量 RSSHUB_BASE 指定（默认官方公共实例，生产建议自建）。
+ * 2. doubanRanking —— 经 RSSHub 的榜单；当前搁置（豆瓣上游已 404），collect 不调用。
  *
  * 豆瓣无官方公开 API，这里只做「榜单排序 + 片名 + 封面/评分」的内部聚合展示，
  * 不二次分发原始内容。
@@ -55,12 +54,9 @@ export async function doubanHot(type, { tag = '热门', limit = 20 } = {}) {
 }
 
 /**
- * 经 RSSHub 的豆瓣榜单（可选增强）。
- * 需要可达的 RSSHub 实例；官方公共实例在部分网络不可达。
- */
-/**
+ * 经 RSSHub 的豆瓣榜单（可选增强）。当前**未接入 collect**（2026-12 实测：豆瓣上游
+ * subject_collection 接口 404，RSSHub 的 /douban/list/:type 路由虽有但取不到数据），先搁置。
  * RSSHub 实例回退列表：显式配置 > 国内/香港可达实例 > 官方公共实例。
- * 前两个已由用户实测可访问。
  */
 const RSSHUB_BASES = [
   'https://rsshub.liumingye.cn',

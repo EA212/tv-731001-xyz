@@ -9,7 +9,7 @@
  */
 
 import { tmdbGet, IMG_BASE } from '../tmdb.js'
-import { doubanHot, doubanRanking } from '../douban.js'
+import { doubanHot } from '../douban.js'
 import { makeList, makeSnapshotPayload } from './types.js'
 import { collectVodHeat, HEAT_SITE_KEYS, TOTAL_HEAT_SITE_KEYS } from './vod-heat.js'
 
@@ -59,15 +59,13 @@ export async function collectAllSources(env = {}) {
     ])
     if (hotMovies) cn.douban_movie_hot = makeList(hotMovies)
     if (hotTvs) cn.douban_tv_hot = makeList(hotTvs)
+    if (!hotMovies || !hotTvs) {
+      out.degraded = true
+      out.notes.push(`douban: ${!hotMovies ? 'movie' : 'tv'} 热门为空`)
+    }
   } catch (error) {
     out.degraded = true
     out.notes.push(`douban: ${String(error?.message ?? error)}`)
-  }
-  try {
-    const weeklyBest = await doubanRanking('/douban/list/movie_weekly_best', { limit: 20, mediaType: 'movie' }, env)
-    if (weeklyBest) cn.douban_weekly_best = makeList(weeklyBest)
-  } catch (error) {
-    out.notes.push(`douban-weekly: ${String(error?.message ?? error)}`)
   }
   if (Object.keys(cn).length) out.markets.cn = cn
 
@@ -81,8 +79,12 @@ export async function collectAllSources(env = {}) {
       pages: Number(env.VOD_HEAT_PAGES) || undefined
     })
     if (Object.keys(vod).length) out.markets.short = { ...vod }
-    else out.notes.push('vod-heat: 无可用热度数据')
+    else {
+      out.degraded = true
+      out.notes.push('vod-heat: 无可用热度数据')
+    }
   } catch (error) {
+    out.degraded = true
     out.notes.push(`vod-heat: ${String(error?.message ?? error)}`)
   }
 

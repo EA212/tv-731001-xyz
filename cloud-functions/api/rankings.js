@@ -4,7 +4,9 @@
  * 读优先：当天快照命中直接返回（snapshot: true）；未命中回源聚合并尽力落库。
  * 定时抓取在 /api/hot-refresh（edgeone.json schedules 每日触发）。
  *
- * 分层兜底：任何上游失败 → degraded 标记但继续返回；PG 不可用 → 回源仍返回数据。
+ * 兜底由前端负责（拿不到数据就不更新、沿用本地/静态首屏），
+ * 所以这里不做多层回落：有快照给快照，没有就回源，回源拿不到就如实返回 degraded。
+ * 任一上游失败只标记 degraded，仍返回其余源。
  */
 
 import { collectAllSources } from '../_lib/hot/collect.js'
