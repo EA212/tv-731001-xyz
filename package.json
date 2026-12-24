@@ -13,6 +13,7 @@
     "key:rotate": "node scripts/generate-key-shares.js",
     "key:rotate:omdb": "node scripts/generate-key-shares.js omdb",
     "key:rotate:trakt": "node scripts/generate-key-shares.js trakt",
+    "key:rotate:collect": "node scripts/generate-key-shares.js collect",
     "key:verify": "node scripts/verify-key-absence.js",
     "build:imdb": "node scripts/build-imdb-top.mjs"
   },

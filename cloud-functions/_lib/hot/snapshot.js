@@ -1,7 +1,7 @@
 /**
  * 热榜快照读写（Layer 2，唯一落库点）。
  *
- * 写：/api/hot-refresh 定时调用 writeSnapshots；
+ * 写：每日采集的热榜刷新（_lib/hot/refresh.js）调用 writeSnapshots；
  * 读：/api/rankings 调用 readLatestSnapshots，未命中再回源。
  *
  * 兜底：PG 不可用或表未建时返回 null / written=false，调用方降级，不失败。

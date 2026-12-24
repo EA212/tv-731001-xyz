@@ -49,7 +49,6 @@ const ROUTES: Record<string, Route> = {
   'vod-lookup': { handler: nativeHandlers.vodLookup, methods: ['GET'] },
   probe: { handler: nativeHandlers.probe, methods: ['GET'] },
   rankings: { handler: nativeHandlers.rankings, methods: ['GET'] },
-  'hot-refresh': { handler: nativeHandlers['hot-refresh'], methods: ['GET'] },
   'clicks-summary': { handler: nativeHandlers.clicksSummary, methods: ['GET'] },
   'expo-brief': { handler: nativeHandlers.expoBrief, methods: ['GET'] },
   'expo-radar': { handler: nativeHandlers.expoRadar, methods: ['GET'] },
@@ -59,8 +58,6 @@ const ROUTES: Record<string, Route> = {
   'expo-profile': { handler: nativeHandlers.expoProfile, methods: ['GET'] },
   'expo-collection': { handler: nativeHandlers.expoCollection, methods: ['GET'] },
   'expo-gems': { handler: nativeHandlers.expoGems, methods: ['GET'] },
-  // 夜间采集入口：schedules 只能用 POST + JSON payload，手动复测用 GET
-  'expo-collect': { handler: nativeHandlers.expoCollect, methods: ['GET', 'POST'] },
   records: {
     handler: ctx => {
       const { method } = ctx.request

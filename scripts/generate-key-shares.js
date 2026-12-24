@@ -6,8 +6,9 @@
  *   TMDB_API_KEY=<32位hex> node scripts/generate-key-shares.js          # TMDb（前端 + 云函数）
  *   OMDB_API_KEY=<8位hex>  node scripts/generate-key-shares.js omdb     # OMDb（仅云函数）
  *   node scripts/generate-key-shares.js omdb <8位hex>
+ *   node scripts/generate-key-shares.js collect <32位hex>              # 影展采集 token（Agent 鉴权 + 外部触发器）
  *   node scripts/generate-key-shares.js <32位hex>                      # 旧写法，等价于 TMDb
- *   npm run key:rotate        /  npm run key:rotate:omdb
+ *   npm run key:rotate        /  npm run key:rotate:omdb  /  npm run key:rotate:collect
  *
  * 原理：
  *   cipher = key XOR mask
@@ -26,7 +27,8 @@ const crypto = require('crypto')
 const TARGETS = {
   tmdb: { length: 32, label: 'TMDb', env: 'TMDB_API_KEY', rotateCmd: 'npm run key:rotate', charset: 'hex' },
   omdb: { length: 8, label: 'OMDb', env: 'OMDB_API_KEY', rotateCmd: 'npm run key:rotate:omdb', charset: 'hex' },
-  trakt: { length: 43, label: 'Trakt', env: 'TRAKT_CLIENT_ID', rotateCmd: 'npm run key:rotate:trakt', charset: 'alnum' }
+  trakt: { length: 43, label: 'Trakt', env: 'TRAKT_CLIENT_ID', rotateCmd: 'npm run key:rotate:trakt', charset: 'alnum' },
+  collect: { length: 32, label: 'ExpoCollect', env: 'COLLECT_TOKEN', rotateCmd: 'npm run key:rotate:collect', charset: 'hex' }
 }
 
 const argv = process.argv.slice(2)
@@ -131,12 +133,24 @@ if (targetName === 'tmdb') {
     '// 仅云函数使用（评分补充），前端不接触；本文件只含随机份额，不含密钥明文。\n'
   writeShares(path.join(root, 'cloud-functions/_lib/omdb-shares.js'), serverHeader)
   console.log('✓ 份额已生成：cloud-functions/_lib/omdb-shares.js')
-} else {
+} else if (targetName === 'trakt') {
   const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
     '// 轮换：TRAKT_CLIENT_ID=<新id> npm run key:rotate:trakt\n' +
     '// 仅云函数使用（Trakt 公开榜单）；本文件只含随机份额，不含密钥明文；Client ID 区分大小写。\n'
   writeShares(path.join(root, 'cloud-functions/_lib/trakt-shares.js'), serverHeader)
   console.log('✓ 份额已生成：cloud-functions/_lib/trakt-shares.js')
+} else {
+  // collect（影展采集 token）：Agent 侧是 ESM 份额文件，GitHub Actions 触发器是自包含的 .mjs，读同值的 JSON 份额
+  const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
+    '// 轮换：COLLECT_TOKEN=<32位hex> npm run key:rotate:collect\n' +
+    '// 仅 Agent 运行时使用（/expo-collect-orchestrator 的 x-collect-token 鉴权）；本文件只含随机份额，不含密钥明文。\n'
+  writeShares(path.join(root, 'cloud-functions/_lib/collect-shares.js'), serverHeader)
+  fs.writeFileSync(
+    path.join(root, 'scripts/collect-shares.json'),
+    JSON.stringify({ seedA, shareA, seedB, shareB }, null, 2) + '\n',
+    'utf8'
+  )
+  console.log('✓ 份额已生成：cloud-functions/_lib/collect-shares.js、scripts/collect-shares.json')
 }
 
 // 只保存指纹（sha256），不保存密钥本身，供构建后校验使用

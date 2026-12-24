@@ -1,7 +1,7 @@
 /**
- * 机佬影展 · C3《冷门佳片抢救室》的母题与采集（云函数与 hot-refresh 共用的单一来源）。
+ * 机佬影展 · C3《冷门佳片抢救室》的母题与采集（热榜采集与 /api/expo-gems 共用的单一来源）。
  *
- * 采集时点：每天 04:00 由 /api/hot-refresh 调 collectExpoGems()，结果写进 hot_snapshot
+ * 采集时点：每日采集的热榜刷新（_lib/hot/refresh.js）调 collectExpoGems()，结果写进 hot_snapshot
  * （market='expo'，kind='expo_gems'），/api/expo-gems 只读库，不再实时打 TMDb。
  * 母题按北京时间当天在一年中的第几天取模轮换，同一天所有人看到同一期；按日期可从库里的快照复算母题。
  */
@@ -9,7 +9,7 @@ import { tmdbGet } from './tmdb.js'
 
 const TMDB_IMG = 'https://daili.smdhb.com/t/p'
 export const GEMS_LIMIT = 12
-export const GEMS_NOTE = '票数 300–3500、评分 ≥ 7.2 · 每日轮换母题（TMDb Discover，每日 04:00 入库）'
+export const GEMS_NOTE = '票数 300–3500、评分 ≥ 7.2 · 每日轮换母题（TMDb Discover，每日采集入库）'
 
 export const GEMS_THEMES = [
   { id: 'scifi', label: '冷门科幻', genreId: 878, blurb: '票数不多、但想象力比预算更值钱的科幻片。' },

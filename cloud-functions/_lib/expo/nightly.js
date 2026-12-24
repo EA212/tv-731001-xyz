@@ -1,9 +1,9 @@
 /**
- * 影展夜间任务编排（Layer 2）：把 7 个栏目的成稿算出来并落库。
+ * 影展每日任务编排（Layer 2）：把 7 个栏目的成稿算出来并落库。
  *
  * 谁调用它：
- * - /api/expo-collect —— 云函数入口（单次上限 120s，所以按栏目拆步骤）；
- * - agents/expo-collect-orchestrator —— 沙箱编排器（单请求可达 30 分钟，不怕冷启动，逐步调 /api/expo-collect）。
+ * - agents/expo-collect-orchestrator —— 唯一的调度入口（Agent 运行时，单请求可达 30 分钟；
+ *   由 GitHub Actions 每日外部触发，7 步都在同一个进程里顺序跑完，不再经云函数）。
  *
  * 步骤之间互不牵连：某一步失败只让它自己保持「未出刊」，其余照常入库。
  */

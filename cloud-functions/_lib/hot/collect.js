@@ -3,7 +3,7 @@
  *
  * 职责边界（分层）：
  * - 本模块只负责「取源 + 归一化」，不做落库、不做缓存；
- * - 落库在 snapshot.js；对外读在 /api/rankings；定时写入口在 /api/hot-refresh。
+ * - 落库在 snapshot.js；对外读在 /api/rankings；定时写入口在每日采集的热榜刷新步骤（_lib/hot/refresh.js）。
  *
  * 任一源失败都只标记 degraded、继续返回其余源，绝不整体失败。
  */

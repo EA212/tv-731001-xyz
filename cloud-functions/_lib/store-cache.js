@@ -6,7 +6,7 @@
  * - market 固定 'cache'，与热榜（global/cn/short）和影展成稿（expo）互不干扰；
  *   热榜侧的整日读取已改成 market 白名单，镜像行不会混进片库首页的榜单响应；
  * - kind = 命名空间 + 键指纹（djb2 → base36），避免筛选参数里的 | 、中文、空格进查询串出问题；
- * - date 用写入当天的北京日期，30 天清理沿用 /api/hot-refresh 现成的 cleanupSnapshots；
+ * - date 用写入当天的北京日期，30 天清理沿用热榜刷新现成的 cleanupSnapshots；
  *   同一键每天一行，读取取 date 最新的一行，再用 payload.doc.savedAt 算真实年龄。
  *
  * 与 _lib/expo/issue.js 的区别：那份是「每天定刊发一次」的栏目成稿（由采集任务写），
@@ -107,7 +107,7 @@ const dayOffset = days => new Date(Date.now() + 8 * 3600_000 - days * 86_400_000
 /**
  * 清理过期镜像行：保质期 24 小时，但行是按天分区留在 hot_snapshot 里的，
  * 超过两天的一定已经不会被命中（读的时候按 date 取最新一行 + 年龄判断），直接删掉。
- * 只在每日采集 /api/hot-refresh 里顺带跑一次，失败不影响主流程。
+ * 只在每日采集的热榜刷新（_lib/hot/refresh.js）里顺带跑一次，失败不影响主流程。
  */
 export async function pruneMirror(env) {
   return await pgDelete('hot_snapshot', {

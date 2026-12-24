@@ -34,6 +34,7 @@ function addKey(name, entry) {
 addKey('tmdb', meta.tmdb)
 addKey('omdb', meta.omdb)
 addKey('trakt', meta.trakt)
+addKey('collect', meta.collect)
 // 兼容旧格式（只有顶层 fingerprint 一层）
 if (byLength.size === 0 && meta.fingerprint) addKey('tmdb', meta)
 if (byLength.size === 0) {
@@ -41,7 +42,7 @@ if (byLength.size === 0) {
   process.exit(1)
 }
 
-const targets = ['src', 'public', 'scripts', '.next/static', 'cloud-functions']
+const targets = ['src', 'public', 'scripts', '.next/static', 'cloud-functions', 'agents']
 const textExt = new Set([
   '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css',
   '.html', '.htm', '.txt', '.map', '.md'

@@ -17,7 +17,6 @@ import { onRequestGet as libraryGet } from '../../../cloud-functions/api/library
 import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-lookup.js'
 import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
 import { onRequestGet as rankingsGet } from '../../../cloud-functions/api/rankings.js'
-import { onRequestGet as hotRefreshGet } from '../../../cloud-functions/api/hot-refresh.js'
 import { onRequestGet as clicksSummaryGet } from '../../../cloud-functions/api/clicks-summary.js'
 import { onRequestGet as expoBriefGet } from '../../../cloud-functions/api/expo-brief.js'
 import { onRequestGet as expoRadarGet } from '../../../cloud-functions/api/expo-radar.js'
@@ -27,7 +26,6 @@ import { onRequestGet as expoOnDemandGet } from '../../../cloud-functions/api/ex
 import { onRequestGet as expoProfileGet } from '../../../cloud-functions/api/expo-profile.js'
 import { onRequestGet as expoCollectionGet } from '../../../cloud-functions/api/expo-collection.js'
 import { onRequestGet as expoGemsGet } from '../../../cloud-functions/api/expo-gems.js'
-import { onRequestGet as expoCollectGet } from '../../../cloud-functions/api/expo-collect.js'
 import {
   onRequestGet as recordsGet,
   onRequestPut as recordsPut,
@@ -49,7 +47,6 @@ export const nativeHandlers = {
   vodLookup: asHandler(vodLookupGet),
   probe: asHandler(probeGet),
   rankings: asHandler(rankingsGet),
-  'hot-refresh': asHandler(hotRefreshGet),
   clicksSummary: asHandler(clicksSummaryGet),
   expoBrief: asHandler(expoBriefGet),
   expoRadar: asHandler(expoRadarGet),
@@ -59,8 +56,6 @@ export const nativeHandlers = {
   expoProfile: asHandler(expoProfileGet),
   expoCollection: asHandler(expoCollectionGet),
   expoGems: asHandler(expoGemsGet),
-  // 影展夜间采集：GET 手动触发 / POST 给 edgeone.json 的 schedules（带 JSON payload）用
-  expoCollect: asHandler(expoCollectGet),
   recordsGet: asHandler(recordsGet),
   recordsPut: asHandler(recordsPut),
   recordsDelete: asHandler(recordsDelete)

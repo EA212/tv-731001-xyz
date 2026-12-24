@@ -1,0 +1,39 @@
+name: expo-collect
+
+# 影展每日采集的外部定时触发。
+# 为什么用 GitHub Actions：平台内 schedules 只能打 Makers Functions 且不能带自定义请求头，
+# 云函数也没法自调 Agent 路由（实测 404 domain endpoints match fail），所以只能从平台外部触发沙箱。
+# schedule 只在默认分支（main）生效；任务实际跑的脚本 / 份额 / 采集代码来自 dev 分支（见 checkout ref）。
+on:
+  schedule:
+    - cron: '20 20 * * *' # UTC 20:20 = 北京时间 04:20
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: '要采集的步骤：all 或逗号分隔（tonight,ratings,profile,collection,ondemand,brief,radar）'
+        required: false
+        default: 'all'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-collect
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 采集逻辑、token 份额、触发脚本都在 dev 分支开发；合并进 main 之后这行可以删掉
+          ref: dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Trigger expo collect
+        env:
+          EXPO_STEPS: ${{ github.event.inputs.steps || 'all' }}
+        run: node scripts/expo-collect-trigger.mjs

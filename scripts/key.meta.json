@@ -15,5 +15,11 @@
     "length": 43,
     "charset": "alnum",
     "generatedAt": "2026-12-23T07:59:39.443Z"
+  },
+  "collect": {
+    "fingerprint": "daab7cc3644bc290d1634995fb4b4099b87d578a415f5403f425b2b22da85833",
+    "length": 32,
+    "charset": "hex",
+    "generatedAt": "2026-12-24T13:07:59.804Z"
   }
 }

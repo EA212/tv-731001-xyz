@@ -1,7 +1,7 @@
 /**
  * GET /api/expo-gems —— C3《冷门佳片抢救室》（只读库版本）。
  *
- * 数据由 /api/hot-refresh 每天 04:00 采集并写入 hot_snapshot（market='expo'，kind='expo_gems'），
+ * 数据由每日采集（agents/expo-collect-orchestrator 的第 0 步热榜刷新）写入 hot_snapshot（market='expo'，kind='expo_gems'），
  * 这里只读库：今天没有就回退昨天；母题按快照日期复算，和入库时同一套轮换规则。
  */
 import { readSnapshot } from '../_lib/hot/snapshot.js'
@@ -34,5 +34,5 @@ export async function onRequestGet(context) {
         note: GEMS_NOTE
       }, 200, { maxAge: ISSUE_MAX_AGE_MS })
   }
-  return json({ error: '今日冷门佳片还没入库，等 04:00 自动采集或先手动触发 /api/hot-refresh' }, 503)
+  return json({ error: '今日冷门佳片还没入库，等每日采集完成后再来' }, 503)
 }

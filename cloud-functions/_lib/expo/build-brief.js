@@ -3,7 +3,7 @@
  *
  * 只读当日快照的四个榜（TMDb 日/周趋势、豆瓣电影热、站内可播日热），
  * 同一部片同时出现在两个以上榜里就进 spotlight（多榜同热）。
- * 榜单本身由 /api/hot-refresh 采集，这里只做组合，不再打上游。
+ * 榜单本身由每日采集的热榜刷新步骤采集，这里只做组合，不再打上游。
  */
 import { normTitle, posterUrl, ymd, shiftDate } from '../expo.js'
 import { readSnapshot } from '../hot/snapshot.js'

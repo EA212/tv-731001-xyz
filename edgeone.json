@@ -11,36 +11,5 @@
     "timeout": 1800,
     "idleTimeout": 300,
     "sandbox": { "timeout": 3600 }
-  },
-  "schedules": [
-    {
-      "name": "daily-hot-refresh",
-      "cron": "0 4 * * *",
-      "path": "/api/hot-refresh",
-      "method": "GET",
-      "timezone": "Asia/Shanghai"
-    },
-    {
-      "name": "expo-collect-orchestrator",
-      "cron": "20 4 * * *",
-      "path": "/api/expo-collect",
-      "method": "POST",
-      "payload": { "mode": "agent" },
-      "timezone": "Asia/Shanghai"
-    },
-    {
-      "name": "expo-collect-guard",
-      "cron": "0 6 * * *",
-      "path": "/api/expo-collect?steps=brief,radar",
-      "method": "GET",
-      "timezone": "Asia/Shanghai"
-    },
-    {
-      "name": "expo-collect-retry",
-      "cron": "30 6 * * *",
-      "path": "/api/expo-collect?steps=all",
-      "method": "GET",
-      "timezone": "Asia/Shanghai"
-    }
-  ]
+  }
 }

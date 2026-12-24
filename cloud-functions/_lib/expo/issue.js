@@ -5,8 +5,8 @@
  * - 复用 hot_snapshot 表，market 固定 'expo'，一个栏目一行（date + kind + market 唯一）；
  *   payload 用 { source, generatedAt, items: [], doc } 形状，doc 就是接口要返回的成品；
  * - 热榜侧的整日读取（readLatestSnapshots）已排除 market='expo'，这些成稿不会污染片库榜单；
- * - 写只在 /api/expo-collect（定时任务/沙箱回传）发生，读只发生在这 7 个 GET 接口，
- *   单次读 = 一行 payload，页面不再为外部 API 买单。
+ * - 写只发生在 agents/expo-collect-orchestrator（每日采集，GitHub Actions 外部触发），
+ *   读只发生在这 7 个 GET 接口，单次读 = 一行 payload，页面不再为外部 API 买单。
  */
 import { pgInsert, pgSelect } from '../pg.js'
 import { json, shiftDate, ymd } from '../expo.js'
@@ -108,5 +108,49 @@ export async function writeCollectLock(env, step) {
     market: EXPO_MARKET,
     source: step,
     payload: { source: step, generatedAt: new Date().toISOString(), items: [], doc: { at: new Date().toISOString() } }
+  }], { onConflict: 'date,kind,market' }, env)
+}
+
+/* ---------------------------------------------------------------- 每日采集的运行状态（限流/幂等） */
+
+/** 采集运行标记的 kind：每天一行，doc = { date, startedAt, finishedAt, outcome, steps }。 */
+export const EXPO_RUN_KIND = 'expo_run'
+
+/**
+ * 当日已出刊的栏目 kind 集合（一次查询查 7 个 kind）。
+ * 查询失败返回 null —— 调用方必须按「状态不可用」处理，绝不能当成「今天还没出刊」去白跑一轮。
+ */
+export async function readTodayPublishedKinds(env, date = ymd()) {
+  const rows = await pgSelect('hot_snapshot', {
+    select: 'kind',
+    filters: { date, market: EXPO_MARKET, kind: Object.values(EXPO_KINDS) },
+    limit: 20,
+    timeoutMs: 15_000
+  }, env)
+  if (!rows) return null
+  return new Set(rows.map(r => r.kind).filter(Boolean))
+}
+
+/** 最近一次采集运行标记的 doc（按 date 倒序取一行）；没有或读取失败返回 null。 */
+export async function readLatestExpoRun(env) {
+  const rows = await pgSelect('hot_snapshot', {
+    select: 'payload',
+    filters: { market: EXPO_MARKET, kind: EXPO_RUN_KIND },
+    order: 'date.desc',
+    limit: 1,
+    timeoutMs: 12_000
+  }, env)
+  return rows?.[0]?.payload?.doc ?? null
+}
+
+/** 写当日采集运行标记（同一天一行 upsert）。 */
+export async function writeExpoRunState(env, { date, doc }) {
+  if (!doc) return false
+  return await pgInsert('hot_snapshot', [{
+    date: date || ymd(),
+    kind: EXPO_RUN_KIND,
+    market: EXPO_MARKET,
+    source: EXPO_RUN_KIND,
+    payload: { source: EXPO_RUN_KIND, generatedAt: new Date().toISOString(), items: [], doc }
   }], { onConflict: 'date,kind,market' }, env)
 }
