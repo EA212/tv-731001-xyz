@@ -58,7 +58,7 @@ function setFilters(searchParams, filters = {}) {
  * 查询若干行。filters 形如 { key: value }，转成 ?key=eq.value。
  * @returns {Promise<Array|null>} 失败返回 null
  */
-export async function pgSelect(table, { select = '*', filters = {}, limit = 100, order, timeoutMs = 10_000 } = {}, env) {
+export async function pgSelect(table, { select = '*', filters = {}, limit = 100, order, timeoutMs = 10_000, retry = true } = {}, env) {
   const cfg = pgEnv(env)
   if (!cfg.ready) return null
   const url = new URL(`${cfg.url}/${table}`)
@@ -66,14 +66,32 @@ export async function pgSelect(table, { select = '*', filters = {}, limit = 100,
   setFilters(url.searchParams, filters)
   if (limit) url.searchParams.set('limit', String(limit))
   if (order) url.searchParams.set('order', order)
-  try {
-    const res = await fetch(url, { headers: headers(cfg), signal: AbortSignal.timeout(timeoutMs) })
-    if (!res.ok) return null
-    // 必须 await：`return res.json()` 不 await 时，读 body 阶段的超时/断流会逃出 try/catch 直接抛给调用方。
-    return await res.json()
-  } catch {
-    return null
+
+  /**
+   * 只重试「连接级」失败，不重试「超时」。
+   *
+   * 实测（本机 → 新加坡 Data API）：同一条 0 字节查询快时 200ms、慢时 5.3s，偶尔直接 ECONNRESET，
+   * 平台社区也有人反馈边缘函数访问 Data API 出现约 5s 额外延迟与 HTTP 522。
+   * 连接被重置时立刻重连一次基本就好；而超时说明对端本来就慢，再打一次只会把总耗时翻倍，
+   * 所以超时直接放弃、交给调用方降级。第二次尝试也只给 3s，不叠加成长链路。
+   */
+  const isTimeout = error => error?.name === 'TimeoutError' || error?.name === 'AbortError'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const budget = attempt === 0 ? timeoutMs : Math.min(3_000, timeoutMs)
+    try {
+      const res = await fetch(url, { headers: headers(cfg), signal: AbortSignal.timeout(budget) })
+      if (res.ok) {
+        // 必须 await：`return res.json()` 不 await 时，读 body 阶段的超时/断流会逃出 try/catch 直接抛给调用方。
+        return await res.json()
+      }
+      // 5xx / 429 属于网关侧抖动，值得重连一次；4xx 是查询本身有问题，重试没有意义
+      if ((res.status >= 500 || res.status === 429) && retry && attempt === 0) continue
+      return null
+    } catch (error) {
+      if (!retry || attempt === 1 || isTimeout(error)) return null
+    }
   }
+  return null
 }
 
 /**

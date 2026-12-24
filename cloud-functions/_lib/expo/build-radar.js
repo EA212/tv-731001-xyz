@@ -30,7 +30,7 @@ export async function buildRadarDoc(env = {}, { days = WINDOW_DAYS } = {}) {
     filters: {
       date: { op: 'gte', value: cutoff },
       kind: TRACKS.map(t => t.kind),
-      market: { op: 'neq', value: 'expo' }
+      market: ['global', 'cn', 'short']
     },
     limit: 900,
     order: 'date.asc',

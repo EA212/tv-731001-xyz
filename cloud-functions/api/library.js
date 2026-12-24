@@ -12,6 +12,7 @@
 import { SITES, plain } from '../_lib/search-core.js'
 import { LIB_TYPES } from '../_lib/library-map.js'
 import { typeIdOf, supportsArea, supportsYear } from '../_lib/site-capability.js'
+import { MIRROR_MAX_AGE_MS, readMirror, stableQueryKey, writeMirror } from '../_lib/store-cache.js'
 
 const SITE_TIMEOUT = 6_000
 const MAX_PAGE = 200
@@ -20,10 +21,15 @@ const CLASS_TTL = 6 * 3600_000
 
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
 
-const json = (data, status = 200) =>
+const json = (data, status = 200, maxAge = 0) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      // 片库是全站同一份结果，可以给边缘缓存；命中缓存的请求不计 Cloud Functions 次数。
+      // maxAge=0 保持原来的 no-store（错误响应、镜像未启用时走这条）。
+      'Cache-Control': maxAge > 0 ? `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 5}` : 'no-store'
+    }
   })
 
 /** 坏图或 http 图床统一修正：https 页面里加载 http 图会被浏览器拦掉。 */
@@ -114,9 +120,9 @@ async function fetchLibrarySite(site, t, { pg, year, area, signal }) {
   }
 }
 
-// ---------------------------------------------------------------- 入口
+// ---------------------------------------------------------------- 聚合本体（逻辑原样保留，只是由下方 onRequestGet 包一层镜像）
 
-export async function onRequestGet(context) {
+async function aggregateLibrary(context) {
   const params = new URL(context.request.url).searchParams
   const typeId = params.get('type') ?? 'latest'
   const year = /^\d{4}$/.test(params.get('year') ?? '') ? params.get('year') : ''
@@ -195,4 +201,67 @@ export async function onRequestGet(context) {
     total,
     sites: { active: sites.length, answered }
   })
+}
+
+// ---------------------------------------------------------------- 入口：镜像 + 边缘缓存
+
+/** 镜像命名空间与保质期：同一个筛选组合的结果 24 小时内不再重打 32 个采集站。 */
+const MIRROR_NS = 'library'
+/** 只镜像前 3 页：再往深的翻页复用率低，白占存储（用户绝大多数停留在前三屏）。 */
+const MIRROR_MAX_PAGE = 3
+/** 命中镜像 / 刚聚合完都可以给边缘一小段缓存；分钟级足够削掉同时段的重复请求。 */
+const EDGE_MAX_AGE_HIT = 300
+const EDGE_MAX_AGE_MISS = 60
+
+/**
+ * GET /api/library
+ *
+ * 1. 先查站内镜像：24 小时内同一组筛选参数命中就直接回，不再触发聚合；
+ * 2. 没命中才跑原来的聚合（32 站并发），成功后把结果写回镜像并盖上时间戳；
+ * 3. 两种来源都带 cachedAt / cacheAge，前端顶栏小字据此显示「数据 X 分钟前」。
+ *
+ * 聚合本体 aggregateLibrary 一行未改；镜像写失败或 PG 不可用时自动退回原行为。
+ */
+export async function onRequestGet(context) {
+  const env = context.env ?? {}
+  const params = new URL(context.request.url).searchParams
+  // pg 归一后再进键：'1' / '01' / 越界值都折叠到同一个镜像，避免同一屏存多份
+  const pg = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(params.get('pg') ?? '1', 10) || 1))
+  const mirrorable = pg <= MIRROR_MAX_PAGE
+  const key = stableQueryKey(new URLSearchParams({
+    type: params.get('type') ?? 'latest',
+    year: params.get('year') ?? '',
+    area: params.get('area') ?? '',
+    pg: String(pg)
+  }))
+
+  // 镜像读取只给 4s 预算：PG 热的时候单行查询 0.7–2.5s（够用），冷启动时要 10–25s，
+  // 这时硬等会把总耗时顶到「等待 + 聚合」两倍、撞上前端 20s 上限，反而不如直接回源。
+  // 所以宁可让冷 PG 的那一次走聚合，也不要慢上加慢。
+  const hit = mirrorable
+    ? await readMirror(env, { namespace: MIRROR_NS, key, maxAgeMs: MIRROR_MAX_AGE_MS, timeoutMs: 4_000 })
+    : null
+  if (hit) {
+    return json({
+      ...hit.data,
+      cachedAt: new Date(hit.savedAt).toISOString(),
+      cacheAge: Math.round(hit.ageMs / 60_000)
+    }, 200, EDGE_MAX_AGE_HIT)
+  }
+
+  const response = await aggregateLibrary(context)
+  if (!response.ok) return response
+  const body = await response.json().catch(() => null)
+  // 只镜像真正有片单的结果：空列表（上游全挂）不进缓存，否则会被钉住一天
+  if (!Array.isArray(body?.list) || !body.list.length) return json(body ?? {}, response.status)
+
+  const savedAt = new Date().toISOString()
+  if (mirrorable) {
+    const job = writeMirror(env, { namespace: MIRROR_NS, key, data: body })
+    // 镜像写不进关键路径：运行时支持 waitUntil 就后台落库，否则同步等一次（一次 insert 而已）
+    if (typeof context.waitUntil === 'function') context.waitUntil(job)
+    else await job
+  }
+
+  return json({ ...body, cachedAt: savedAt, cacheAge: 0 }, 200, EDGE_MAX_AGE_MISS)
 }

@@ -401,6 +401,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 数据时刻小字：紧贴摘要右侧，不抢主文案的视觉重量 */
+.filterNote {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-dim);
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .filterBody {
   display: grid;
   gap: 10px;

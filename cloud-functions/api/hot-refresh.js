@@ -9,6 +9,7 @@
 
 import { collectAllSources } from '../_lib/hot/collect.js'
 import { writeSnapshots, cleanupSnapshots } from '../_lib/hot/snapshot.js'
+import { pruneMirror } from '../_lib/store-cache.js'
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -28,6 +29,14 @@ export async function onRequestGet(context) {
     // 清理失败不影响结果
   }
 
+  // 接口镜像（market='cache'）只保 24 小时有用，过期行在采集时顺手删掉
+  let pruned = null
+  try {
+    pruned = await pruneMirror(env)
+  } catch {
+    // 同上，删不掉也不影响出刊
+  }
+
   return json({
     ok: true,
     at: agg.generatedAt,
@@ -35,6 +44,7 @@ export async function onRequestGet(context) {
     snapshotDegraded: w.degraded,
     degraded: agg.degraded,
     notes: agg.notes,
-    cleaned
+    cleaned,
+    pruned
   })
 }

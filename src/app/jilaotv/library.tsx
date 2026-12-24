@@ -14,7 +14,7 @@ import { PullHint } from '../../components/PullHint'
 import { RotaryDial, type DialItem } from '../../components/library/RotaryDial'
 import { ExpoSection } from '../../components/expo/ExpoSection'
 import { LIBRARY_SECTIONS, librarySectionOrder } from '../../components/library/sections'
-import { fetchLibrary, libraryFilmToVodFields, type LibraryFilm, type LibraryQuery } from '../../lib/library'
+import { describeLibraryAge, fetchLibrary, libraryFilmToVodFields, type LibraryFilm, type LibraryQuery } from '../../lib/library'
 import { recordClick } from '../../lib/click-log'
 import { useCardLayout } from '../../lib/prefs'
 import type { CardLayout } from '../../lib/card-layout'
@@ -81,6 +81,8 @@ interface LibraryBodyProps {
   pagecount: number
   pg: number
   layout: CardLayout
+  /** 这份片单在服务器生成的时刻；null = 还不知道（首屏还没回来）。顶栏小字用它。 */
+  dataAge: { at: string; minutes: number } | null
   onQuery: (patch: Partial<LibraryQuery>) => void
   onRetry: () => void
   onLoadMore: () => void
@@ -97,6 +99,7 @@ const LibraryBody = memo(function LibraryBody({
   pagecount,
   pg,
   layout,
+  dataAge,
   onQuery,
   onRetry,
   onLoadMore,
@@ -104,9 +107,15 @@ const LibraryBody = memo(function LibraryBody({
   onZoom
 }: LibraryBodyProps) {
   const hasMore = !loading && !error && pg < pagecount
+  // 年龄按服务器盖的时间戳现算：本地缓存留 30 分钟，直接用响应里的 minutes 会越看越「新」
+  const ageMinutes = dataAge ? Math.round((Date.now() - Date.parse(dataAge.at)) / 60_000) : null
   return (
     <>
-      <FilterBar query={query} onChange={onQuery} />
+      <FilterBar
+        query={query}
+        onChange={onQuery}
+        note={ageMinutes === null ? '' : describeLibraryAge({ minutes: ageMinutes })}
+      />
 
       {loading ? (
         <div className={s.grid} data-layout={layout} aria-hidden>
@@ -178,6 +187,8 @@ export default function LibraryView({ open, section, query, onClose, onSection, 
   const [error, setError] = useState('')
   const [pagecount, setPagecount] = useState(0)
   const [total, setTotal] = useState(0)
+  /** 这份片单在服务器生成的时刻与距今分钟数（来自 /api/library 的镜像时间戳）。 */
+  const [dataAge, setDataAge] = useState<{ at: string; minutes: number } | null>(null)
   const [nonce, setNonce] = useState(0)
   const [zoom, setZoom] = useState<FilmZoomTarget | null>(null)
   const layout = useCardLayout('library')
@@ -248,6 +259,7 @@ export default function LibraryView({ open, section, query, onClose, onSection, 
         if (ctrl.signal.aborted) return
         setPagecount(page.pagecount)
         setTotal(page.total)
+        setDataAge(page.cachedAt ? { at: page.cachedAt, minutes: page.cacheAge ?? 0 } : null)
         setFilms(prev => {
           if (firstPage) return page.list
           const seen = new Set(prev.map(film => film.name))
@@ -693,6 +705,7 @@ export default function LibraryView({ open, section, query, onClose, onSection, 
                 pagecount={pagecount}
                 pg={pg}
                 layout={layout}
+                dataAge={dataAge}
                 onQuery={handleFilter}
                 onRetry={retry}
                 onLoadMore={loadMore}

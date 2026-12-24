@@ -55,9 +55,9 @@ export async function readLatestSnapshots(env, { date, timeoutMs } = {}) {
   const d = date || today()
   const rows = await pgSelect('hot_snapshot', {
     select: 'date,kind,market,payload',
-    // market='expo' 是影展栏目的整篇成稿（单行几十 KB），片库热榜不需要它：
-    // 排除后这一条查询的返回体量回到热榜本身，避免影展把首页榜单读取拖慢。
-    filters: { date: d, market: { op: 'neq', value: 'expo' } },
+    // 热榜只认这三个市场：market='expo' 是影展整篇成稿、'cache' 是接口镜像（单行几十 KB），
+    // 混进来会把片库首页这一条查询的返回体量放大好几倍。新增派生数据请用别的 market。
+    filters: { date: d, market: ['global', 'cn', 'short'] },
     limit: 100,
     order: 'kind.asc',
     ...(timeoutMs ? { timeoutMs } : {})

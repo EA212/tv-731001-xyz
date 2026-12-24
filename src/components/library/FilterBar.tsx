@@ -18,6 +18,8 @@ const ALL = { value: '', label: '全部' }
 interface Props {
   query: LibraryQuery
   onChange: (patch: Partial<LibraryQuery>) => void
+  /** 摘要右侧的小字（数据生成时刻）；为空则不渲染。 */
+  note?: string
 }
 
 /** type 归属的分组：子分类归母组，latest 自成一组。 */
@@ -35,7 +37,7 @@ function summaryOf(query: LibraryQuery) {
   return [typeLabel, query.year, query.area].filter(Boolean).join(' · ')
 }
 
-export function FilterBar({ query, onChange }: Props) {
+export function FilterBar({ query, onChange, note }: Props) {
   const [expanded, setExpanded] = useState(false)
   const bodyId = useId()
   const groupsLabelId = useId()
@@ -67,6 +69,8 @@ export function FilterBar({ query, onChange }: Props) {
           <span className={s.filterSummary}>{summaryOf(query)}</span>
           <ChevronDown className={s.filterChevron} aria-hidden />
         </button>
+        {/* 数据时刻：与摘要同一行的小字，说明这份片单是服务器什么时候取的 */}
+        {note ? <span className={s.filterNote}>{note}</span> : null}
         <CardLayoutToggle
           layout={layout}
           onToggle={() => setCardLayout('library', nextCardLayout(layout))}

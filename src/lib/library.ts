@@ -18,11 +18,27 @@ export interface LibraryFilm {
   sources: Source[]
 }
 
+/**
+ * 顶栏小字：把片库数据的服务器生成时刻说成人话。
+ * 数据来自 /api/library 的 cachedAt / cacheAge（24 小时镜像，命中即不再重打采集站）。
+ */
+export function describeLibraryAge(age: { minutes: number }): string {
+  const mins = Math.max(0, Math.round(age.minutes || 0))
+  if (mins < 1) return '刚刚更新'
+  if (mins < 60) return `${mins} 分钟前`
+  const hours = Math.floor(mins / 60)
+  return hours < 24 ? `${hours} 小时前` : '1 天前'
+}
+
 export interface LibraryPage {
   list: LibraryFilm[]
   page: number
   pagecount: number
   total: number
+  /** 这份片单在服务器里的生成时刻（镜像/聚合都带）；顶栏小字用来显示「数据 X 分钟前」。 */
+  cachedAt?: string
+  /** 距生成过了多少分钟；0 表示这次就是刚聚合的。 */
+  cacheAge?: number
 }
 
 /** 一个筛选条件一条缓存条目，内部按页号存已取到的页。 */

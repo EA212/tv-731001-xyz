@@ -26,7 +26,8 @@ export async function issueResponse(env, { kind, errorText }) {
 
 /** 今天是否已经出过刊（定时任务据此跳过已成功的栏目，只重试失败的）。 */
 export async function hasExpoIssueToday(env, kind) {
-  return Boolean(await readExpoIssue(env, { kind, backDays: 0, timeoutMs: 5_000 }))
+    // 只是采集前的「今天是否已出刊」判断：PG 冷的时候要 8–11s，给小了会误判成没出刊而白跑一轮外部采集
+    return Boolean(await readExpoIssue(env, { kind, backDays: 0, timeoutMs: 12_000 }))
 }
 
 export const EXPO_MARKET = 'expo'
@@ -58,7 +59,8 @@ export async function writeExpoIssue(env, { kind, doc, date, market = EXPO_MARKE
 /**
  * 读一栏成稿：今天没出刊就回退昨天（04:00 之前那几个小时仍能出刊）。
  * 两个日期并发查、优先取今天，最坏耗时等于一次查询而不是两次串起来。
- * 单行 payload 很小，默认 6s 足够；超时返回 null 交给调用方报错。
+ * 单行 payload 只有几 KB，但免费档 PG 冷启动实测要 8–11s，所以预算给 12s；
+ * 超时返回 null 交给调用方报错（前端全局 fetch 上限 20s，留得出回退余量）。
  */
 async function fetchIssueDates(env, { kind, timeoutMs, dates }) {
   const rows = await Promise.all(dates.map(date => pgSelect('hot_snapshot', {
@@ -74,7 +76,7 @@ async function fetchIssueDates(env, { kind, timeoutMs, dates }) {
   return null
 }
 
-export async function readExpoIssue(env, { kind, timeoutMs = 9_000, backDays = 1 }) {
+export async function readExpoIssue(env, { kind, timeoutMs = 12_000, backDays = 1 }) {
   const base = ymd()
   const dates = [base]
   for (let i = 1; i <= backDays; i++) dates.push(shiftDate(base, -i))
