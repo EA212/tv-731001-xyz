@@ -84,10 +84,13 @@ export async function readMirror(env, { namespace, key, maxAgeMs = MIRROR_MAX_AG
   return { data: doc.data, savedAt, ageMs }
 }
 
-/** 写镜像（覆盖同日同键那一行，并同步刷新实例内的读屏蔽）。 */
-export async function writeMirror(env, { namespace, key, data }) {
+/**
+ * 写镜像（覆盖同日同键那一行，并同步刷新实例内的读屏蔽）。
+ * savedAt 可由调用方传入（调用方会在响应体里回显同一个 cachedAt，ETag 也由它派生——必须同一时刻）。
+ */
+export async function writeMirror(env, { namespace, key, data, savedAt: savedAtInput }) {
   if (!namespace || !key || data === undefined || data === null) return false
-  const now = new Date().toISOString()
+  const now = savedAtInput || new Date().toISOString()
   const savedAt = Date.parse(now)
   const row = rowKind(namespace, key)
   const ok = await pgInsert('hot_snapshot', [{

@@ -7,7 +7,7 @@
 import { readSnapshot } from '../_lib/hot/snapshot.js'
 import { GEMS_NOTE, pickGemsTheme } from '../_lib/expo-gems.js'
 import { json, shiftDate, ymd } from '../_lib/expo.js'
-import { ISSUE_MAX_AGE_MS } from '../_lib/expo/issue.js'
+import { cachedJson, etagOf } from '../_lib/http-cache.js'
 
 const MARKET = 'expo'
 const KIND = 'expo_gems'
@@ -25,14 +25,15 @@ export async function onRequestGet(context) {
     const items = Array.isArray(payload?.items) ? payload.items : []
     if (!items.length) continue
     const theme = pickGemsTheme(date)
-    return json({
+    const body = {
       generatedAt: payload.generatedAt || new Date().toISOString(),
       degraded: false,
       date,
       theme: { id: theme.id, label: theme.label, blurb: theme.blurb },
         items,
         note: GEMS_NOTE
-      }, 200, { maxAge: ISSUE_MAX_AGE_MS })
+      }
+    return cachedJson(context.request, body, { etag: etagOf(KIND, date, body.generatedAt) })
   }
   return json({ error: '今日冷门佳片还没入库，等每日采集完成后再来' }, 503)
 }

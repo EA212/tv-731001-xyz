@@ -13,6 +13,7 @@ import { SITES, plain } from '../_lib/search-core.js'
 import { LIB_TYPES } from '../_lib/library-map.js'
 import { typeIdOf, supportsArea, supportsYear } from '../_lib/site-capability.js'
 import { MIRROR_MAX_AGE_MS, readMirror, stableQueryKey, writeMirror } from '../_lib/store-cache.js'
+import { cachedJson, etagOf } from '../_lib/http-cache.js'
 
 const SITE_TIMEOUT = 6_000
 const MAX_PAGE = 200
@@ -21,14 +22,13 @@ const CLASS_TTL = 6 * 3600_000
 
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
 
-const json = (data, status = 200, maxAge = 0) =>
+/** 普通 / 错误响应出口（no-store）；可缓存的读模型响应走 _lib/http-cache.js 的 cachedJson。 */
+const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      // 片库是全站同一份结果，可以给边缘缓存；命中缓存的请求不计 Cloud Functions 次数。
-      // maxAge=0 保持原来的 no-store（错误响应、镜像未启用时走这条）。
-      'Cache-Control': maxAge > 0 ? `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 5}` : 'no-store'
+      'Cache-Control': 'no-store'
     }
   })
 
@@ -209,9 +209,6 @@ async function aggregateLibrary(context) {
 const MIRROR_NS = 'library'
 /** 只镜像前 3 页：再往深的翻页复用率低，白占存储（用户绝大多数停留在前三屏）。 */
 const MIRROR_MAX_PAGE = 3
-/** 命中镜像 / 刚聚合完都可以给边缘一小段缓存；分钟级足够削掉同时段的重复请求。 */
-const EDGE_MAX_AGE_HIT = 300
-const EDGE_MAX_AGE_MISS = 60
 
 /**
  * GET /api/library
@@ -242,11 +239,13 @@ export async function onRequestGet(context) {
     ? await readMirror(env, { namespace: MIRROR_NS, key, maxAgeMs: MIRROR_MAX_AGE_MS, timeoutMs: 4_000 })
     : null
   if (hit) {
-    return json({
-      ...hit.data,
-      cachedAt: new Date(hit.savedAt).toISOString(),
-      cacheAge: Math.round(hit.ageMs / 60_000)
-    }, 200, EDGE_MAX_AGE_HIT)
+    const cachedAt = new Date(hit.savedAt).toISOString()
+    // 边缘与客户端的 fresh 窗口统一由 http-cache 的 DAILY_READ 档位给出；ETag 跟着镜像的保存时间走
+    return cachedJson(
+      context.request,
+      { ...hit.data, cachedAt, cacheAge: Math.round(hit.ageMs / 60_000) },
+      { etag: etagOf(MIRROR_NS, key, cachedAt) }
+    )
   }
 
   const response = await aggregateLibrary(context)
@@ -257,11 +256,16 @@ export async function onRequestGet(context) {
 
   const savedAt = new Date().toISOString()
   if (mirrorable) {
-    const job = writeMirror(env, { namespace: MIRROR_NS, key, data: body })
+    // 传入同一个 savedAt：镜像命中时 cachedAt / ETag 与本次响应完全一致，客户端带 If-None-Match 才能拿到 304
+    const job = writeMirror(env, { namespace: MIRROR_NS, key, data: body, savedAt })
     // 镜像写不进关键路径：运行时支持 waitUntil 就后台落库，否则同步等一次（一次 insert 而已）
     if (typeof context.waitUntil === 'function') context.waitUntil(job)
     else await job
   }
 
-  return json({ ...body, cachedAt: savedAt, cacheAge: 0 }, 200, EDGE_MAX_AGE_MISS)
+  return cachedJson(
+    context.request,
+    { ...body, cachedAt: savedAt, cacheAge: 0 },
+    { etag: etagOf(MIRROR_NS, key, savedAt) }
+  )
 }

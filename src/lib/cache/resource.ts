@@ -19,6 +19,31 @@ export interface ProviderInit<T> {
   readonly signal?: AbortSignal
   /** 当前条目里的旧值（可能已过期）：供「一条条目含多个子单元」的资源增量构造返回值。 */
   readonly current: T | null
+  /** 当前条目里保存的服务端数据版本（ETag）：有则上游可发 If-None-Match 做条件校验。 */
+  readonly etag?: string
+}
+
+/**
+ * 上游响应声明的缓存元信息：有则覆盖资源档位——fresh / stale 窗口完全由服务端响应头决定。
+ * 形状与 http.ts 的 HttpCacheMeta 一致。
+ */
+export interface ProviderMeta {
+  /** fresh 存活时长（ms）。 */
+  readonly ttl: number
+  /** 超过 fresh 后仍可用于回退的时长（ms）。 */
+  readonly staleTtl: number
+  /** 服务端数据版本（ETag）；空串表示无版本。 */
+  readonly etag: string
+}
+
+/** 带缓存元信息的取数结果。 */
+export interface ProviderOutcome<T> {
+  /** null 表示本轮「确无结果」（notModified=true 时忽略该字段）。 */
+  readonly value: T | null
+  /** true = 服务端确认数据自上次 etag 以来未变（304）：沿用旧数据，只续期。 */
+  readonly notModified?: boolean
+  /** 响应头换算出的缓存元信息。 */
+  readonly meta?: ProviderMeta
 }
 
 /** 上游来源：降级链的单元。返回 null 表示「本次取不到」，抛错表示「上游不可用」。 */
@@ -27,7 +52,12 @@ export interface Provider<T> {
   /**
    * @param key 调用方原始入参（未归一化）——上游请求必须用它，避免清洗改掉查询语义。
    */
-  load(key: string, init?: ProviderInit<T>): Promise<T | null>
+  load?(key: string, init?: ProviderInit<T>): Promise<T | null>
+  /**
+   * 可选：能读到响应头 / 能做条件请求（If-None-Match → 304）的上游走这里；
+   * 返回值携带响应头声明的 fresh/stale 窗口与 ETag。存在时 load 不再被调用。
+   */
+  loadWithPolicy?(key: string, init?: ProviderInit<T>): Promise<ProviderOutcome<T>>
 }
 
 /** 资源声明：注册表的唯一结构。 */
@@ -151,9 +181,20 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
     for (const key of listeners.keys()) notify(key)
   })
 
-  const entryOf = (data: T | null): Entry<T | null> => {
+  const entryOf = (data: T | null, meta?: ProviderMeta): Entry<T | null> => {
     const window = data === null ? NEGATIVE_WINDOW : RETENTION[spec.retention]
-    return { v: spec.version, at: Date.now(), ttl: window.fresh, staleTtl: window.stale, data }
+    if (data === null || !meta) {
+      return { v: spec.version, at: Date.now(), ttl: window.fresh, staleTtl: window.stale, data }
+    }
+    // 响应头驱动的资源：fresh / stale 窗口照抄服务端声明（档位只当拿不到响应头时的兜底）
+    return {
+      v: spec.version,
+      at: Date.now(),
+      ttl: meta.ttl,
+      staleTtl: meta.staleTtl,
+      data,
+      ...(meta.etag ? { etag: meta.etag } : {})
+    }
   }
 
   const countWriteFailure = (): void => {
@@ -206,7 +247,8 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
     key: string,
     adapters: readonly StorageAdapter[],
     current: T | null,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    etag?: string
   ): Promise<T | null> => {
     const pending = inflight.get(key)
     if (pending) return pending
@@ -215,11 +257,26 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
       let failure: unknown
       for (const provider of spec.providers) {
         try {
-          const value = await provider.load(raw, { signal, current })
+          let value: T | null = null
+          let meta: ProviderMeta | undefined
+          if (provider.loadWithPolicy) {
+            const outcome = await provider.loadWithPolicy(raw, { signal, current, etag })
+            meta = outcome.meta
+            if (outcome.notModified && current !== null) {
+              // 304：服务端确认数据未变，沿用旧数据只续期（fresh 窗口按响应头重新算）
+              const refreshed = entryOf(current, meta)
+              writeMemory(key, refreshed)
+              if (adapters.length > 0) await persist(key, refreshed, adapters)
+              return current
+            }
+            value = outcome.value
+          } else if (provider.load) {
+            value = await provider.load(raw, { signal, current })
+          }
           if (value !== null) {
             // 内存层是视图读取数据的唯一来源：无论有没有持久层适配器都要写内存
             // （enabled=false 的排障模式下 adapters 为空数组，之前这里是「不写内存」→ 界面永远空白）。
-            const entry = entryOf(value)
+            const entry = entryOf(value, meta)
             writeMemory(key, entry)
             if (adapters.length > 0) await persist(key, entry, adapters)
             return value
@@ -264,12 +321,12 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
       if (state === 'stale') {
         stats.stale += 1
         writeMemory(key, cached)
-        void runProviders(raw, key, adapters, cached.data, init?.signal).catch(() => undefined)
+        void runProviders(raw, key, adapters, cached.data, init?.signal, cached.etag).catch(() => undefined)
         return cached.data
       }
     }
     stats.miss += 1
-    return runProviders(raw, key, adapters, cached?.data ?? null, init?.signal)
+    return runProviders(raw, key, adapters, cached?.data ?? null, init?.signal, cached?.etag)
   }
 
   const refresh = async (raw: string, init?: LoadInit): Promise<T | null> => {
@@ -279,7 +336,7 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
     const adapters = await resolveAdapters(spec.scope)
     const cached = await readThrough(adapters, key)
     stats.miss += 1
-    return runProviders(raw, key, adapters, cached?.data ?? null, init?.signal)
+    return runProviders(raw, key, adapters, cached?.data ?? null, init?.signal, cached?.etag)
   }
 
   const inspect = (raw: string): Snapshot<T> => {

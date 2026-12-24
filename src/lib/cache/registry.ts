@@ -5,7 +5,7 @@
  * 不允许在业务文件里自建缓存——审计脚本按这张表核对，绕过即构建失败。
  */
 import { createResource, type Provider } from './resource'
-import { getJson, getText } from './http'
+import { getJson, getJsonWithPolicy, getText } from './http'
 import {
   cleanPosterName,
   normalizeLibraryKey,
@@ -109,20 +109,26 @@ const vodPosterProvider: Provider<string> = {
 /**
  * 片库按「筛选条件」一条条目、内部存页数组：切页与回退命中同一条，失效也只失效一条。
  * 页码只出现在入参里，存储键由 normalizeLibraryKey 抹掉。
+ *
+ * 走响应头驱动的缓存契约（同影展）：fresh 由服务端 DAILY_READ 档位声明，ETag 取自镜像保存时间；
+ * 服务端回 304 时沿用当前整条 pages（只续期）。
  */
 const libraryProvider: Provider<LibraryPages> = {
   id: 'library',
-  load: async (key, init) => {
+  loadWithPolicy: async (key, init) => {
     const { type, year, area, pg } = parseLibraryKey(key)
     const params = new URLSearchParams({ type, pg: String(pg) })
     if (year) params.set('year', year)
     if (area) params.set('area', area)
 
-    const page = await getJson<LibraryPage & { error?: string }>(`/api/library?${params}`, {
-      signal: init?.signal
+    const result = await getJsonWithPolicy<LibraryPage & { error?: string }>(`/api/library?${params}`, {
+      signal: init?.signal,
+      etag: init?.etag
     })
-    if (page.error) throw new Error(page.error)
-    return { pages: { ...init?.current?.pages, [pg]: page } }
+    if (result.notModified) return { value: null, notModified: true, meta: result.meta }
+    const page = result.data
+    if (!page || page.error) throw new Error(page?.error || 'library page empty')
+    return { value: { pages: { ...init?.current?.pages, [pg]: page } }, meta: result.meta }
   }
 }
 
@@ -181,48 +187,42 @@ const clickSummaryProvider: Provider<ClickSummary> = {
 
 const JSON_ACCEPT = { headers: { accept: 'application/json' } } as const
 
-const expoBriefProvider: Provider<ExpoBrief> = {
-  id: 'expo-brief',
-  load: () => getJson<ExpoBrief>('/api/expo-brief', JSON_ACCEPT)
-}
-
-const expoRadarProvider: Provider<ExpoRadar> = {
-  id: 'expo-radar',
-  load: key => {
-    const days = Number.parseInt(key.replace(/[^\d]/g, ''), 10) || 14
-    return getJson<ExpoRadar>(`/api/expo-radar?days=${Math.min(30, Math.max(7, days))}`, JSON_ACCEPT)
+/**
+ * 影展各栏目的取数：读模型接口（服务端成稿行），响应头带统一缓存契约（Cache-Control + ETag）。
+ * fresh / stale 窗口与 ETag 都由响应头换算（getJsonWithPolicy），前端不再写死 TTL；
+ * 上一次的 ETag 作为 If-None-Match 回传，未出新刊时服务端回 304 → 沿用旧值只续期。
+ */
+function expoPolicyProvider<T>(id: string, url: string | ((key: string) => string)): Provider<T> {
+  return {
+    id,
+    loadWithPolicy: async (key, init) => {
+      const result = await getJsonWithPolicy<T>(typeof url === 'function' ? url(key) : url, {
+        signal: init?.signal,
+        etag: init?.etag
+      })
+      return { value: result.data, notModified: result.notModified, meta: result.meta }
+    }
   }
 }
 
-const expoTonightProvider: Provider<ExpoTonight> = {
-  id: 'expo-tonight',
-  load: () => getJson<ExpoTonight>('/api/expo-tonight', JSON_ACCEPT)
-}
+const expoBriefProvider = expoPolicyProvider<ExpoBrief>('expo-brief', '/api/expo-brief')
 
-const expoRatingsProvider: Provider<ExpoRatings> = {
-  id: 'expo-ratings',
-  load: () => getJson<ExpoRatings>('/api/expo-ratings', JSON_ACCEPT)
-}
+const expoRadarProvider = expoPolicyProvider<ExpoRadar>('expo-radar', key => {
+  const days = Number.parseInt(key.replace(/[^\d]/g, ''), 10) || 14
+  return `/api/expo-radar?days=${Math.min(30, Math.max(7, days))}`
+})
 
-const expoOnDemandProvider: Provider<ExpoOnDemand> = {
-  id: 'expo-ondemand',
-  load: () => getJson<ExpoOnDemand>('/api/expo-ondemand', JSON_ACCEPT)
-}
+const expoTonightProvider = expoPolicyProvider<ExpoTonight>('expo-tonight', '/api/expo-tonight')
 
-const expoProfileProvider: Provider<ExpoProfile> = {
-  id: 'expo-profile',
-  load: () => getJson<ExpoProfile>('/api/expo-profile', JSON_ACCEPT)
-}
+const expoRatingsProvider = expoPolicyProvider<ExpoRatings>('expo-ratings', '/api/expo-ratings')
 
-const expoCollectionProvider: Provider<ExpoCollection> = {
-  id: 'expo-collection',
-  load: () => getJson<ExpoCollection>('/api/expo-collection', JSON_ACCEPT)
-}
+const expoOnDemandProvider = expoPolicyProvider<ExpoOnDemand>('expo-ondemand', '/api/expo-ondemand')
 
-const expoGemsProvider: Provider<ExpoGems> = {
-  id: 'expo-gems',
-  load: () => getJson<ExpoGems>('/api/expo-gems', JSON_ACCEPT)
-}
+const expoProfileProvider = expoPolicyProvider<ExpoProfile>('expo-profile', '/api/expo-profile')
+
+const expoCollectionProvider = expoPolicyProvider<ExpoCollection>('expo-collection', '/api/expo-collection')
+
+const expoGemsProvider = expoPolicyProvider<ExpoGems>('expo-gems', '/api/expo-gems')
 
 /** B3 IMDb 影史榜：scripts/build-imdb-top.mjs 离线产出的静态 JSON（不是实时接口）。 */
 const imdbTopProvider: Provider<ImdbTop> = {
@@ -295,17 +295,17 @@ export const RESOURCES = {
   }),
   libraryPage: createResource<LibraryPages>({
     name: 'library.page',
-    version: 2,
+    version: 3,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeLibraryKey,
     providers: [libraryProvider]
   }),
-  /** 「最新」时效性强，单独一档：档位是资源级常量，无法按 key 变化。 */
+  /** 「最新」同样走响应头驱动的缓存契约（服务端 DAILY_READ）；档位只当拿不到响应头时的兜底。 */
   libraryLatest: createResource<LibraryPages>({
     name: 'library.latest',
-    version: 2,
-    retention: 'realtime',
+    version: 3,
+    retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeLibraryKey,
     providers: [libraryProvider]
@@ -340,7 +340,7 @@ export const RESOURCES = {
   /** A1 今日风向：当日快照里的多源热榜 + 跨榜交叉焦点。 */
   expoBrief: createResource<ExpoBrief>({
     name: 'expo.brief',
-    version: 1,
+    version: 2,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,
@@ -349,7 +349,7 @@ export const RESOURCES = {
   /** A2 榜单雷达：基于 hot_snapshot 历史的名次变化与月榜。 */
   expoRadar: createResource<ExpoRadar>({
     name: 'expo.radar',
-    version: 1,
+    version: 2,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,
@@ -358,17 +358,17 @@ export const RESOURCES = {
   /** A3 今晚播出：TVmaze 排期 + Trakt 期待榜 + TMDb 在播。 */
   expoTonight: createResource<ExpoTonight>({
     name: 'expo.tonight',
-    version: 1,
+    version: 2,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,
     providers: [expoTonightProvider]
   }),
-  /** B1 四个世界四种分数：TMDb / 豆瓣 / OMDb 多站评分对照（OMDb 限额，warm 档缓存一天）。 */
+  /** B1 四个世界四种分数：TMDb / 豆瓣 / OMDb 多站评分对照（成稿读库，fresh 由响应头声明，不再用一天 warm 档）。 */
   expoRatings: createResource<ExpoRatings>({
     name: 'expo.ratings',
-    version: 1,
-    retention: 'warm',
+    version: 2,
+    retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,
     providers: [expoRatingsProvider]
@@ -376,7 +376,7 @@ export const RESOURCES = {
   /** B2 可播热度周报：采集站片库的线路数 / 更新进度 / 长期热度。 */
   expoOnDemand: createResource<ExpoOnDemand>({
     name: 'expo.ondemand',
-    version: 1,
+    version: 2,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,
@@ -385,17 +385,17 @@ export const RESOURCES = {
   /** C1 人物特稿：今日热门主创的人物小传与片单。 */
   expoProfile: createResource<ExpoProfile>({
     name: 'expo.profile',
-    version: 1,
+    version: 2,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,
     providers: [expoProfileProvider]
   }),
-  /** C2 系列片补完计划：今日热门里的系列片时间线。 */
+  /** C2 系列片补完计划：今日热门里的系列片时间线（fresh 由响应头声明，不再用一天 warm 档）。 */
   expoCollection: createResource<ExpoCollection>({
     name: 'expo.collection',
-    version: 1,
-    retention: 'warm',
+    version: 2,
+    retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,
     providers: [expoCollectionProvider]
@@ -403,7 +403,7 @@ export const RESOURCES = {
   /** C3 冷门佳片抢救室：每日轮换母题的高分低票片单。 */
   expoGems: createResource<ExpoGems>({
     name: 'expo.gems',
-    version: 1,
+    version: 2,
     retention: 'hot',
     scope: ['memory', 'idb'],
     normalize: normalizeName,

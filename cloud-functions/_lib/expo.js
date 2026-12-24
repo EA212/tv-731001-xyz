@@ -6,17 +6,14 @@
  */
 const TMDB_IMG = 'https://daili.smdhb.com/t/p'
 
-export const json = (data, status = 200, { maxAge = 0 } = {}) =>
+/**
+ * 普通 / 错误响应出口：统一 no-store。
+ * 需要公共缓存的读接口一律走 _lib/http-cache.js 的 cachedJson（统一契约：Cache-Control + ETag + 304）。
+ */
+export const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      // 读库接口返回的是全站同一份当日成稿，可公共缓存：命中边缘缓存的请求不计 Cloud Functions 次数。
-      // maxAge=0（默认）仍是 no-store，写接口/个性化接口照旧不缓存。
-      'Cache-Control': maxAge > 0
-        ? `public, max-age=${Math.floor(maxAge / 1000)}, stale-while-revalidate=${Math.floor(maxAge / 1000)}`
-        : 'no-store'
-    }
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
   })
 
 export const clampInt = (value, min, max, fallback) => {

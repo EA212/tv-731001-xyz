@@ -27,6 +27,8 @@ export type {
   LoadInit,
   Provider,
   ProviderInit,
+  ProviderMeta,
+  ProviderOutcome,
   Resource,
   ResourceSpec,
   Snapshot

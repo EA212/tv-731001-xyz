@@ -8,4 +8,4 @@
 import { EXPO_KINDS, issueResponse } from '../_lib/expo/issue.js'
 
 export const onRequestGet = context =>
-  issueResponse(context.env ?? {}, { kind: EXPO_KINDS.radar, errorText: '雷达还在积累历史快照，等每日采集完成后再来' })
+  issueResponse(context, { kind: EXPO_KINDS.radar, errorText: '雷达还在积累历史快照，等每日采集完成后再来' })

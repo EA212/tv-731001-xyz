@@ -11,32 +11,27 @@
 
 import { collectAllSources } from '../_lib/hot/collect.js'
 import { writeSnapshots, readLatestSnapshots } from '../_lib/hot/snapshot.js'
-
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
-  })
+import { cachedJson, etagOf } from '../_lib/http-cache.js'
 
 export async function onRequestGet(context) {
   const env = context.env ?? {}
 
   const snap = await readLatestSnapshots(env)
   if (snap && Object.keys(snap.markets ?? {}).length) {
-    return json({
+    return cachedJson(context.request, {
       generatedAt: snap.generatedAt,
       markets: snap.markets,
       snapshot: true,
       degraded: false
-    })
+    }, { etag: etagOf('rankings', snap.generatedAt) })
   }
 
   const agg = await collectAllSources(env)
   const w = await writeSnapshots(env, agg.markets, agg.generatedAt)
-  return json({
+  return cachedJson(context.request, {
     ...agg,
     snapshot: false,
     snapshotWritten: w.written,
     snapshotDegraded: w.degraded
-  })
+  }, { etag: etagOf('rankings', agg.generatedAt) })
 }

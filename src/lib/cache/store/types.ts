@@ -11,8 +11,9 @@ export type CacheScope = 'memory' | 'idb' | 'local'
 /**
  * 缓存条目：唯一允许落盘的形状。
  *
- * 字段不能增删：适配器按 `v` 校验 schema、按 `at` 做 LRU、按 `ttl/staleTtl` 判三态，
- * 多一个字段就要三处适配器同步改，容易漏。
+ * 核心五字段（v / at / ttl / staleTtl / data）不能增删：适配器按 `v` 校验 schema、按 `at` 做 LRU、
+ * 按 `ttl/staleTtl` 判三态。`etag` 是可选的服务端版本标记（响应头驱动缓存契约的资源才有），
+ * 只随条目原样落盘/读回，适配器不解释它；旧条目没有该字段时视为「没有可校验的版本」。
  */
 export interface Entry<T> {
   /** schema 版本，与 ResourceSpec.version 一致；不一致即视为 miss。 */
@@ -24,6 +25,8 @@ export interface Entry<T> {
   /** 超过 fresh 后仍可用于回退的时长，0 表示不可回退。 */
   staleTtl: number
   data: T
+  /** 服务端数据版本（ETag）；重新校验时作为 If-None-Match 回传。 */
+  etag?: string
 }
 
 export interface StorageAdapter {

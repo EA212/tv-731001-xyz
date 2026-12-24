@@ -7,4 +7,4 @@
 import { EXPO_KINDS, issueResponse } from '../_lib/expo/issue.js'
 
 export const onRequestGet = context =>
-  issueResponse(context.env ?? {}, { kind: EXPO_KINDS.tonight, errorText: '今晚排期还没出刊，等每日采集完成后再来' })
+  issueResponse(context, { kind: EXPO_KINDS.tonight, errorText: '今晚排期还没出刊，等每日采集完成后再来' })

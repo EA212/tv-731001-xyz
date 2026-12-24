@@ -10,18 +10,20 @@
  */
 import { pgInsert, pgSelect } from '../pg.js'
 import { json, shiftDate, ymd } from '../expo.js'
-
-/** 成稿一天一版，读者端允许 30 分钟公共缓存：命中边缘缓存的请求不计 Cloud Functions 次数。 */
-export const ISSUE_MAX_AGE_MS = 30 * 60_000
+import { cachedJson, etagOf } from '../http-cache.js'
 
 /**
- * 读者端统一出口：命中成稿就原样返回，没出刊就给一句可读的错误。
- * 这里不再有"实时兜底打外部"的分支 —— 那是本次改造要消灭的东西。
+ * 读者端统一出口：命中成稿就原样返回（统一缓存契约 + ETag，If-None-Match 命中回 304），
+ * 没出刊就给一句可读的错误。这里不再有"实时兜底打外部"的分支 —— 那是本次改造要消灭的东西。
  */
-export async function issueResponse(env, { kind, errorText }) {
+export async function issueResponse(context, { kind, errorText }) {
+  const env = context.env ?? {}
   const hit = await readExpoIssue(env, { kind })
   if (!hit) return json({ error: errorText }, 503)
-  return json(hit.doc, 200, { maxAge: ISSUE_MAX_AGE_MS })
+  const doc = hit.doc
+  // ETag 派生自数据身份（栏目 + 刊期 + 成稿构建时间）：出新刊或重跑换 tag，客户端据此 304 续期或取新内容
+  const etag = etagOf(kind, doc?.date, doc?.generatedAt)
+  return cachedJson(context.request, doc, { etag })
 }
 
 /** 今天是否已经出过刊（定时任务据此跳过已成功的栏目，只重试失败的）。 */

@@ -1,8 +1,12 @@
 /**
- * 留存策略：全站唯一允许出现时长常量的地方。
+ * 留存策略：前端唯一允许出现时长常量的地方。
  *
  * 资源只声明档位，不写毫秒——TTL 散落各文件时，没人能回答「改一次要动几处」，
  * 也没人能判断某个 30 分钟是深思熟虑还是随手抄的。
+ *
+ * 注意：读模型资源（影展 8 栏、片库）的 fresh / stale 由服务端响应头声明
+ * （cloud-functions/_lib/http-cache.js 的 DAILY_READ 档位），经 provider.loadWithPolicy 写进条目；
+ * 这里的档位只是它们「拿不到响应头」时的兜底。
  */
 import type { Entry } from './store/types'
 

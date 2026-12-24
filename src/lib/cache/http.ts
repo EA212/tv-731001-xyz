@@ -44,12 +44,12 @@ async function toHttpError(response: Response): Promise<HttpError> {
 }
 
 /**
- * 发一个请求并返回原始响应（非 2xx 抛 HttpError）。
+ * 发一个请求并返回原始响应（不做 ok 判定）。
  *
  * 调用方信号与超时信号合并成一个：调用方主动取消时上游立即中止，
  * 超时则由这里兜底，避免悬挂的请求把限流额度占住。
  */
-export async function request(url: string, init: HttpInit = {}): Promise<Response> {
+async function send(url: string, init: HttpInit = {}): Promise<Response> {
   const { timeout = DEFAULT_TIMEOUT, signal, ...rest } = init
 
   const controller = new AbortController()
@@ -64,13 +64,20 @@ export async function request(url: string, init: HttpInit = {}): Promise<Respons
       : undefined
 
   try {
-    const response = await fetch(url, { ...rest, signal: controller.signal })
-    if (!response.ok) throw await toHttpError(response)
-    return response
+    return await fetch(url, { ...rest, signal: controller.signal })
   } finally {
     if (timer !== undefined) clearTimeout(timer)
     signal?.removeEventListener('abort', forward)
   }
+}
+
+/**
+ * 发一个请求并返回原始响应（非 2xx 抛 HttpError）。
+ */
+export async function request(url: string, init: HttpInit = {}): Promise<Response> {
+  const response = await send(url, init)
+  if (!response.ok) throw await toHttpError(response)
+  return response
 }
 
 export async function getJson<T>(url: string, init?: HttpInit): Promise<T> {
@@ -81,4 +88,80 @@ export async function getJson<T>(url: string, init?: HttpInit): Promise<T> {
 export async function getText(url: string, init?: HttpInit): Promise<string> {
   const response = await request(url, init)
   return await response.text()
+}
+
+/* ---------------------------------------------------------------- 响应头驱动的缓存契约 */
+
+/**
+ * 响应头里声明的缓存元信息（与服务端 cloud-functions/_lib/http-cache.js 的 DAILY_READ 一一对应）。
+ *
+ * - ttl：客户端 fresh 时长（ms）= s-maxage（优先）或 max-age，扣掉 CDN 的 Age 之后剩下的部分；
+ * - staleTtl：fresh 过期后仍可先回旧值的窗口（ms）= stale-while-revalidate；
+ * - etag：数据版本；下次重新校验时回传为 If-None-Match。
+ */
+export interface HttpCacheMeta {
+  ttl: number
+  staleTtl: number
+  etag: string
+}
+
+export interface PolicyJson<T> {
+  /** 304 时为 null（沿用调用方持有的旧数据）。 */
+  data: T | null
+  /** true = 服务端确认「自上次 etag 以来没变」（304 Not Modified）。 */
+  notModified: boolean
+  meta: HttpCacheMeta
+}
+
+const parseSeconds = (text: string | null | undefined): number | null => {
+  const value = Number.parseInt(String(text ?? ''), 10)
+  return Number.isFinite(value) && value >= 0 ? value : null
+}
+
+/** 把响应的 Cache-Control / Age / ETag 换算成客户端缓存元信息。 */
+function readHttpCacheMeta(response: Response): HttpCacheMeta {
+  const directives = new Map(
+    (response.headers.get('cache-control') ?? '')
+      .split(',')
+      .map(part => part.trim())
+      .filter(Boolean)
+      .map(part => {
+        const [name, ...rest] = part.split('=')
+        return [name.toLowerCase(), rest.join('=')] as const
+      })
+  )
+  const sMaxAge = parseSeconds(directives.get('s-maxage'))
+  const maxAge = parseSeconds(directives.get('max-age'))
+  const swr = parseSeconds(directives.get('stale-while-revalidate')) ?? 0
+  const age = parseSeconds(response.headers.get('age')) ?? 0
+  // 客户端 fresh 与边缘共享同一张表（s-maxage）；响应来自 CDN 命中时 Age 已消耗掉一部分，要扣掉
+  const freshSeconds = sMaxAge ?? maxAge ?? 0
+  return {
+    ttl: Math.max(0, (freshSeconds - age) * 1000),
+    staleTtl: swr * 1000,
+    etag: response.headers.get('etag') ?? ''
+  }
+}
+
+/**
+ * 带缓存契约的 JSON 取数：只给「读模型」类接口（影展各栏、片库）用。
+ *
+ * - 浏览器 HTTP 缓存退出（cache: 'no-store'）：客户端资源层（IDB）已经是缓存，双份缓存只会让「多久生效」不可控；
+ * - 请求带上一次响应的 etag（If-None-Match）；服务端数据没变会回 304，这里翻成 notModified，调用方沿用旧数据并续期；
+ * - 返回的 meta 由 resource.ts 写进条目：fresh / stale 窗口从这里来，不再由前端手写 TTL。
+ */
+export async function getJsonWithPolicy<T>(
+  url: string,
+  init: HttpInit & { etag?: string } = {}
+): Promise<PolicyJson<T>> {
+  const { etag, headers, ...rest } = init
+  const merged = new Headers(headers)
+  if (!merged.has('accept')) merged.set('accept', 'application/json')
+  if (etag) merged.set('if-none-match', etag)
+
+  const response = await send(url, { ...rest, cache: 'no-store', headers: merged })
+  const meta = readHttpCacheMeta(response)
+  if (response.status === 304) return { data: null, notModified: true, meta }
+  if (!response.ok) throw await toHttpError(response)
+  return { data: (await response.json()) as T, notModified: false, meta }
 }
