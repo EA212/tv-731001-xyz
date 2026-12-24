@@ -23,6 +23,7 @@ import type { VodLookupResult } from '../vod-lookup'
 import type { FilmDetail } from '../film-detail'
 import type { SimilarResult } from '../film-similar'
 import type { LibraryPage, LibraryPages } from '../library'
+import type { StaticData } from '../types'
 import { parseClickSummaryKey, type ClickSummary } from '../click-stats'
 import type {
   ExpoBrief,
@@ -229,6 +230,16 @@ const imdbTopProvider: Provider<ImdbTop> = {
   load: () => getJson<ImdbTop>('/static-data/imdb-top.json', JSON_ACCEPT)
 }
 
+/**
+ * 首页热榜 + Hero：本地静态 JSON（public/static-data.json）就是它的 provider。
+ * 和全站其它数据同一套缓存内核：内存 → IndexedDB → 这个 provider 兜底，TTL / 容量淘汰一致。
+ * 以后要接云端或个性化推荐，只需往 providers 里加一条，不用另起炉灶。
+ */
+const homeFeedProvider: Provider<StaticData> = {
+  id: 'home-feed',
+  load: () => getJson<StaticData>('/static-data.json', JSON_ACCEPT)
+}
+
 export const RESOURCES = {
   searchFilm: createResource<FilmSearchResponse>({
     name: 'search.film',
@@ -397,6 +408,15 @@ export const RESOURCES = {
     scope: ['memory', 'idb'],
     normalize: normalizeName,
     providers: [expoGemsProvider]
+  }),
+  /** 首页：四板块榜 + Hero。归入统一缓存架构（内存 → IDB → 本地静态 JSON 兜底），warm 档（一天新鲜 / 七天可回退）。 */
+  homeFeed: createResource<StaticData>({
+    name: 'home.feed',
+    version: 1,
+    retention: 'warm',
+    scope: ['memory', 'idb'],
+    normalize: normalizeName,
+    providers: [homeFeedProvider]
   }),
   /** B3 IMDb 影史榜：离线静态数据，warm 档缓存。 */
   imdbTop: createResource<ImdbTop>({

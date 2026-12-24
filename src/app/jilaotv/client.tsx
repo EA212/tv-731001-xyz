@@ -12,6 +12,7 @@ import { isBadPic, setStaticPosters } from '../../lib/poster'
 import { usePosterMap } from '../../lib/posters/hooks'
 import { getPoster, loadPoster, seedPoster } from '../../lib/posters/store'
 import { RESOURCES } from '../../lib/cache'
+import { useResource } from '../../lib/use-resource'
 import { resolvePosterSources, resolveZoomPoster } from '../../lib/image-loading/resolve'
 import {
   fetchVodDetail,
@@ -72,6 +73,11 @@ const HERO_INTERVAL = 6_000
 function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const searchParams = useSearchParams()
 
+  // 首页数据并入统一缓存架构：内存 → IndexedDB → 本地静态 JSON（homeFeedProvider 就是它）。
+  // SSR 直出的 initialData 是首帧种子；缓存命中或后台刷新后自动换成同一份数据源。
+  const homeRes = useResource(RESOURCES.homeFeed, 'feed')
+  const feed = homeRes.data ?? initialData
+
   // URL 是唯一状态源：搜索、刷新恢复、浏览器前进/后退都由它驱动。
   const q = searchParams.get('q') ?? ''
   const d = searchParams.get('d') ?? ''
@@ -130,7 +136,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const pendingSeek = useRef<{ url: string; position: number } | null>(null)
 
   // 静态索引只需在客户端注册一次；数据本身由服务端直出，无额外请求。
-  useEffect(() => setStaticPosters(initialData), [initialData])
+  useEffect(() => setStaticPosters(feed), [feed])
 
   // ---- 主题：单一来源，只用 effect 同步到 DOM（首帧由 layout 的内联脚本兜底防闪） ----
   useEffect(() => {
@@ -179,7 +185,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }, [])
 
   // ---- Hero 自动轮播：原生定时器，不引入 bootstrap ----
-  const heroList = initialData.heroList ?? []
+  const heroList = feed.heroList ?? []
   useEffect(() => {
     if (heroList.length < 2) return
     const id = window.setInterval(
@@ -794,7 +800,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           title={section.title}
           icon={section.icon}
           sectionKey={section.key}
-          items={initialData[section.field] ?? []}
+          items={feed[section.field] ?? []}
           onSelect={autoSearch}
           onZoom={(src, item) => {
             const name = item.title ?? item.name ?? ''
