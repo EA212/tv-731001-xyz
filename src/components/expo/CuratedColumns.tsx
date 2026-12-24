@@ -2,21 +2,24 @@
 
 /**
  * 机佬影展 · 策展组栏目（Layer 3 场景）：
- * C1 人物特稿（今日主创 + 片单） / C2 系列片补完计划（collection 时间线） / C3 冷门佳片抢救室（每日母题）。
+ * C1 人物特稿（今日主创 + 片单） / C2 系列片补完计划（collection 时间线） / C3 冷门佳片抢救室（每日母题，读库快照）。
  */
+import { useState } from 'react'
 import { RESOURCES } from '../../lib/cache/registry'
-import { EXPO_KEYS, formatClock, formatCount, issueLabel } from '../../lib/expo'
+import { EXPO_KEYS, formatClock, formatCount, issueLabel, type ExpoGemItem } from '../../lib/expo'
 import { useResource } from '../../lib/use-resource'
 import { Poster } from '../Poster'
 import s from './expo.module.css'
 import {
   Block,
+  DetailSheet,
   ExpoPoster,
   Note,
   PanelSkeleton,
   Pill,
   StateBox,
-  type ColumnProps
+  type ColumnProps,
+  type DetailSheetData
 } from './primitives'
 
 /* ---------------------------------------------------------------- C1 人物特稿 */
@@ -227,6 +230,24 @@ export function CollectionColumn({ onOpenFilm }: ColumnProps) {
 export function GemsColumn({ onOpenFilm }: ColumnProps) {
   const res = useResource(RESOURCES.expoGems, EXPO_KEYS.gems)
   const data = res.data
+  const [sheet, setSheet] = useState<DetailSheetData | null>(null)
+
+  const openDetail = (item: ExpoGemItem) => {
+    setSheet({
+      title: item.title,
+      subtitle: [item.year, `仅 ${formatCount(item.votes)} 人评分`].filter(Boolean).join(' · '),
+      poster: item.poster,
+      score: item.score,
+      scoreLabel: 'TMDb 评分',
+      meta: [data?.theme.label ?? '', '冷门佳片抢救室'].filter(Boolean),
+      overview: item.overview || '简介暂缺，点下方按钮去站内搜索线路。',
+      actionLabel: `去站内找《${item.title}》`,
+      onAction: () => {
+        setSheet(null)
+        onOpenFilm(item.title)
+      }
+    })
+  }
 
   if (!data) {
     return res.error ? (
@@ -246,18 +267,18 @@ export function GemsColumn({ onOpenFilm }: ColumnProps) {
         <span className={s.gemTheme}>本期母题 · {data.theme.label}</span>
         <p className={s.gemBlurb}>{data.theme.blurb}</p>
         <span className={s.blockSub}>
-          {data.date} · 筛出 {data.items.length} 部 · 快照 {formatClock(data.generatedAt)}
+          {data.date} 入库 · 筛出 {data.items.length} 部 · 快照 {formatClock(data.generatedAt)}
         </span>
       </div>
 
-      <Block title="今日抢救名单" sub="点片名去站内找线路">
+      <Block title="今日抢救名单" sub="点海报看详情">
         <div className={s.gemsGrid}>
           {data.items.map(item => (
             <button
               key={item.id}
               type="button"
               className={s.gemCard}
-              onClick={() => onOpenFilm(item.title)}
+              onClick={() => openDetail(item)}
             >
               <span className={s.monthPosterWrap}>
                 <ExpoPoster src={item.poster} alt={item.title} />
@@ -274,6 +295,8 @@ export function GemsColumn({ onOpenFilm }: ColumnProps) {
       </Block>
 
       <Note>{data.note} · 票少不等于差，只意味着还没被更多人看到。</Note>
+
+      <DetailSheet data={sheet} onClose={() => setSheet(null)} />
     </div>
   )
 }

@@ -282,7 +282,14 @@ export interface ExpoGems {
 export interface ImdbBoardItem {
   id?: string
   rank?: number
+  /** IMDb 原始片名（多为英文） */
   title: string
+  /** 离线补全的 TMDb 中文片名（缺省表示没有中文译名） */
+  zhTitle?: string
+  /** 离线补全的 TMDb 海报（w342） */
+  poster?: string
+  /** 离线补全的中文简介 */
+  overview?: string
   year: number
   rating: number
   votes: number
@@ -291,6 +298,9 @@ export interface ImdbBoardItem {
 
 export interface ImdbTop {
   generatedAt: string
+  /** 海报 / 中文名 / 简介补全时间（scripts/imdb-enrich.mjs 写回） */
+  enrichedAt?: string
+  enrichSource?: string
   source: string
   totals: { ratedTitles: number; matchedTitles: number }
   method: { m: number; c: number; formula: string }

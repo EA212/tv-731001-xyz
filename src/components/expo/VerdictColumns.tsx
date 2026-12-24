@@ -2,21 +2,30 @@
 
 /**
  * 机佬影展 · 口碑/数据组栏目（Layer 3 场景）：
- * B1 四个世界四种分数（多站评分对照） / B2 可播热度周报（采集站线路与更新） / B3 IMDb 影史榜（离线数据）。
+ * B1 四个世界四种分数（多站评分对照） / B2 可播热度周报（采集站线路与更新） / B3 IMDb 影史榜（本地离线数据）。
  */
 import { useState } from 'react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { RESOURCES } from '../../lib/cache/registry'
-import { EXPO_KEYS, formatClock, formatCount, type ExpoOnDemandItem } from '../../lib/expo'
+import {
+  EXPO_KEYS,
+  formatClock,
+  formatCount,
+  type ExpoOnDemandItem,
+  type ImdbBoardItem
+} from '../../lib/expo'
 import { useResource } from '../../lib/use-resource'
 import s from './expo.module.css'
 import {
   Block,
+  DetailSheet,
   ExpoPoster,
   Note,
   PanelSkeleton,
   Pill,
   StateBox,
-  type ColumnProps
+  type ColumnProps,
+  type DetailSheetData
 } from './primitives'
 
 /* ---------------------------------------------------------------- B1 四个世界，四种分数 */
@@ -105,11 +114,9 @@ export function RatingsColumn({ onOpenFilm }: ColumnProps) {
                 {item.awards ? <span>奖项 · {item.awards}</span> : null}
                 {item.boxOffice ? <span>北美票房 · {item.boxOffice}</span> : null}
                 {item.overview ? <span>{item.overview}</span> : null}
-                <span className={s.chipWrap}>
-                  <button type="button" className={s.pill} onClick={() => onOpenFilm(item.title)}>
-                    去站内找线路 →
-                  </button>
-                </span>
+                <button type="button" className={s.pill} onClick={() => onOpenFilm(item.title)}>
+                  去站内找线路 →
+                </button>
               </div>
             </article>
           ))}
@@ -297,11 +304,36 @@ export function OnDemandColumn({ onOpenFilm }: ColumnProps) {
 
 type ImdbMode = 'movies' | 'decades' | 'gems'
 
+const imdbName = (item: ImdbBoardItem): string => item.zhTitle || item.title
+
+function useImdbDetail(onOpenFilm: (name: string) => void) {
+  const [sheet, setSheet] = useState<DetailSheetData | null>(null)
+  const open = (item: ImdbBoardItem) => {
+    const name = imdbName(item)
+    setSheet({
+      title: name,
+      subtitle: [item.zhTitle ? item.title : '', String(item.year)].filter(Boolean).join(' · '),
+      poster: item.poster || '',
+      score: item.rating,
+      scoreLabel: 'IMDb 评分',
+      meta: [...item.genres, `${formatCount(item.votes)} 人评分`],
+      overview: item.overview || '本地离线数据里还没有这部片的中文简介，点下方按钮可去站内搜索线路。',
+      actionLabel: `去站内找《${name}》`,
+      onAction: () => {
+        setSheet(null)
+        onOpenFilm(name)
+      }
+    })
+  }
+  return { sheet, open, close: () => setSheet(null) }
+}
+
 export function ImdbColumn({ onOpenFilm }: ColumnProps) {
   const res = useResource(RESOURCES.imdbTop, EXPO_KEYS.imdb)
   const data = res.data
   const [mode, setMode] = useState<ImdbMode>('movies')
   const [showAll, setShowAll] = useState(false)
+  const detail = useImdbDetail(onOpenFilm)
 
   if (!data) {
     return res.error ? (
@@ -315,7 +347,10 @@ export function ImdbColumn({ onOpenFilm }: ColumnProps) {
     )
   }
 
-  const movies = showAll ? data.movies : data.movies.slice(0, 20)
+  const podium = data.movies.slice(0, 3)
+  const restAll = data.movies.slice(3)
+  const rest = showAll ? restAll : restAll.slice(0, 17)
+  const withPoster = data.movies.filter(item => item.poster).length
 
   return (
     <div>
@@ -342,20 +377,45 @@ export function ImdbColumn({ onOpenFilm }: ColumnProps) {
       </div>
 
       {mode === 'movies' ? (
-        <Block title="贝叶斯加权总榜 Top 100" sub={`票数 ≥ ${formatCount(data.method.m)} · C=${data.method.c}`}>
+        <Block title="贝叶斯加权总榜 Top 100" sub={`票数 ≥ ${formatCount(data.method.m)} · 点条目看详情`}>
+          <div className={s.podium}>
+            {podium.map(item => (
+              <button
+                key={item.id ?? item.title}
+                type="button"
+                className={s.podiumCard}
+                data-place={item.rank}
+                onClick={() => detail.open(item)}
+              >
+                <span className={s.podiumPosterWrap}>
+                  <ExpoPoster src={item.poster || ''} alt={imdbName(item)} />
+                  <span className={s.podiumNum} aria-hidden>
+                    {item.rank}
+                  </span>
+                </span>
+                <span className={s.podiumTitle}>{imdbName(item)}</span>
+                <span className={s.podiumMeta}>
+                  <span>{item.year}</span>
+                  <span className={s.imdbScore}>{item.rating.toFixed(1)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+
           <div className={s.rowList}>
-            {movies.map(item => (
+            {rest.map(item => (
               <button
                 key={item.id ?? item.title}
                 type="button"
                 className={s.row}
-                onClick={() => onOpenFilm(item.title)}
+                onClick={() => detail.open(item)}
               >
-                <span className={s.rankNo} data-top={item.rank <= 3 || undefined}>
+                <span className={s.rankNo} data-top={(item.rank ?? 99) <= 10 || undefined}>
                   {item.rank}
                 </span>
+                <ExpoPoster src={item.poster || ''} alt={imdbName(item)} size="xs" />
                 <span className={s.rowBody}>
-                  <span className={s.rowTitle}>{item.title}</span>
+                  <span className={s.rowTitle}>{imdbName(item)}</span>
                   <span className={s.rowSub}>
                     <span>{item.year}</span>
                     <span className={s.genreText}>{item.genres.join(' · ')}</span>
@@ -368,31 +428,31 @@ export function ImdbColumn({ onOpenFilm }: ColumnProps) {
               </button>
             ))}
           </div>
-          {data.movies.length > 20 ? (
-            <div className={s.segChips} style={{ marginTop: 8 }}>
-              <button type="button" className={s.pill} onClick={() => setShowAll(v => !v)}>
-                {showAll ? '收起，只看前 20' : `展开全部 ${data.movies.length} 部`}
-              </button>
-            </div>
+
+          {restAll.length > 17 ? (
+            <button type="button" className={s.loadMore} onClick={() => setShowAll(v => !v)}>
+              {showAll ? <ChevronUp className="w-4 h-4" aria-hidden /> : <ChevronDown className="w-4 h-4" aria-hidden />}
+              {showAll ? '收起，只看前面' : `展开全部 ${data.movies.length} 部`}
+            </button>
           ) : null}
         </Block>
       ) : null}
 
       {mode === 'decades' ? (
-        <Block title="每个年代最高分的那部片" sub="每十年票数 ≥ 5000 · 取前 8">
+        <Block title="每个年代最高分的那部片" sub="票数 ≥ 5000 · 每十年取前 8">
           <div className={s.decadeGrid}>
             {data.decades.map(decade => (
               <div key={decade.decade} className={s.decadeCard}>
                 <span className={s.decadeLabel}>{decade.decade}</span>
-                {decade.items.slice(0, 5).map(item => (
+                {decade.items.slice(0, 6).map(item => (
                   <button
                     key={item.id ?? item.title}
                     type="button"
                     className={s.decadeItem}
-                    onClick={() => onOpenFilm(item.title)}
+                    onClick={() => detail.open(item)}
                   >
                     <span className={s.decadeItemName}>
-                      {item.title} <span className={s.genreText}>({item.year})</span>
+                      {imdbName(item)} <span className={s.genreText}>({item.year})</span>
                     </span>
                     <span className={s.decadeItemScore}>{item.rating.toFixed(1)}</span>
                   </button>
@@ -411,10 +471,11 @@ export function ImdbColumn({ onOpenFilm }: ColumnProps) {
                 key={item.id ?? item.title}
                 type="button"
                 className={s.row}
-                onClick={() => onOpenFilm(item.title)}
+                onClick={() => detail.open(item)}
               >
+                <ExpoPoster src={item.poster || ''} alt={imdbName(item)} size="xs" />
                 <span className={s.rowBody}>
-                  <span className={s.rowTitle}>{item.title}</span>
+                  <span className={s.rowTitle}>{imdbName(item)}</span>
                   <span className={s.rowSub}>
                     <span>{item.year}</span>
                     <span className={s.genreText}>{item.genres.join(' · ')}</span>
@@ -431,8 +492,12 @@ export function ImdbColumn({ onOpenFilm }: ColumnProps) {
       ) : null}
 
       <Note>
-        {data.source} · 快照 {data.generatedAt.slice(0, 10)} · 公式 {data.method.formula}（m={data.method.m}，C={data.method.c}），离线批处理生成，仅供站内参考。
+        {data.source} · 本地离线快照 {data.generatedAt.slice(0, 10)}
+        {data.enrichedAt ? ` · 海报/中文名/简介补全于 ${data.enrichedAt.slice(0, 10)}` : ''} · 公式 {data.method.formula}（m=
+        {data.method.m}，C={data.method.c}）· 点条目看详情，海报与简介来自 TMDb（{withPoster}/{data.movies.length}）。
       </Note>
+
+      <DetailSheet data={detail.sheet} onClose={detail.close} />
     </div>
   )
 }

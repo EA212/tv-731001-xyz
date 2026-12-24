@@ -58,7 +58,7 @@ function setFilters(searchParams, filters = {}) {
  * 查询若干行。filters 形如 { key: value }，转成 ?key=eq.value。
  * @returns {Promise<Array|null>} 失败返回 null
  */
-export async function pgSelect(table, { select = '*', filters = {}, limit = 100, order } = {}, env) {
+export async function pgSelect(table, { select = '*', filters = {}, limit = 100, order, timeoutMs = 10_000 } = {}, env) {
   const cfg = pgEnv(env)
   if (!cfg.ready) return null
   const url = new URL(`${cfg.url}/${table}`)
@@ -67,7 +67,7 @@ export async function pgSelect(table, { select = '*', filters = {}, limit = 100,
   if (limit) url.searchParams.set('limit', String(limit))
   if (order) url.searchParams.set('order', order)
   try {
-    const res = await fetch(url, { headers: headers(cfg), signal: AbortSignal.timeout(10_000) })
+    const res = await fetch(url, { headers: headers(cfg), signal: AbortSignal.timeout(timeoutMs) })
     if (!res.ok) return null
     // 必须 await：`return res.json()` 不 await 时，读 body 阶段的超时/断流会逃出 try/catch 直接抛给调用方。
     return await res.json()

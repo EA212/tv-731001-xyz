@@ -26,12 +26,12 @@ export async function onRequestGet(context) {
     select: 'date,kind,market,payload',
     filters: { date: { op: 'gte', value: cutoff } },
     limit: 900,
-    order: 'date.asc'
+    order: 'date.asc',
+    // 多期快照的 payload 合计数百 KB，免费档 PG 偶尔要 8–12s：单独放宽到 25s，避免误报 503
+    timeoutMs: 25_000
   }
-  // 免费档 PG 空闲后首查偶尔超过 pgSelect 的 10s 超时：失败重试一次，比直接 503 稳
-  let rows = await pgSelect('hot_snapshot', query, context.env)
-  if (rows === null) rows = await pgSelect('hot_snapshot', query, context.env)
-  if (rows === null) return json({ error: 'storage-unavailable' }, 503)
+  const rows = await pgSelect('hot_snapshot', query, context.env)
+  if (rows === null) return json({ error: 'Storage 响应超时，请点重试' }, 503)
   if (!rows.length) return json({ error: '暂无历史快照，等每日采集积累几天后再来' }, 503)
 
   // trackKey → date → Map(normTitle → item)

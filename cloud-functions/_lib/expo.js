@@ -73,9 +73,14 @@ export function stripHtml(raw, max = 140) {
  */
 export async function readSnapshotWithDate(env) {
   const todayStr = ymd()
-  // 今天查两次：免费档 PG 空闲后首查偶尔会超过 pgSelect 的 10s 超时，重试一次比直接 503 稳
-  for (const date of [todayStr, todayStr, shiftDate(todayStr, -1)]) {
-    const snap = await readLatestSnapshots(env, { date })
+  // 当天的整份快照（含多个榜 + 影展片单）合计数百 KB，免费档 PG 偶尔要 10–18s：当天单独放宽到 22s 只查一次；
+  // 今天确实没有（04:00 采集前）再快速回退昨天。
+  const attempts = [
+    [todayStr, 22_000],
+    [shiftDate(todayStr, -1), 12_000]
+  ]
+  for (const [date, timeoutMs] of attempts) {
+    const snap = await readLatestSnapshots(env, { date, timeoutMs })
     if (snap && Object.keys(snap.markets ?? {}).length) return { date, ...snap }
   }
   return null

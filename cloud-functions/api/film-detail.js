@@ -58,11 +58,21 @@ export async function onRequestGet(context) {
     return json({ error: `片名最多 ${MAX_NAME} 个字` }, 413)
   }
   const name = clean(params.get('name'))
-  if (!name) return json({ error: '请输入片名' }, 400)
+  if (!name) return json({ error: '缺少片名' }, 400)
+  // 可选年份（离线榜单补图用）：同名片多时把搜索收窄到同年，搜不到再退回不带年份
+  const year = /^\d{4}$/.test(String(params.get('year') ?? '')) ? String(params.get('year')) : ''
 
   try {
-    const found = await tmdbGet('/search/movie', { query: name, language: 'zh-CN' })
-    if (!found) return json({ error: 'TMDB 暂时不可用，请稍后重试' }, 502)
+    let found = await tmdbGet('/search/movie', {
+      query: name,
+      language: 'zh-CN',
+      ...(year ? { year } : {})
+    })
+    if (!found) return json({ error: 'TMDB 暂时不可用，请稍后再试' }, 502)
+    if (year && !(found.results ?? []).length) {
+      found = await tmdbGet('/search/movie', { query: name, language: 'zh-CN' })
+      if (!found) return json({ error: 'TMDB 暂时不可用，请稍后再试' }, 502)
+    }
     const hit = (found.results ?? [])[0]
     if (!hit) return json({ error: `没有找到「${name}」` }, 404)
 

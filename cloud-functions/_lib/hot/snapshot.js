@@ -30,11 +30,12 @@ export async function writeSnapshots(env, markets, generatedAt, { date } = {}) {
  * 读单条快照 payload。
  * @returns {Promise<object|null>}
  */
-export async function readSnapshot(env, { date, kind, market = 'global' }) {
+export async function readSnapshot(env, { date, kind, market = 'global', timeoutMs } = {}) {
   const rows = await pgSelect('hot_snapshot', {
     select: 'payload',
     filters: { date, kind, market },
-    limit: 1
+    limit: 1,
+    ...(timeoutMs ? { timeoutMs } : {})
   }, env)
   return rows?.length ? rows[0].payload : null
 }
@@ -43,13 +44,14 @@ export async function readSnapshot(env, { date, kind, market = 'global' }) {
  * 读当天全部快照，重组回 { generatedAt, markets: { market: { kind: HotItem[] } } }。
  * 未命中（表未建 / 当日无数据）返回 null。
  */
-export async function readLatestSnapshots(env, { date } = {}) {
+export async function readLatestSnapshots(env, { date, timeoutMs } = {}) {
   const d = date || today()
   const rows = await pgSelect('hot_snapshot', {
     select: 'date,kind,market,payload',
     filters: { date: d },
     limit: 100,
-    order: 'kind.asc'
+    order: 'kind.asc',
+    ...(timeoutMs ? { timeoutMs } : {})
   }, env)
   if (!rows?.length) return null
 

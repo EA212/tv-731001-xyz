@@ -4,8 +4,8 @@
  * 机佬影展共用展示零件（Layer 2 骨架层）：
  * 加载/错误/空态、区块标题、标签、海报、说明行。各栏目只组合这些零件，不各写一套。
  */
-import type { ReactNode } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { useEffect, type ReactNode } from 'react'
+import { RefreshCw, X } from 'lucide-react'
 import { Poster } from '../Poster'
 import s from './expo.module.css'
 
@@ -84,6 +84,72 @@ export function Note({ children }: { children: ReactNode }) {
 }
 
 export type PosterSize = 'xs' | 'sm' | 'md' | 'lg'
+
+/** 榜单详情浮层的数据契约：点海报/榜单行后弹出，负责把「图片 + 简介 + 评分 + 去站内找线路」一次交代清楚。 */
+export interface DetailSheetData {
+  title: string
+  subtitle?: string
+  poster: string
+  score?: number
+  scoreLabel?: string
+  meta?: string[]
+  overview?: string
+  actionLabel?: string
+  onAction: () => void
+}
+
+/** 详情浮层：手机从底部升起，桌面居中卡片；点遮罩 / 右上角 / Esc 关闭。 */
+export function DetailSheet({ data, onClose }: { data: DetailSheetData | null; onClose: () => void }) {
+  useEffect(() => {
+    if (!data) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [data, onClose])
+
+  if (!data) return null
+  return (
+    <div className={s.sheetScrim} role="presentation" onClick={onClose}>
+      <div
+        className={s.sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-label={data.title}
+        onClick={e => e.stopPropagation()}
+      >
+        <button type="button" className={s.sheetClose} aria-label="关闭" onClick={onClose}>
+          <X className="w-4 h-4" aria-hidden />
+        </button>
+        <div className={s.sheetTop}>
+          <ExpoPoster src={data.poster} alt={data.title} size="lg" />
+          <div className={s.sheetInfo}>
+            <h3 className={s.sheetTitle}>{data.title}</h3>
+            {data.subtitle ? <p className={s.sheetSub}>{data.subtitle}</p> : null}
+            {data.meta?.length ? (
+              <div className={s.sheetMetaRow}>
+                {data.meta.map(item => (
+                  <Pill key={item}>{item}</Pill>
+                ))}
+              </div>
+            ) : null}
+            {typeof data.score === 'number' && data.score > 0 ? (
+              <p className={s.sheetScore}>
+                {data.scoreLabel || '评分'}
+                <strong>{data.score.toFixed(1)}</strong>
+              </p>
+            ) : null}
+          </div>
+        </div>
+        {data.overview ? <p className={s.sheetOverview}>{data.overview}</p> : null}
+        <button type="button" className={s.sheetAction} onClick={data.onAction}>
+          {data.actionLabel || '去站内找线路'}
+        </button>
+      </div>
+    </div>
+  )
+}
 
 /** 海报：统一走全站 Poster（失败自动回退占位图），尺寸对应 CSS token 类。 */
 export function ExpoPoster({
