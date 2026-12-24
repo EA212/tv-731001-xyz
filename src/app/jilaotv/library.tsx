@@ -64,7 +64,7 @@ const SWIPE_MIN = 56
 /** 拖动过程中只有调频刻度线跟手（版块和旋钮原地不动），这是跟手比例。 */
 const TICK_FOLLOW = 0.55
 /** 按住确认：横向换版块 / 退出片库都要在阈值外「保持住」够久才生效，防止一划就走。 */
-const HOLD_SECTION_MS = 700
+const HOLD_SECTION_MS = 600
 const HOLD_EXIT_MS = 1100
 /** 保持期间手指回撤到阈值的这个比例以内就取消本次保持。 */
 const HOLD_RELEASE_RATIO = 0.8
@@ -412,7 +412,8 @@ export default function LibraryView({ open, section, query, onClose, onSection, 
   }, [onClose])
 
   // 与首页同一个手势、相反的一头：在顶部继续下拉就退回首页
-  usePullToContinue(exitByPull, open, pullHint, layerRef, 'start')
+  // 只认起手摸在顶部提示条附近的手势（片库与影展共用这一条）：在内容区随便下拉不会退出
+  usePullToContinue(exitByPull, open, pullHint, layerRef, 'start', true)
 
   // ---- 开合 / URL 版块变化 → 旋钮同步 ----
   useEffect(() => {
@@ -670,7 +671,7 @@ export default function LibraryView({ open, section, query, onClose, onSection, 
       <div className={s.ambient} aria-hidden />
 
       {/* 顶部最上面：继续下拉回到首页 */}
-      <PullHint side="top" hintRef={pullHint} label="继续下拉，回到首页" />
+      <PullHint side="top" hintRef={pullHint} label="在此下拉回到首页" />
 
       <main className={s.main}>
         <div className={s.viewport}>

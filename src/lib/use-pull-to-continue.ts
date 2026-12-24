@@ -4,6 +4,8 @@ const DRAG = 120  // 触屏续滑距离
 const WHEEL = 480 // 滚轮累积距离
 const IDLE = 480  // 滚轮停顿多久算新的一次手势
 const FLICK = 1.1 // px/ms：快滑是滚动惯性，不算续拉手势
+/** fromHintOnly 模式下，提示条四周额外认这么宽的触摸区（"摸到提示文字附近"就算摸到）。 */
+const HINT_SLACK = 22
 /** 这些区域里的滑动/点击交给控件自己，别被当成续拉。 */
 const NO_PULL = '[data-pull-ignore],button,a,input,textarea,select,[role="button"]'
 
@@ -15,17 +17,20 @@ const NO_PULL = '[data-pull-ignore],button,a,input,textarea,select,[role="button
  * 只认「起手时已经在头/尾」的手势：一路翻到底不会顺手触发，
  * 需要停下来再拉一下，意图更明确。进度写进 --pull，不触发 React 重渲染。
  *
- * 防误触三道闸（之前一滑就退出就是缺这些）：
+ * 防误触四道闸：
  * 1. 起手点落在控件上（按钮/链接/输入框/标记了 data-pull-ignore 的区域）→ 不参与；
  * 2. 横向为主的滑动（卡片横滑、图片拖动）→ 不参与；
- * 3. 快滑（惯性滚动）→ 不参与，只认匀速慢拉。
+ * 3. 快滑（惯性滚动）→ 不参与，只认匀速慢拉；
+ * 4. fromHintOnly=true 时：触屏必须起手在提示条（如「在此下拉回到首页」）附近、
+ *    滚轮必须指针停在提示条上才认——片库与影展共用这一条，防止在内容区随便一拉就退出。
  */
 export function usePullToContinue(
   onTrigger: () => void,
   enabled: boolean,
   hintRef: RefObject<HTMLElement | null>,
   scrollRef?: RefObject<HTMLElement | null>,
-  edge: 'end' | 'start' = 'end'
+  edge: 'end' | 'start' = 'end',
+  fromHintOnly = false
 ) {
   const handler = useRef(onTrigger)
   useEffect(() => { handler.current = onTrigger }, [onTrigger])
@@ -60,6 +65,19 @@ export function usePullToContinue(
       return !(target instanceof Element && target.closest(NO_PULL))
     }
 
+    // 是否摸在提示条附近：提示条被滚出视口时一律不认；四周各放宽 HINT_SLACK 像素当作"附近"。
+    const nearHint = (clientX: number, clientY: number, target: EventTarget | null) => {
+      if (!hint) return false
+      const rect = hint.getBoundingClientRect()
+      if (rect.bottom <= 0 || rect.top >= window.innerHeight) return false
+      const inside =
+        clientX >= rect.left - HINT_SLACK &&
+        clientX <= rect.right + HINT_SLACK &&
+        clientY >= rect.top - HINT_SLACK &&
+        clientY <= rect.bottom + HINT_SLACK
+      return inside || (target instanceof Node && hint.contains(target))
+    }
+
     const paint = (progress: number) => {
       if (!hint) return
       if (frame) cancelAnimationFrame(frame)
@@ -83,8 +101,9 @@ export function usePullToContinue(
 
     const onTouchStart = (e: TouchEvent) => {
       locked = false
-      touchReady = inRoot(e) && atEdge()
       const touch = e.touches[0]
+      const onHint = !fromHintOnly || (touch ? nearHint(touch.clientX, touch.clientY, e.target) : false)
+      touchReady = inRoot(e) && atEdge() && onHint
       startY = touch.clientY
       startX = touch.clientX
       startAt = performance.now()
@@ -119,6 +138,7 @@ export function usePullToContinue(
 
     const onWheel = (e: WheelEvent) => {
       if (locked || !inRoot(e)) return
+      if (fromHintOnly && !nearHint(e.clientX, e.clientY, e.target)) return
       const delta = start ? -e.deltaY : e.deltaY
       const now = Date.now()
       if (!atEdge() || delta <= 0) {
@@ -154,5 +174,5 @@ export function usePullToContinue(
       hint?.style.removeProperty('--pull')
       hint?.classList.remove('pulling')
     }
-  }, [enabled, hintRef, scrollRef, edge])
+  }, [enabled, hintRef, scrollRef, edge, fromHintOnly])
 }

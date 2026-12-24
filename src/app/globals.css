@@ -221,24 +221,7 @@ input { font: inherit; }
   margin-bottom: 20px;
 }
 .search-result-head .section-header { margin-bottom: 0; }
-/* 左组：清除搜索在左，动态标题（搜索结果 / 旋转的正在搜索）紧随其后；布局切换独立贴最右 */
-.search-result-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.btn-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-dim);
-  font-size: 13px;
-  line-height: 1;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
-.btn-clear:hover { color: var(--text); border-color: var(--accent); }
-.btn-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 左：动态标题靠左；右：布局切换贴最右。清除搜索已收进搜索框红色圆按钮（内容未改时显 ×，改了恢复放大镜） */
 .result-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

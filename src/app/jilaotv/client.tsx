@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, Loader2, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
+import { Search, X, Play, Loader2, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
 import { loadScript } from '../../lib/api'
 import { streamSearch } from '../../lib/search-stream'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
@@ -393,6 +393,15 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     updateParams(p => { p.delete('q'); clearShareParams(p) })
   }, [updateParams])
 
+  /** 红色圆形按钮的「清除」态：清掉搜索词与输入框内容，回到首页榜单。 */
+  const clearSearchAndInput = useCallback(() => {
+    setKeyword('')
+    clearSearch()
+  }, [clearSearch])
+
+  // 输入框内容与当前搜索结果一致 = 已经搜过，圆按钮变成「清除」；改了内容就恢复放大镜。
+  const canClearSearch = searched && keyword.trim() === q.trim()
+
   const openPosterZoom = useCallback((src: string, group: Group) => {
     setZoomPoster({
       src,
@@ -752,10 +761,17 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         ) : <div className="skeleton-hero"><div className="skeleton-hero-content" /></div>}
       </section>
 
-      {/* 搜索：按钮独立在左，输入框自身是完整胶囊 */}
+      {/* 搜索：按钮独立在左，输入框自身是完整胶囊；已搜过且内容未改时圆按钮复用为「清除」 */}
       <div className="search-section">
-        <button type="button" className="search-btn" aria-label="搜索" onClick={submitSearch}>
-          <Search className="w-5 h-5" />
+        <button
+          type="button"
+          className="search-btn"
+          aria-label={canClearSearch ? '清除搜索' : '搜索'}
+          title={canClearSearch ? '清除搜索' : '搜索'}
+          data-mode={canClearSearch ? 'clear' : 'search'}
+          onClick={canClearSearch ? clearSearchAndInput : submitSearch}
+        >
+          {canClearSearch ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
         </button>
         <input
           type="search"
@@ -804,24 +820,21 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       {/* 搜索结果 */}
       <section id="search-result-anchor" className="section-container" hidden={!searched} ref={searchSectionRef}>
         <div className="search-result-head">
-          {/* 左：清除搜索 + 动态标题（搜索中标题位显示旋转状态，不再单独占中间一列） */}
-          <div className="search-result-lead">
-            <button type="button" className="btn-clear" onClick={clearSearch}>清除搜索 ×</button>
-            <div className="section-header">
-              <div className="section-line" />
-              <h2 className="section-title" role="status">
-                {loading || streaming ? (
-                  <>
-                    <Loader2 className="w-5 h-5 spin" aria-hidden />
-                    正在搜索…
-                  </>
-                ) : (
-                  '搜索结果'
-                )}
-              </h2>
-            </div>
+          {/* 左：动态标题（搜索中显示旋转状态）；清除搜索已复用搜索框的红色圆按钮，不再单独占位 */}
+          <div className="section-header">
+            <div className="section-line" />
+            <h2 className="section-title" role="status">
+              {loading || streaming ? (
+                <>
+                  <Loader2 className="w-5 h-5 spin" aria-hidden />
+                  正在搜索…
+                </>
+              ) : (
+                '搜索结果'
+              )}
+            </h2>
           </div>
-          {/* 右：卡片布局切换 */}
+          {/* 右：卡片布局切换贴最右 */}
           <CardLayoutToggle
             layout={searchLayout}
             onToggle={() => {
