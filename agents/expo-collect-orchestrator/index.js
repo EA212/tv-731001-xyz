@@ -1,5 +1,5 @@
 /**
- * agents/expo-nightly —— 影展夜间采集（沙箱 / Agent 运行时）
+ * agents/expo-collect-orchestrator —— 影展每日采集编排器（沙箱 / Agent 运行时，路由 POST /expo-collect-orchestrator）
  *
  * 为什么放这里：一轮影展采集要串起 7 个栏目的外部取数（TMDb / OMDb / Trakt / TVmaze，
  * 加上一次片库聚合），Cloud Functions 单次上限 120 秒装不下；
@@ -10,6 +10,8 @@
  * 外部密钥、写库、限频都在 /api/expo-collect 里，沙箱中途挂掉也不会留下半成品数据；
  * 步骤清单与 cloud-functions/_lib/expo/nightly.js 的 STEP_NAMES 保持同序，
  * 这里刻意写成常量而不是 import，避免 agents 产物目录跨包引用的构建不确定性。
+ *
+ * 返回体与 /api/expo-collect 共用同一形状：{ ok, outcome, at, steps, skipped, dispatch }。
  */
 const STEPS = ['tonight', 'ratings', 'profile', 'collection', 'ondemand', 'brief', 'radar']
 const STEP_TIMEOUT_MS = 150_000
@@ -42,16 +44,25 @@ export async function onRequest(context) {
         signal: AbortSignal.timeout(STEP_TIMEOUT_MS)
       })
       const data = await res.json().catch(() => null)
-      summary[step] = { status: res.status, ms: Date.now() - t0, ok: Boolean(data?.steps?.[step]?.ok) }
+      const ok = res.ok && Boolean(data?.steps?.[step]?.ok)
+      summary[step] = {
+        ok,
+        skipped: false,
+        ms: Date.now() - t0,
+        error: ok ? '' : String(data?.steps?.[step]?.error || `HTTP ${res.status}`)
+      }
     } catch (error) {
-      summary[step] = { status: 0, ms: Date.now() - t0, ok: false, error: String(error?.message ?? error) }
+      summary[step] = { ok: false, skipped: false, ms: Date.now() - t0, error: String(error?.message ?? error) }
     }
     await sleep(GAP_MS)
   }
 
-  const done = Object.values(summary).filter(r => r.ok).length
-  return new Response(JSON.stringify({ ok: done > 0, at: new Date().toISOString(), done, total: wanted.length, summary }), {
-    status: done > 0 ? 200 : 502,
+  const names = Object.keys(summary)
+  const done = names.filter(name => summary[name].ok).length
+  const ok = names.length > 0 && done === names.length
+  const outcome = ok ? 'completed' : done > 0 ? 'partial' : 'failed'
+  return new Response(JSON.stringify({ ok, outcome, at: new Date().toISOString(), steps: summary, skipped: [], dispatch: null }), {
+    status: ok ? 200 : 502,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
   })
 }

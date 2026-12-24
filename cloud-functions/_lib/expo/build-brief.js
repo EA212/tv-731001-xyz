@@ -44,14 +44,16 @@ export async function buildBriefDoc(env = {}) {
 
   const lists = []
   const index = new Map()
-  let generatedAt = ''
+  // 与其它 6 个栏目同一口径：generatedAt 是成稿构建时间；榜单快照的采集时间单独放 snapshotAt
+  let snapshotAt = ''
   let date = ''
 
   for (const hit of snaps) {
     if (!hit) continue
     const { def, payload } = hit
     date = date || hit.date
-    generatedAt = generatedAt || payload.generatedAt || ''
+    const at = String(payload.generatedAt || '')
+    if (at > snapshotAt) snapshotAt = at
     const items = payload.items.slice(0, LIST_LIMIT).map(mapItem).filter(it => it.title)
     if (!items.length) continue
     lists.push({ id: def.id, label: def.label, source: def.source, items })
@@ -85,5 +87,5 @@ export async function buildBriefDoc(env = {}) {
     .sort((a, b) => b.hits - a.hits || sumRank(a) - sumRank(b))
     .slice(0, 6)
 
-  return { generatedAt, date, degraded: lists.length < LISTS.length, lists, spotlight }
+  return { generatedAt: new Date().toISOString(), snapshotAt, date, degraded: lists.length < LISTS.length, lists, spotlight }
 }

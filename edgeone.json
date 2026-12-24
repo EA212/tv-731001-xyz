@@ -21,7 +21,7 @@
       "timezone": "Asia/Shanghai"
     },
     {
-      "name": "expo-nightly-agent",
+      "name": "expo-collect-orchestrator",
       "cron": "20 4 * * *",
       "path": "/api/expo-collect",
       "method": "POST",
@@ -29,14 +29,14 @@
       "timezone": "Asia/Shanghai"
     },
     {
-      "name": "expo-nightly-guard",
+      "name": "expo-collect-guard",
       "cron": "0 6 * * *",
       "path": "/api/expo-collect?steps=brief,radar",
       "method": "GET",
       "timezone": "Asia/Shanghai"
     },
     {
-      "name": "expo-nightly-retry",
+      "name": "expo-collect-retry",
       "cron": "30 6 * * *",
       "path": "/api/expo-collect?steps=all",
       "method": "GET",

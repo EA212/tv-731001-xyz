@@ -93,7 +93,7 @@ export function BriefColumn({ onOpenFilm }: ColumnProps) {
         )}
       </Block>
 
-      <Block title="分榜速览" sub={`快照 ${formatClock(data.generatedAt)} · ${issueLabel(data.date)} 刊`}>
+      <Block title="分榜速览" sub={`快照 ${formatClock(data.snapshotAt) || '—'} · ${issueLabel(data.date)} 刊`}>
         <div className={s.segChips} role="tablist" aria-label="来源榜">
           {data.lists.map(list => (
             <button

@@ -3,7 +3,7 @@
  *
  * 谁调用它：
  * - /api/expo-collect —— 云函数入口（单次上限 120s，所以按栏目拆步骤）；
- * - agents/expo-nightly —— 沙箱入口（单请求可达 30 分钟，不怕冷启动，逐步调 /api/expo-collect）。
+ * - agents/expo-collect-orchestrator —— 沙箱编排器（单请求可达 30 分钟，不怕冷启动，逐步调 /api/expo-collect）。
  *
  * 步骤之间互不牵连：某一步失败只让它自己保持「未出刊」，其余照常入库。
  */
@@ -39,30 +39,31 @@ export function pickSteps(raw) {
 
 /**
  * 跑一批步骤。
+ * 每一步的结果形状固定为 { ok, skipped, ms, error }，调用方可以按同一套字段判断与聚合。
  * @param {object} ctx { env, origin, steps?(选中的步骤对象), skip?(name), onDone?(name, result) }
- * @returns {Promise<Record<string, {ok:boolean, ms:number, error?:string, skipped?:boolean}>>}
+ * @returns {Promise<Record<string, {ok:boolean, skipped:boolean, ms:number, error:string}>>}
  */
 export async function runNightlySteps(ctx = {}) {
   const { env = {}, origin = '', steps = STEPS, skip, onDone } = ctx
   const result = {}
   for (const step of steps) {
     if (skip?.(step.name)) {
-      result[step.name] = { ok: false, ms: 0, skipped: true }
+      result[step.name] = { ok: false, skipped: true, ms: 0, error: '' }
       continue
     }
     const t0 = Date.now()
     try {
       const doc = await step.build(env, { origin })
       if (!doc) {
-        result[step.name] = { ok: false, ms: Date.now() - t0, error: 'empty' }
+        result[step.name] = { ok: false, skipped: false, ms: Date.now() - t0, error: 'empty' }
         continue
       }
       const stored = await writeExpoIssue(env, { kind: step.kind, doc })
       // 只在真的落库成功时上锁：失败的步骤留给下一次定时触发重试
       if (stored) await writeCollectLock(env, step.name)
-      result[step.name] = { ok: Boolean(stored), ms: Date.now() - t0, error: stored ? '' : 'write-failed' }
+      result[step.name] = { ok: Boolean(stored), skipped: false, ms: Date.now() - t0, error: stored ? '' : 'write-failed' }
     } catch (error) {
-      result[step.name] = { ok: false, ms: Date.now() - t0, error: String(error?.message ?? error) }
+      result[step.name] = { ok: false, skipped: false, ms: Date.now() - t0, error: String(error?.message ?? error) }
     }
     onDone?.(step.name, result[step.name])
   }

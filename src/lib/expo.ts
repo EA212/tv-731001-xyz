@@ -41,6 +41,8 @@ export interface ExpoBriefSpot {
 
 export interface ExpoBrief {
   generatedAt: string
+  /** 四个源榜单快照的采集时间（generatedAt 是成稿构建时间） */
+  snapshotAt: string
   date: string
   degraded: boolean
   lists: ExpoBriefList[]
