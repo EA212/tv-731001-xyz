@@ -217,11 +217,11 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
         try {
           const value = await provider.load(raw, { signal, current })
           if (value !== null) {
-            if (adapters.length > 0) {
-              const entry = entryOf(value)
-              writeMemory(key, entry)
-              await persist(key, entry, adapters)
-            }
+            // 内存层是视图读取数据的唯一来源：无论有没有持久层适配器都要写内存
+            // （enabled=false 的排障模式下 adapters 为空数组，之前这里是「不写内存」→ 界面永远空白）。
+            const entry = entryOf(value)
+            writeMemory(key, entry)
+            if (adapters.length > 0) await persist(key, entry, adapters)
             return value
           }
         } catch (error) {
@@ -255,10 +255,15 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
       const state = entryState(cached)
       if (state === 'fresh') {
         stats.fresh += 1
+        // 命中持久层（IDB / localStorage）时必须回填内存层：
+        // 视图的数据来源是 inspect()，而 inspect() 只读内存。只 return 不回填的话，
+        // load() 拿到了数据、useResource 也把 loading 置为 false，但界面永远 data=null → 永久骨架屏。
+        writeMemory(key, cached)
         return cached.data
       }
       if (state === 'stale') {
         stats.stale += 1
+        writeMemory(key, cached)
         void runProviders(raw, key, adapters, cached.data, init?.signal).catch(() => undefined)
         return cached.data
       }
@@ -278,9 +283,11 @@ export function createResource<T>(spec: ResourceSpec<T>): Resource<T> {
   }
 
   const inspect = (raw: string): Snapshot<T> => {
-    if (!enabled) return { data: undefined, state: 'miss' }
     const entry = peekMemory<T | null>(storageKey(raw))
     if (!entry || entry.v !== spec.version) return { data: undefined, state: 'miss' }
+    // 排障开关关闭缓存时：数据仍从内存读出来（否则界面永远拿不到值），
+    // 但状态固定为 miss —— 保证每次挂载都重新回源，不会被旧值挡住。
+    if (!enabled) return { data: entry.data, state: 'miss' }
     const state = entryState(entry)
     // 超出回退窗口的条目等同未知：视图该重新取，而不是把作废数据再渲染一遍。
     if (state === 'miss') return { data: undefined, state }
