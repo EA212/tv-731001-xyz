@@ -10,9 +10,16 @@
 import { pgSelect, pgInsert, pgDelete } from '../pg.js'
 import { flattenForSnapshot } from './collect.js'
 
-/** 当天日期（UTC，YYYY-MM-DD）。 */
+/**
+ * 快照日期口径：北京时间（YYYY-MM-DD）。
+ *
+ * 影展是「按天出刊」的内容，读者看到的刊期必须是北京时间；
+ * 之前写入用 UTC 日期、读取用北京日期，04:00 那一轮正好落在两个日期之间，
+ * 导致按 kind 单行读时取不到当天数据。现在写读统一到北京时间（与 _lib/expo.js 的 ymd 同口径，
+ * 这里不复用是为了避免 hot/snapshot.js ← expo.js 之间的循环引用）。
+ */
 export function today() {
-  return new Date().toISOString().slice(0, 10)
+  return new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
 }
 
 /**
@@ -48,7 +55,9 @@ export async function readLatestSnapshots(env, { date, timeoutMs } = {}) {
   const d = date || today()
   const rows = await pgSelect('hot_snapshot', {
     select: 'date,kind,market,payload',
-    filters: { date: d },
+    // market='expo' 是影展栏目的整篇成稿（单行几十 KB），片库热榜不需要它：
+    // 排除后这一条查询的返回体量回到热榜本身，避免影展把首页榜单读取拖慢。
+    filters: { date: d, market: { op: 'neq', value: 'expo' } },
     limit: 100,
     order: 'kind.asc',
     ...(timeoutMs ? { timeoutMs } : {})

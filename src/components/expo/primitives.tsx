@@ -151,6 +151,21 @@ export function DetailSheet({ data, onClose }: { data: DetailSheetData | null; o
   )
 }
 
+/**
+ * TMDb 图片代理是按尺寸实时出图的，档位越小越快：daili 实测 w342≈37KB/1.2s、w500≈119KB/3.5s。
+ * 成稿里存的是 w342，但影展多数海报位只有 92–188 显示宽度，所以在这里按 CSS 位降档；
+ * 只降不升，非 TMDb 图源（采集站剧照 / TVmaze）原样透传。
+ */
+const POSTER_SLOT = { xs: 92, sm: 154, md: 188, lg: 342 } as const
+
+function fitTmdbSize(src: string, size: PosterSize): string {
+  const m = /^(.*\/t\/p\/)w(\d+)(\/.*)$/.exec(src)
+  if (!m) return src
+  const stored = Number(m[2])
+  const want = POSTER_SLOT[size]
+  return Number.isFinite(stored) && stored > want ? `${m[1]}w${want}${m[3]}` : src
+}
+
 /** 海报：统一走全站 Poster（失败自动回退占位图），尺寸对应 CSS token 类。 */
 export function ExpoPoster({
   src,
@@ -166,7 +181,7 @@ export function ExpoPoster({
   const sizeClass = { xs: s.posterXs, sm: s.posterSm, md: s.posterMd, lg: s.posterLg }[size]
   return (
     <Poster
-      src={src}
+      src={fitTmdbSize(src, size)}
       alt={alt}
       className={className ? `${s.poster} ${sizeClass} ${className}` : `${s.poster} ${sizeClass}`}
       referrerPolicy="no-referrer"

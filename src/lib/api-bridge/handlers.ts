@@ -27,6 +27,7 @@ import { onRequestGet as expoOnDemandGet } from '../../../cloud-functions/api/ex
 import { onRequestGet as expoProfileGet } from '../../../cloud-functions/api/expo-profile.js'
 import { onRequestGet as expoCollectionGet } from '../../../cloud-functions/api/expo-collection.js'
 import { onRequestGet as expoGemsGet } from '../../../cloud-functions/api/expo-gems.js'
+import { onRequestGet as expoCollectGet } from '../../../cloud-functions/api/expo-collect.js'
 import {
   onRequestGet as recordsGet,
   onRequestPut as recordsPut,
@@ -58,6 +59,8 @@ export const nativeHandlers = {
   expoProfile: asHandler(expoProfileGet),
   expoCollection: asHandler(expoCollectionGet),
   expoGems: asHandler(expoGemsGet),
+  // 影展夜间采集：GET 手动触发 / POST 给 edgeone.json 的 schedules（带 JSON payload）用
+  expoCollect: asHandler(expoCollectGet),
   recordsGet: asHandler(recordsGet),
   recordsPut: asHandler(recordsPut),
   recordsDelete: asHandler(recordsDelete)

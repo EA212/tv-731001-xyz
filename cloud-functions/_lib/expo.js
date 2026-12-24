@@ -1,17 +1,22 @@
 /**
- * 机佬影展公共工具（Layer 2）：各 /api/expo-* 端点共用。
+ * 机佬影展公共工具（Layer 2）：各 /api/expo-* 端点与夜间采集共用。
  *
- * 只放跨端点复用的纯函数与快照读取，不放业务栏目逻辑；
- * 约定与其它云函数一致：成功返回 JSON，失败返回结构化 { error }，不抛 502 给前端。
+ * 只放跨端点复用的纯函数，不放业务栏目逻辑（栏目成稿在 _lib/expo/ 下）；
+ * 约定与其它云函数一致：成功返回 JSON，失败返回结构化 { error }，不把 502 直接抛给前端。
  */
-import { readLatestSnapshots } from './hot/snapshot.js'
-
 const TMDB_IMG = 'https://daili.smdhb.com/t/p'
 
-export const json = (data, status = 200) =>
+export const json = (data, status = 200, { maxAge = 0 } = {}) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      // 读库接口返回的是全站同一份当日成稿，可公共缓存：命中边缘缓存的请求不计 Cloud Functions 次数。
+      // maxAge=0（默认）仍是 no-store，写接口/个性化接口照旧不缓存。
+      'Cache-Control': maxAge > 0
+        ? `public, max-age=${Math.floor(maxAge / 1000)}, stale-while-revalidate=${Math.floor(maxAge / 1000)}`
+        : 'no-store'
+    }
   })
 
 export const clampInt = (value, min, max, fallback) => {
@@ -65,23 +70,4 @@ export function stripHtml(raw, max = 140) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max)
-}
-
-/**
- * 读最新热榜快照：今天（北京时间）还没采到就回退昨天，
- * 保证 04:00 定时任务之前的几个小时里影展仍能正常出刊。
- */
-export async function readSnapshotWithDate(env) {
-  const todayStr = ymd()
-  // 当天的整份快照（含多个榜 + 影展片单）合计数百 KB，免费档 PG 偶尔要 10–18s：当天单独放宽到 22s 只查一次；
-  // 今天确实没有（04:00 采集前）再快速回退昨天。
-  const attempts = [
-    [todayStr, 22_000],
-    [shiftDate(todayStr, -1), 12_000]
-  ]
-  for (const [date, timeoutMs] of attempts) {
-    const snap = await readLatestSnapshots(env, { date, timeoutMs })
-    if (snap && Object.keys(snap.markets ?? {}).length) return { date, ...snap }
-  }
-  return null
 }

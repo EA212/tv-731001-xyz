@@ -7,6 +7,7 @@
 import { readSnapshot } from '../_lib/hot/snapshot.js'
 import { GEMS_NOTE, pickGemsTheme } from '../_lib/expo-gems.js'
 import { json, shiftDate, ymd } from '../_lib/expo.js'
+import { ISSUE_MAX_AGE_MS } from '../_lib/expo/issue.js'
 
 const MARKET = 'expo'
 const KIND = 'expo_gems'
@@ -29,9 +30,9 @@ export async function onRequestGet(context) {
       degraded: false,
       date,
       theme: { id: theme.id, label: theme.label, blurb: theme.blurb },
-      items,
-      note: GEMS_NOTE
-    })
+        items,
+        note: GEMS_NOTE
+      }, 200, { maxAge: ISSUE_MAX_AGE_MS })
   }
   return json({ error: '今日冷门佳片还没入库，等 04:00 自动采集或先手动触发 /api/hot-refresh' }, 503)
 }
