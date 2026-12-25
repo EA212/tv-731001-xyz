@@ -95,9 +95,14 @@ function configFromShares() {
   }
 }
 
-/** 解析当前可用的发信配置；未配置返回 null。份额是正路，env 为本地兜底。 */
+/** 解析当前可用的发信配置；未配置返回 null。份额是正路，env 为本地兜底；MAIL_PROVIDER=mock 强制本地干跑。 */
 export function resolveMailConfig(env) {
   if (fromEnv(env, 'MAIL_PROVIDER') === 'mock') return { provider: 'mock' }
+  const forced = (fromEnv(env, 'MAIL_PROVIDER') || '').trim()
+  if (forced) {
+    const fromCfg = configFromEnv(env)
+    return fromCfg && fromCfg.provider === forced ? fromCfg : null
+  }
   return configFromShares() || configFromEnv(env)
 }
 
