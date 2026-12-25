@@ -23,6 +23,11 @@ import { sendViaSmtp } from './mail-smtp.js'
 import { SEED_A, SHARE_A, SEED_B, SHARE_B } from './mail-shares.js'
 
 const DEFAULT_ALIAS = '机佬TV'
+// 既定事实（2026-12-25 tvdev 实测）：云函数 Node 运行时可开裸 TCP/TLS；
+// smtp.qiye.aliyun.com:465 握手 19ms 返回 220 banner，587 被挡、25 不采用。
+// host/port 写死，随凭据打包进份额（npm run key:rotate:mail）。
+const DEFAULT_SMTP_HOST = 'smtp.qiye.aliyun.com'
+const DEFAULT_SMTP_PORT = 465
 const SHARE_PATTERN = /^[A-Za-z0-9_-]{16,}$/
 const PLACEHOLDER = 'PLACEHOLDER'
 
@@ -38,7 +43,7 @@ function configFromEnv(env) {
   if (smtpUser && smtpPass && from) {
     return {
       provider: 'smtp',
-      host: (fromEnv(env, 'MAIL_SMTP_HOST') || 'smtp.qiye.aliyun.com').trim(),
+      host: (fromEnv(env, 'MAIL_SMTP_HOST') || DEFAULT_SMTP_HOST).trim(),
       port: Number(fromEnv(env, 'MAIL_SMTP_PORT')) || 465,
       user: smtpUser,
       pass: smtpPass,
@@ -70,7 +75,7 @@ function configFromShares() {
       if (decoded.user.startsWith(PLACEHOLDER)) return null
       return {
         provider: 'smtp',
-        host: String(decoded.host || 'smtp.qiye.aliyun.com'),
+        host: String(decoded.host || DEFAULT_SMTP_HOST),
         port: Number(decoded.port) || 465,
         user: String(decoded.user),
         pass: String(decoded.pass),

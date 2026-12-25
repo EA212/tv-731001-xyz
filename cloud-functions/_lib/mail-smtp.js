@@ -101,15 +101,14 @@ class SmtpClient {
     })
   }
 
-  /** 读取一条完整 SMTP 回复（支持 `250-` 多行续行）；超时/断线都抛错。 */
+  /** 读取一行原始回复（不管续行标志）；聚合判断在 readLine/expectReply/readReply 里各自处理。 */
   async readLine(timeoutMs) {
     for (;;) {
       const index = this.buffer.indexOf('\r\n')
       if (index !== -1) {
         const line = this.buffer.slice(0, index)
         this.buffer = this.buffer.slice(index + 2)
-        if (line[3] !== '-') return line // 第 4 个字符是 `-` 表示还有续行
-        continue
+        return line
       }
       if (this.error) throw this.error
       if (this.closed) throw new Error(`${this.label}: 连接被服务端断开`)
@@ -127,15 +126,25 @@ class SmtpClient {
     }
   }
 
+  /** 读取一条完整 SMTP 回复（`250-` 续行聚合返回，EHLO 能力列表在续行里）。 */
+  async readReply(timeoutMs) {
+    let full = ''
+    for (;;) {
+      const line = await this.readLine(timeoutMs)
+      full += (full ? '\n' : '') + line
+      if (line[3] !== '-') break
+    }
+    return full
+  }
+
   /** 只读回复（DATA 正文由调用方自行写入后使用）。 */
   async expectReply(expect, timeoutMs = CMD_TIMEOUT_MS) {
-    let line = await this.readLine(timeoutMs)
-    while (line[3] === '-') line = await this.readLine(timeoutMs)
-    const code = Number(line.slice(0, 3))
+    const full = await this.readReply(timeoutMs)
+    const code = Number(full.slice(0, 3))
     if (code !== expect) {
-      throw new Error(`${this.label}: 期望 ${expect}，收到 ${line.slice(0, 60)}`)
+      throw new Error(`${this.label}: 期望 ${expect}，收到 ${full.slice(0, 60)}`)
     }
-    return line
+    return full
   }
 
   async cmd(text, expect, timeoutMs = CMD_TIMEOUT_MS) {
@@ -146,8 +155,9 @@ class SmtpClient {
 
 /** 走 EHLO → AUTH LOGIN → MAIL → RCPT → DATA → QUIT 的完整发信流程。 */
 export async function sendViaSmtp(cfg, message) {
-  const host = cfg.host || 'smtp.qiye.aliyun.com'
-  const port = Number(cfg.port) || 465
+  // 写死主通道：阿里企业邮箱 SMTP over 465（587 出口被挡、25 易判垃圾，均为实测结论）
+  const host = 'smtp.qiye.aliyun.com'
+  const port = 465
   let socket
   try {
     socket = await openTls(host, port, GREETING_TIMEOUT_MS)
@@ -161,7 +171,8 @@ export async function sendViaSmtp(cfg, message) {
     } catch {
       hello = await client.cmd(`HELO ${host}`, 250)
     }
-    if (!/AUTH[^\r\n]*LOGIN/i.test(hello)) {
+    // 阿里邮箱的能力行写法是 `AUTH=PLAIN LOGIN ...`（带等号），标准写法是 `AUTH PLAIN LOGIN`，都要认
+    if (!/AUTH[= ][^\r\n]*LOGIN/i.test(hello)) {
       // 服务器没 advertised AUTH LOGIN：多半是「三方客户端登录」未开启
       throw new Error('smtp: 服务器未提供 AUTH LOGIN（检查三方客户端开关）')
     }
