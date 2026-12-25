@@ -23,6 +23,11 @@
  *   - 通过 → 先写 startedAt 标记 → 非重试场次先刷热榜快照 → 本进程内顺序跑 7 个缺失栏目 → 写 finishedAt
  *
  * 没有云函数参与：构建器直接从 cloud-functions/_lib 共享库导入，写库走同一个 pg 适配层。
+ *
+ * 运行时契约（别再改回 Web Request 写法，官方 @edgeone/types 的 AgentContextRequest 写得很明确）：
+ *   Agent 的 context.request 是普通对象 —— headers 是键全小写的 Record（没有 headers.get()），
+ *   body 已由平台按 Content-Type 解析好（没有 request.json()），另有 query / url / signal 字段；
+ *   云函数（Node Functions）那边才是「增强版 Web Request」。读头/取体一律走下面的 headerOf / bodyOf。
  */
 import { deriveKeyFromShares } from '../../cloud-functions/_lib/key-shares.js'
 import { SEED_A, SHARE_A, SEED_B, SHARE_B } from '../../cloud-functions/_lib/collect-shares.js'
@@ -53,6 +58,42 @@ function safeEqual(a, b) {
   let diff = 0
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
   return diff === 0
+}
+
+/**
+ * 读请求头：Agent 运行时的 context.request 是普通对象（`headers: Record<string,string>`，键全小写），
+ * 不是云函数那种增强版 Web Request，所以没有 headers.get()。
+ * 这里两种形态都认，避免哪天这段逻辑被搬回云函数又踩一遍。
+ */
+function headerOf(request, name) {
+  const headers = request?.headers
+  if (!headers) return ''
+  if (typeof headers.get === 'function') return String(headers.get(name) ?? '')
+  return String(headers[String(name).toLowerCase()] ?? '')
+}
+
+/**
+ * 读请求体：Agent 运行时平台已按 Content-Type 解析好（`request.body`），也没有 request.json()；
+ * 标准 Request / 云函数形态才需要自己 json()。三者都兼容。
+ */
+async function bodyOf(request) {
+  const raw = request?.body
+  if (raw && typeof raw === 'object') return raw
+  if (typeof raw === 'string' && raw) {
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return null
+    }
+  }
+  if (typeof request?.json === 'function') {
+    try {
+      return await request.json()
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 /** 所有分支共用的响应体形状：{ ok, outcome, at, steps, skipped, reason, hot, retryAfter }。 */
@@ -86,21 +127,16 @@ export async function onRequest(context) {
   } catch {
     return reply(500, result(false, 'error', { reason: 'token-shares-invalid' }))
   }
-  const given = String(request.headers.get(TOKEN_HEADER) ?? '').trim()
+  const given = headerOf(request, TOKEN_HEADER).trim()
   if (!given || !safeEqual(given, expected)) {
     return reply(401, result(false, 'unauthorized', { reason: 'bad-token' }))
   }
 
   // ---- 2) 参数 + 当日出刊状态（一次查询） ----
-  let body = null
-  try {
-    body = await request.json()
-  } catch {
-    body = null
-  }
+  const body = await bodyOf(request)
   const url = new URL(request.url)
   const origin = url.origin
-  const wanted = pickSteps(String(body?.steps ?? url.searchParams.get('steps') ?? 'all'))
+  const wanted = pickSteps(String(body?.steps ?? request.query?.steps ?? url.searchParams.get('steps') ?? 'all'))
 
   const now = Date.now()
   const today = ymd()
