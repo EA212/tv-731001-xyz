@@ -66,7 +66,12 @@ const ROUTES: Record<string, Route> = {
       return nativeHandlers.recordsGet(ctx)
     },
     methods: ['GET', 'PUT', 'DELETE']
-  }
+  },
+  // 邮箱绑定 / 取回：一条输入框背后是「发确认信（bind）或取回信（login）」，落点回调在 mail-claim。
+  'mail-status': { handler: nativeHandlers.mailStatus, methods: ['GET'] },
+  'mail-send': { handler: nativeHandlers.mailSend, methods: ['POST'] },
+  'mail-claim': { handler: nativeHandlers.mailClaim, methods: ['GET'] },
+  'mail-unbind': { handler: nativeHandlers.mailUnbind, methods: ['POST'] }
 }
 
 /**

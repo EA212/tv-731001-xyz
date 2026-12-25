@@ -7,6 +7,7 @@ import { IMAGE_SCENES } from '../../lib/image-loading/scenes'
 import { resetAndReload } from '../../lib/reset'
 import { useUid } from '../../lib/identity'
 import { IdentityField } from './IdentityField'
+import { EmailField } from './EmailField'
 import { PosterSceneSettings } from './PosterSceneSettings'
 import { CardElementsSettings } from './CardElementsSettings'
 import { SegmentedOption } from '../ui/SegmentedControl'
@@ -87,6 +88,7 @@ export function SettingsPanel() {
       <div className="panel-section">
         <div className="panel-label">身份</div>
         <IdentityField uid={uid} />
+        <EmailField />
       </div>
 
       <div className="panel-section">

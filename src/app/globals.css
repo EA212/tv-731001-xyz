@@ -506,6 +506,22 @@ input { font: inherit; }
 .identity-copy:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
 .identity-copy:disabled { opacity: 0.5; cursor: default; }
 .identity-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 邮箱绑定：沿用 identity 的排布，只把输入换回正文字体，并补一行说明 */
+.email .identity-input {
+  font-family: var(--font);
+  letter-spacing: 0;
+}
+.email .identity-input:read-only { opacity: 0.8; }
+.email .identity-copy[data-confirm="true"] {
+  color: #f87171;
+  border-color: #f87171;
+}
+.email-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
 .panel-label {
   margin-bottom: 10px;
   font-size: 12px;
