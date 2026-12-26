@@ -115,6 +115,20 @@ export async function adoptUid(raw: string): Promise<UidParseResult> {
   return parsed
 }
 
+/**
+ * 邮件链接回到站点后的落点：登录服务确认后把 `?claim=<UID>` 带在地址上，
+ * 这里用现成的 adoptUid 换签本站 Cookie，并把地址栏的参数清掉。
+ */
+export async function adoptUidFromUrl(): Promise<void> {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  const claim = url.searchParams.get('claim')
+  if (!claim) return
+  url.searchParams.delete('claim')
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  await adoptUid(claim)
+}
+
 /** 订阅 UID 变化（跨标签页靠镜像的 storage 事件）。 */
 export function useUid(): string {
   return useStoredState(identityStore).uid

@@ -42,7 +42,7 @@ import { useAutoPlayNext } from '../../lib/use-autoplay-next'
 import { setCardLayout, useCardLayout, usePreferences } from '../../lib/prefs'
 import { nextCardLayout } from '../../lib/card-layout'
 import { useScrollAnchor } from '../../lib/use-scroll-anchor'
-import { ensureUid } from '../../lib/identity'
+import { adoptUidFromUrl, ensureUid } from '../../lib/identity'
 import { recordClick } from '../../lib/click-log'
 import { startRecordSync } from '../../lib/sync/client'
 import { recordSearch } from '../../lib/search-history'
@@ -145,9 +145,12 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   // ---- 匿名身份：首次访问即生成并落盘，后续读取沿用（不在渲染期生成，避免水合不一致） ----
   useEffect(() => {
-    ensureUid()
-    // 身份就绪后再启动个人记录同步：先拉一次回填，再订阅各 store 的变更上行。
-    startRecordSync()
+    // 邮件链接回来时带 ?claim=<UID>：先换签身份，再启动同步。
+    void adoptUidFromUrl().then(() => {
+      ensureUid()
+      // 身份就绪后再启动个人记录同步：先拉一次回填，再订阅各 store 的变更上行。
+      startRecordSync()
+    })
   }, [])
 
   // 片库浮层或详情打开时收起顶栏弹层，避免浮层压在内容之上。

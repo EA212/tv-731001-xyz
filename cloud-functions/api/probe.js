@@ -9,7 +9,6 @@
  *    未配置或不相符一律 404，不暴露端点存在性。
  * 2. 三种用法：能力探测（site / sites）、按站转发（site + ac）、任意地址转发（url）；
  *    转发沿用请求方法，需要密钥校验，响应截断 10MB、超时 30 秒。
- *    另有 SMTP 能力探测（probe=smtp，可加 host/port），只握手不发消息，用于评估发信通道。
  * 3. 只允许 GET，只回摘要，不回传上游原始响应体。
  *
  * 探测方法：同一站、同一页，只改一个参数，对比 total 与首页 id 集合。
@@ -22,7 +21,6 @@
 import { SITES, plain } from '../_lib/search-core.js'
 import { LIB_TYPES } from '../_lib/library-map.js'
 import { readSecret } from '../_lib/history-protocol.js'
-import { smtpTlsProbe, tcpConnectProbe } from '../_lib/mail-smtp.js'
 
 const PROBE_VERSION = 2
 const SITE_TIMEOUT = 5_000
@@ -267,26 +265,6 @@ function authorized(context, url) {
 export async function onRequest(context) {
   const url = new URL(context.request.url)
   if (!authorized(context, url)) return notFound()
-
-  // SMTP 能力探测：摸云函数运行时的裸 TCP / TLS 出网能力（只握手读 banner，不认证不发消息）。
-  // 默认扫 smtp.qiye.aliyun.com 的 465/587/25；也可 host+port 指定单点。
-  if (url.searchParams.get('probe') === 'smtp') {
-    const host = url.searchParams.get('host') || 'smtp.qiye.aliyun.com'
-    const ports = (url.searchParams.get('ports') || (url.searchParams.get('port') ? '' : '465,587,25'))
-      .split(',')
-      .map(v => Number(v))
-      .filter(Number.isFinite)
-      .slice(0, 6)
-    const targets = ports.length ? ports.map(port => ({ host, port })) : [{ host, port: Number(url.searchParams.get('port')) || 465 }]
-    const results = await Promise.all(
-      targets.map(async ({ host: h, port }) => {
-        const tcp = await tcpConnectProbe(h, port)
-        const tls = tcp.ok && port === 465 ? await smtpTlsProbe(h, port) : null
-        return { target: `${h}:${port}`, tcp, tls }
-      })
-    )
-    return json({ probeVersion: PROBE_VERSION, region: context.server?.region ?? null, results })
-  }
 
   // 跳板：显式 url 优先，其次按站点 key 拼地址，最后才走能力探测。
   const relayUrl = url.searchParams.get('url')

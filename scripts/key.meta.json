@@ -21,11 +21,5 @@
     "length": 32,
     "charset": "hex",
     "generatedAt": "2026-12-24T13:07:59.804Z"
-  },
-  "mail": {
-    "fingerprint": "e0f3f411544a1bd363076fcf09365977d92c0b2d685c20269419a42a849852b9",
-    "length": 190,
-    "charset": "b64url",
-    "generatedAt": "2026-12-25T12:57:27.473Z"
   }
 }

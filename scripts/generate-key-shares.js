@@ -8,8 +8,7 @@
  *   node scripts/generate-key-shares.js omdb <8位hex>
  *   node scripts/generate-key-shares.js collect <32位hex>              # 影展采集 token（Agent 鉴权 + 外部触发器）
  *   node scripts/generate-key-shares.js <32位hex>                      # 旧写法，等价于 TMDb
- *   MAIL_ACCESS_KEY_ID=<id> MAIL_ACCESS_KEY_SECRET=<secret> MAIL_FROM=<发信地址> node scripts/generate-key-shares.js mail
- *   npm run key:rotate        /  npm run key:rotate:omdb  /  npm run key:rotate:collect  /  npm run key:rotate:mail
+ *   npm run key:rotate        /  npm run key:rotate:omdb  /  npm run key:rotate:collect
  *
  * 原理：
  *   cipher = key XOR mask
@@ -29,59 +28,25 @@ const TARGETS = {
   tmdb: { length: 32, label: 'TMDb', env: 'TMDB_API_KEY', rotateCmd: 'npm run key:rotate', charset: 'hex' },
   omdb: { length: 8, label: 'OMDb', env: 'OMDB_API_KEY', rotateCmd: 'npm run key:rotate:omdb', charset: 'hex' },
   trakt: { length: 43, label: 'Trakt', env: 'TRAKT_CLIENT_ID', rotateCmd: 'npm run key:rotate:trakt', charset: 'alnum' },
-  collect: { length: 32, label: 'ExpoCollect', env: 'COLLECT_TOKEN', rotateCmd: 'npm run key:rotate:collect', charset: 'hex' },
-  // 邮箱发信凭据（阿里云邮件推送 DirectMail）：不是单值，而是把 AK / 发信地址打包成 base64url(JSON) 后走同一套份额算法。
-  mail: { length: 0, label: 'Mail', env: 'MAIL_ACCESS_KEY_SECRET', rotateCmd: 'npm run key:rotate:mail', charset: 'b64url' }
+  collect: { length: 32, label: 'ExpoCollect', env: 'COLLECT_TOKEN', rotateCmd: 'npm run key:rotate:collect', charset: 'hex' }
 }
 
 const argv = process.argv.slice(2)
 const targetName = Object.prototype.hasOwnProperty.call(TARGETS, argv[0]) ? argv[0] : 'tmdb'
 const spec = TARGETS[targetName]
-const isMail = targetName === 'mail'
 
 // 兼容旧写法：`node scripts/generate-key-shares.js <32位hex>` 仍按 TMDb 处理。
-// Mail 的输入是成组环境变量（不进命令行历史），打包成 base64url(JSON) 后与其它目标共用同一套份额切分与自检。
-// SMTP（阿里企业邮箱，额度按天重置）优先；DirectMail AK（一次性免费额度）作后备。
-let rawKey = ''
-if (isMail) {
-  const from = (process.env.MAIL_FROM || '').trim()
-  const smtpUser = (process.env.MAIL_SMTP_USER || '').trim()
-  const smtpPass = (process.env.MAIL_SMTP_PASS || '').trim()
-  const accessKeyId = (process.env.MAIL_ACCESS_KEY_ID || '').trim()
-  const accessKeySecret = (process.env.MAIL_ACCESS_KEY_SECRET || '').trim()
-  const pack = smtpUser && smtpPass && from
-    ? {
-        provider: 'smtp',
-        host: (process.env.MAIL_SMTP_HOST || 'smtp.qiye.aliyun.com').trim(),
-        port: Number(process.env.MAIL_SMTP_PORT) || 465,
-        user: smtpUser,
-        pass: smtpPass,
-        from
-      }
-    : accessKeyId && accessKeySecret && from
-      ? { provider: 'aliyun-dm', accessKeyId, accessKeySecret, from }
-      : null
-  if (pack) rawKey = Buffer.from(JSON.stringify(pack), 'utf8').toString('base64url')
-} else {
-  rawKey = process.env[spec.env] || (Object.prototype.hasOwnProperty.call(TARGETS, argv[0]) ? argv[1] : argv[0]) || ''
-}
-// 十六进制 key 统一小写；Trakt Client ID 与 base64url 打包串区分大小写，原样保留。
+const rawKey = process.env[spec.env] || (Object.prototype.hasOwnProperty.call(TARGETS, argv[0]) ? argv[1] : argv[0]) || ''
+// 十六进制 key 统一小写；Trakt Client ID 区分大小写，原样保留。
 const key = spec.charset === 'hex' ? rawKey.trim().toLowerCase() : rawKey.trim()
 
-const pattern = isMail
-  ? /^[A-Za-z0-9_-]{16,}$/
-  : spec.charset === 'hex'
+const pattern =
+  spec.charset === 'hex'
     ? new RegExp(`^[a-f0-9]{${spec.length}}$`)
     : new RegExp(`^[A-Za-z0-9]{${spec.length}}$`)
 if (!pattern.test(key)) {
-  if (isMail) {
-    console.error('✗ 需要提供 MAIL_SMTP_USER / MAIL_SMTP_PASS / MAIL_FROM（SMTP 主通道）')
-    console.error('  或 MAIL_ACCESS_KEY_ID / MAIL_ACCESS_KEY_SECRET / MAIL_FROM（DirectMail 后备）')
-    console.error('  例：MAIL_SMTP_USER=noreply@your-domain MAIL_SMTP_PASS=<三方客户端安全密码> MAIL_FROM=noreply@your-domain npm run key:rotate:mail')
-  } else {
-    console.error(`✗ 需要提供 ${spec.length} 位${spec.charset === 'hex' ? '十六进制' : '字母数字'}的 ${spec.label} ${spec.charset === 'hex' ? 'API key' : 'Client ID'}`)
-    console.error(`  ${spec.env}=xxxxxxxx node scripts/generate-key-shares.js${targetName === 'tmdb' ? '' : ' ' + targetName}`)
-  }
+  console.error(`✗ 需要提供 ${spec.length} 位${spec.charset === 'hex' ? '十六进制' : '字母数字'}的 ${spec.label} ${spec.charset === 'hex' ? 'API key' : 'Client ID'}`)
+  console.error(`  ${spec.env}=xxxxxxxx node scripts/generate-key-shares.js${targetName === 'tmdb' ? '' : ' ' + targetName}`)
   process.exit(1)
 }
 
@@ -177,12 +142,6 @@ if (targetName === 'tmdb') {
     '// 仅云函数使用（Trakt 公开榜单）；本文件只含随机份额，不含密钥明文；Client ID 区分大小写。\n'
   writeShares(path.join(root, 'cloud-functions/_lib/trakt-shares.js'), serverHeader)
   console.log('✓ 份额已生成：cloud-functions/_lib/trakt-shares.js')
-} else if (targetName === 'mail') {
-  const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +
-    '// 轮换：MAIL_ACCESS_KEY_ID / MAIL_ACCESS_KEY_SECRET / MAIL_FROM 三个环境变量齐全后执行 npm run key:rotate:mail\n' +
-    '// 仅云函数使用（阿里云邮件推送 DirectMail SingleSendMail 发信）；本文件只含随机份额，不含密钥明文。\n'
-  writeShares(path.join(root, 'cloud-functions/_lib/mail-shares.js'), serverHeader)
-  console.log('✓ 份额已生成：cloud-functions/_lib/mail-shares.js')
 } else {
   // collect（影展采集 token）：Agent 侧是 ESM 份额文件，GitHub Actions 触发器是自包含的 .mjs，读同值的 JSON 份额
   const serverHeader = '// 由 scripts/generate-key-shares.js 自动生成，请勿手工编辑\n' +

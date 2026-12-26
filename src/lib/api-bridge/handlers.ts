@@ -31,10 +31,6 @@ import {
   onRequestPut as recordsPut,
   onRequestDelete as recordsDelete
 } from '../../../cloud-functions/api/records.js'
-import { onRequestGet as mailStatusGet } from '../../../cloud-functions/api/mail-status.js'
-import { onRequestPost as mailSendPost } from '../../../cloud-functions/api/mail-send.js'
-import { onRequestGet as mailClaimGet } from '../../../cloud-functions/api/mail-claim.js'
-import { onRequestPost as mailUnbindPost } from '../../../cloud-functions/api/mail-unbind.js'
 
 import type { CloudContext, CloudHandler } from './types'
 
@@ -62,9 +58,5 @@ export const nativeHandlers = {
   expoGems: asHandler(expoGemsGet),
   recordsGet: asHandler(recordsGet),
   recordsPut: asHandler(recordsPut),
-  recordsDelete: asHandler(recordsDelete),
-  mailStatus: asHandler(mailStatusGet),
-  mailSend: asHandler(mailSendPost),
-  mailClaim: asHandler(mailClaimGet),
-  mailUnbind: asHandler(mailUnbindPost)
+  recordsDelete: asHandler(recordsDelete)
 } as const
