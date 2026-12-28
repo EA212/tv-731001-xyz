@@ -76,8 +76,8 @@
 .btnSimilar:hover { border-color: var(--accent); }
 .btnSimilar svg { color: var(--accent); }
 .btnSimilar[data-on] {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: rgb(var(--accent-rgb) / 50%);
+  background: rgb(var(--accent-rgb) / 10%);
 }
 
 .controlsArea { display: grid; gap: 28px; margin-top: 28px; }
@@ -99,7 +99,7 @@
 
 .sourcePill.active, .epBtn.active {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  background: rgb(var(--accent-rgb) / 18%);
 }
 
 .latencyDot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }

@@ -831,16 +831,13 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         <div className="search-result-head">
           {/* 左：动态标题（搜索中显示旋转状态）；清除搜索已复用搜索框的红色圆按钮，不再单独占位 */}
           <div className="section-header">
-            <div className="section-line" />
+            {loading || streaming ? (
+              <Loader2 className="w-5 h-5 spin" aria-hidden />
+            ) : (
+              <div className="section-line" />
+            )}
             <h2 className="section-title" role="status">
-              {loading || streaming ? (
-                <>
-                  <Loader2 className="w-5 h-5 spin" aria-hidden />
-                  正在搜索…
-                </>
-              ) : (
-                '搜索结果'
-              )}
+              {loading || streaming ? '正在搜索…' : '搜索结果'}
             </h2>
           </div>
           {/* 右：卡片布局切换贴最右 */}

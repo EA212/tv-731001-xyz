@@ -55,8 +55,8 @@
 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .tag {
   padding: 5px 11px; border-radius: 999px; font-size: 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid rgb(var(--accent-rgb) / 34%);
+  background: rgb(var(--accent-rgb) / 10%);
 }
 .tagCountry { border-color: rgba(224, 178, 90, 0.34); background: rgba(224, 178, 90, 0.1); color: #e0b25a; }
 

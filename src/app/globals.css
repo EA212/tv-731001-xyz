@@ -13,6 +13,13 @@
   --fav: #ff4d4f;
   --success: #46d369;
   --warning: #e5a00d;
+  /* RGB 通道：半透明色统一写 rgb(var(--x-rgb) / n%)，iOS 15.5 不支持 color-mix */
+  --bg-rgb: 15 15 15;
+  --surface-rgb: 26 26 26;
+  --text-dim-rgb: 155 155 155;
+  --border-rgb: 255 255 255;
+  --accent-rgb: 229 9 20;
+  --fav-rgb: 255 77 79;
   --radius: 8px;
   --radius-sm: 4px;
   --gap: 16px;
@@ -29,6 +36,10 @@
   --text: #141414;
   --text-dim: #6b6b6b;
   --border: rgba(0, 0, 0, 0.12);
+  --bg-rgb: 244 244 245;
+  --surface-rgb: 255 255 255;
+  --text-dim-rgb: 107 107 107;
+  --border-rgb: 0 0 0;
 }
 
 * { box-sizing: border-box; }
@@ -69,7 +80,8 @@ input { font: inherit; }
   transition: background-color 0.25s, box-shadow 0.25s;
 }
 .navbar-custom.scrolled {
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: rgb(var(--bg-rgb) / 88%);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   box-shadow: 0 1px 0 var(--border);
 }
@@ -97,7 +109,7 @@ input { font: inherit; }
   display: flex;
   align-items: flex-end;
   padding: 0 var(--page-x) clamp(40px, 7vh, 88px);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 92%, transparent) 0%, transparent 70%),
+  background: linear-gradient(90deg, rgb(var(--bg-rgb) / 92%) 0%, transparent 70%),
               linear-gradient(0deg, var(--bg) 0%, transparent 55%);
 }
 .hero-content { max-width: 560px; }
@@ -173,7 +185,7 @@ input { font: inherit; }
   font-size: 16px;
 }
 .search-input::placeholder { color: var(--text-dim); }
-.search-input:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.search-input:focus { border-color: rgb(var(--accent-rgb) / 55%); }
 .search-input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
 /* ============ 榜单 ============ */
@@ -250,13 +262,13 @@ input { font: inherit; }
 .tool-icon-btn[aria-expanded="true"] {
   color: var(--text);
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  background: rgb(var(--accent-rgb) / 10%);
 }
 /* 已收藏：红色 + 实心 + 白色对勾——颜色与形状双重变化，不依赖辨色 */
 .fav-btn[data-on] {
   color: var(--fav);
-  border-color: color-mix(in srgb, var(--fav) 50%, var(--border));
-  background: color-mix(in srgb, var(--fav) 10%, var(--surface));
+  border-color: rgb(var(--fav-rgb) / 50%);
+  background: rgb(var(--fav-rgb) / 10%);
 }
 .fav-btn[data-on]:hover { color: var(--fav); border-color: var(--fav); }
 .fav-icon { position: relative; display: grid; place-items: center; width: 22px; height: 22px; }
@@ -351,7 +363,8 @@ input { font: inherit; }
   padding: 9px 16px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: rgb(var(--surface-rgb) / 82%);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   font-size: 13px;
   font-weight: 600;
@@ -376,7 +389,7 @@ input { font: inherit; }
 .nav-icon-btn:hover { border-color: var(--accent); }
 .nav-icon-btn[aria-expanded="true"] {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  background: rgb(var(--accent-rgb) / 14%);
 }
 .nav-popover {
   position: absolute;
@@ -390,7 +403,8 @@ input { font: inherit; }
   padding: 18px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  background: rgb(var(--surface-rgb) / 96%);
+  -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
   animation: pop-in 0.16s ease both;
@@ -765,7 +779,7 @@ input { font: inherit; }
 }
 .switch input:checked + .switch-track {
   border-color: transparent;
-  background: color-mix(in srgb, var(--accent) 72%, transparent);
+  background: rgb(var(--accent-rgb) / 72%);
 }
 .switch input:checked + .switch-track::after {
   transform: translateX(14px);

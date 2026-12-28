@@ -1,6 +1,6 @@
 'use client'
 
-import { memo } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { Star } from 'lucide-react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { ZoomButton } from '../media/ZoomButton'
@@ -118,6 +118,34 @@ export const FilmCard = memo(function FilmCard({
     className
   ].filter(Boolean).join(' ')
 
+  // ---- meta 行：年份 · 地区 · 源数（统一放在片名上方，不重复展示年份） ----
+  const yearText = year?.trim() || ''
+  const areaText = normalizeArea(area)
+  const metaParts: string[] = []
+  if (settings.showMetaYear && yearText) metaParts.push(yearText)
+  if (settings.showMetaArea && areaText) metaParts.push(areaText)
+  if (settings.showMetaSources && sourceCount !== undefined && sourceCount > 1) metaParts.push(`${sourceCount} 源`)
+  const meta = metaParts.join(' · ')
+
+  // meta 文案超出卡片宽度时，测量超出量并交给 CSS 往返滚动展示全量文案；不触发重渲染
+  const metaRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const el = metaRef.current
+    if (!el) return
+    const fit = () => {
+      const shift = el.scrollWidth - el.clientWidth
+      el.dataset.scroll = shift > 1 ? '1' : ''
+      if (shift > 1) {
+        el.style.setProperty('--meta-shift', `-${shift}px`)
+        el.style.setProperty('--meta-dur', `${(shift / 24 + 2).toFixed(1)}s`)
+      }
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [meta, landscape])
+
   if (loading) {
     return (
       <div className={rootClassName} aria-hidden>
@@ -138,16 +166,7 @@ export const FilmCard = memo(function FilmCard({
   const hasScore = score !== undefined && score > 0
   const hasSources = sourceCount !== undefined && sourceCount > 0
   const hasSourcesOnMeta = sourceCount !== undefined && sourceCount > 1
-  const yearText = year?.trim() || ''
-  const areaText = normalizeArea(area)
   const hasRemarks = !!remarks?.trim()
-
-  // ---- meta 行：年份 · 地区 · 源数（统一放在片名上方，不重复展示年份） ----
-  const metaParts: string[] = []
-  if (settings.showMetaYear && yearText) metaParts.push(yearText)
-  if (settings.showMetaArea && areaText) metaParts.push(areaText)
-  if (settings.showMetaSources && hasSourcesOnMeta) metaParts.push(`${sourceCount} 源`)
-  const meta = metaParts.join(' · ')
 
   // ---- 横屏详情列：顺序对齐放大镜里的影片档案——
   //      标题（收藏同排右侧）→ 年份/地区/源数胶囊 → 类型标签 → 剧情介绍 → 导演/主演/语言 → 数据来源
@@ -203,7 +222,7 @@ export const FilmCard = memo(function FilmCard({
         <button type="button" className={s.hit} onClick={onSelect}>
           {posterNode}
           <div className={s.body}>
-            {meta && <span className={s.meta}>{meta}</span>}
+            {meta && <span ref={metaRef} className={s.meta}>{meta}</span>}
             <span className={`${s.title} text-clamp-2`}>{title}</span>
           </div>
         </button>

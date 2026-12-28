@@ -6,6 +6,7 @@
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   background: rgba(0, 0, 0, 0.82);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   animation: fade 0.2s ease;
 }

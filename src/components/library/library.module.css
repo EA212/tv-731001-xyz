@@ -8,6 +8,7 @@
   position: fixed;
   inset: 0;
   z-index: 90;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   /* 纵向滚动交还给浏览器，横向拖动留给旋钮手势 */
@@ -38,8 +39,8 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(70% 48% at 4% -14%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 68%),
-    radial-gradient(42% 34% at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
+    radial-gradient(70% 48% at 4% -14%, rgb(var(--accent-rgb) / 14%), transparent 68%),
+    radial-gradient(42% 34% at 100% 0%, rgb(var(--accent-rgb) / 8%), transparent 70%);
 }
 
 /* ---------------------------------------------------------------- 2 底部悬浮旋钮栏（旋钮 + 调频刻度 + 按住确认） */
@@ -71,9 +72,7 @@
 }
 .dock[data-collapsed='true'] {
   --dock-h: 42px;
-  /* 半透明：先给实底兜底，支持 color-mix 的浏览器再叠一层 72% 底色 */
-  background: var(--surface);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  background: rgb(var(--surface-rgb) / 72%);
   /* 下沉 20px：胶囊有一截沉出屏幕底边，内容整体偏上一点，标题/图标仍完整可见、不被底边裁掉 */
   padding-bottom: 8px;
   transform: translateY(20px);
@@ -95,7 +94,7 @@
   position: relative;
   width: min(100%, 520px);
   height: 100%;
-  overflow: clip;
+  overflow: hidden;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
 }
@@ -278,7 +277,7 @@
 }
 /* 每次只渲染当前版块这一页：一屏一页，不把两页并排塞进同一个视口（避免两页挤在一屏互相干涉）。
    切版块时新页面只从对应一侧轻滑 30px 淡入，像旋钮落挡后换上的下一屏。 */
-.viewport { position: relative; overflow-x: clip; overflow-y: visible; }
+.viewport { position: relative; }
 .page { min-width: 0; }
 .page[data-enter='1'] { animation: page-in-right 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .page[data-enter='-1'] { animation: page-in-left 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
@@ -311,19 +310,19 @@
   width: 92px;
   height: 92px;
   margin-bottom: 32px;
-  border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
+  border: 1px solid rgb(var(--accent-rgb) / 46%);
   border-radius: 50%;
   color: var(--accent);
-  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 68%);
+  background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 22%), transparent 68%);
   box-shadow:
-    0 0 0 10px color-mix(in srgb, var(--accent) 5%, transparent),
-    0 0 60px color-mix(in srgb, var(--accent) 16%, transparent);
+    0 0 0 10px rgb(var(--accent-rgb) / 5%),
+    0 0 60px rgb(var(--accent-rgb) / 16%);
 }
 .expoReel::before {
   content: '';
   position: absolute;
   inset: -13px;
-  border: 1px dashed color-mix(in srgb, var(--text-dim) 34%, transparent);
+  border: 1px dashed rgb(var(--text-dim-rgb) / 34%);
   border-radius: 50%;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -372,8 +371,7 @@
   margin: 0 calc(-1 * var(--gutter));
   padding: 6px var(--gutter);
   background: var(--bg);
-  backdrop-filter: blur(16px);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  border-bottom: 1px solid rgb(var(--border-rgb) / 5%);
 }
 /* 摘要行：筛选按钮占满剩余宽度，布局切换图标嵌在同一行右侧 */
 .filterRow { display: flex; align-items: center; gap: 8px; }
@@ -423,7 +421,7 @@
 .filterBody::-webkit-scrollbar { width: 4px; }
 .filterBody::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: color-mix(in srgb, var(--border) 80%, transparent);
+  background: rgb(var(--border-rgb) / 8%);
 }
 
 /* ---------------------------------------------------------------- 4 网格 */
