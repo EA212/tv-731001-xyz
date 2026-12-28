@@ -1,0 +1,65 @@
+/* 搜索层：Layer 3 场景样式，只服务 SearchOverlay；输入框/红色圆按钮/结果头/网格沿用 globals 的既有类。 */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+  backdrop-filter: blur(18px);
+  opacity: 0;
+  visibility: hidden;
+  /* 关闭时等淡出结束再隐藏；打开时立即可见，输入框才能在同一次点击里拿到焦点 */
+  transition: opacity 0.22s ease, visibility 0s linear 0.22s;
+}
+.overlay[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.22s ease, visibility 0s;
+}
+
+/* 顶栏 + 结果头一起吸顶：结果滚动时它们不动，切布局时标题行也不会跳 */
+.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0 var(--page-x);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 16px 0 12px;
+}
+
+.body { padding: 4px var(--page-x) 72px; }
+
+/* 空态：最近搜索 */
+.recent { max-width: 780px; margin: 12px auto 0; }
+.recentHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.clear { font-size: 12px; color: var(--text-dim); }
+.clear:hover { color: var(--text); }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  transition: border-color 0.18s;
+}
+.chip:hover { border-color: var(--accent); }

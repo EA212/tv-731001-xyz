@@ -655,7 +655,8 @@ export default function LibraryView({ open, section, query, onClose, onSection, 
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (zoomRef.current || dragRef.current?.locked) return
-      if (document.querySelector('[data-detail-layer][data-open="true"]')) return
+      // 详情层或搜索层盖在上面时不抢方向键
+      if (document.querySelector('[data-detail-layer][data-open="true"], [data-search-layer][data-open="true"]')) return
       const el = document.activeElement as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
       e.preventDefault()

@@ -1,19 +1,16 @@
 /* eslint-disable @next/next/no-img-element */
 'use client'
 
-import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react'
+import { useState, useEffect, useRef, useCallback, Suspense } from 'react'
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, X, Play, Loader2, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
+import { Search, Play, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
 import { loadScript } from '../../lib/api'
-import { streamSearch } from '../../lib/search-stream'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
-import { usePosterMap } from '../../lib/posters/hooks'
-import { getPoster, loadPoster, seedPoster } from '../../lib/posters/store'
+import { seedPoster } from '../../lib/posters/store'
 import { RESOURCES } from '../../lib/cache'
 import { useResource } from '../../lib/use-resource'
-import { resolvePosterSources, resolveZoomPoster } from '../../lib/image-loading/resolve'
 import {
   fetchVodDetail,
   groupResults,
@@ -26,10 +23,10 @@ import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/d
 import type { ShareTarget } from '../../lib/deeplink'
 import { filmTitle } from '../../lib/document-title'
 import { useDocumentTitle } from '../../lib/use-document-title'
-import { ResultCard, HotSection, SECTIONS } from '../../components/Cards'
+import { HotSection, SECTIONS } from '../../components/Cards'
 import { DEFAULT_LIBRARY_SECTION, resolveLibrarySection } from '../../components/library/sections'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
-import { CardLayoutToggle } from '../../components/ui/CardLayoutToggle'
+import { SearchOverlay } from '../../components/search/SearchOverlay'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
 import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
@@ -39,9 +36,7 @@ import { PersonalPanel } from '../../components/nav/PersonalPanel'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
 import { useBodyScrollLock } from '../../lib/use-body-scroll-lock'
 import { useAutoPlayNext } from '../../lib/use-autoplay-next'
-import { setCardLayout, useCardLayout, usePreferences } from '../../lib/prefs'
-import { nextCardLayout } from '../../lib/card-layout'
-import { useScrollAnchor } from '../../lib/use-scroll-anchor'
+import { usePreferences } from '../../lib/prefs'
 import { adoptUidFromUrl, ensureUid } from '../../lib/identity'
 import { recordClick } from '../../lib/click-log'
 import { startRecordSync } from '../../lib/sync/client'
@@ -62,13 +57,15 @@ import { bindPlaybackTracking, seekWhenReady } from '../../lib/playback'
 import { formatDuration } from '../../lib/format'
 import type { LibraryFilm, LibraryQuery } from '../../lib/library'
 import type {
-  StaticData, SearchResult, Group, Source, Episode, DPlayerInstance
+  StaticData, Group, Source, Episode, DPlayerInstance
 } from '../../lib/types'
 
 const LibraryView = dynamic(() => import('./library'), { ssr: false })
 
-const ENABLE_TMDB_POSTER_FALLBACK = true
 const HERO_INTERVAL = 6_000
+
+/** 当前历史条目是否由站内推入的浮层（pushState 时打的标记）：是则关层用后退弹出，界面与浏览器历史一致。 */
+const isPushedLayer = () => !!(window.history.state as { jt?: boolean } | null)?.jt
 
 function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const searchParams = useSearchParams()
@@ -81,7 +78,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   // URL 是唯一状态源：搜索、刷新恢复、浏览器前进/后退都由它驱动。
   const q = searchParams.get('q') ?? ''
   const d = searchParams.get('d') ?? ''
-  const searched = q.length > 0
+  // 搜索层与片库/详情正交：s=1 即搜索层在场（空关键词展示最近搜索）；只带 q 的旧链接同样视为在场。
+  const searchOpen = searchParams.get('s') === '1' || q.length > 0
 
   // 仅首屏捕获分享线索：详情开合会写 d/sid，但不应反过来驱动搜索或还原。
   const [bootShare] = useState(() => readShareTarget(new URLSearchParams(searchParams.toString())))
@@ -97,19 +95,12 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   }
 
   const [libLoaded, setLibLoaded] = useState(false)
-  const [keyword, setKeyword] = useState(q)
-  const [rawList, setRawList] = useState<SearchResult[]>([])
-  const [loading, setLoading] = useState(false)   // 首批尚未到达
-  const [streaming, setStreaming] = useState(false) // 首批已到，仍在收后续站点
   const [scrolled, setScrolled] = useState(false)
   const [heroIndex, setHeroIndex] = useState(0)
 
   // ---- 偏好与弹层：偏好落 localStorage，弹层是纯 UI 状态不写 URL ----
   const preferences = usePreferences()
   const isDark = preferences.theme === 'dark'
-  const searchLayout = useCardLayout('search')
-  // 搜索结果切换卡片布局时把标题行钉在视口原位，结果列表变高变矮都不跳
-  const { ref: searchSectionRef, capture: captureSearchAnchor } = useScrollAnchor<HTMLElement>()
   const [menu, setMenu] = useState<'settings' | 'user' | null>(null)
 
   const [showDetail, setShowDetail] = useState(false)
@@ -166,8 +157,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
 
   // 片库首次进入才加载 chunk；之后保留实例，退出有滑出动画、回来仍保留上次的筛选。
   useEffect(() => { if (libOpen) setLibLoaded(true) }, [libOpen])
-  // 顶栏浮层（设置/个人）、片库与影片详情统一锁定背景滚动：浮层内照常滚，背后页面不动。
-  useBodyScrollLock(libOpen || !!menu || showDetail)
+  // 顶栏浮层（设置/个人）、片库、搜索层与影片详情统一锁定背景滚动：浮层内照常滚，背后页面不动。
+  useBodyScrollLock(libOpen || !!menu || showDetail || searchOpen)
 
   // ---- 滚动：rAF 节流 + passive，且只存布尔阈值 ----
   useEffect(() => {
@@ -197,73 +188,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     )
     return () => window.clearInterval(id)
   }, [heroList.length])
-
-  // ---- 搜索：流式逐批到达，首批即可渲染；分享直达时让路，绝不重跑全量搜索 ----
-  useEffect(() => {
-    setKeyword(q)
-    setRawList([])
-
-    // 搜索只由 q 驱动：详情开合不改 q，所以开/关详情永不重搜；
-    // 分享落地也照常补齐列表，接收者关掉详情就能看到同一批结果。
-    if (!q) {
-      setLoading(false)
-      setStreaming(false)
-      return
-    }
-
-    const ctrl = new AbortController()
-    setLoading(true)
-    setStreaming(true)
-    streamSearch(q, {
-      signal: ctrl.signal,
-      onBatch: items => {
-        if (ctrl.signal.aborted) return
-        setRawList(prev => prev.concat(items))
-        setLoading(false) // 首批到达即出卡片，不等最慢站点
-      },
-      onDone: () => {
-        if (!ctrl.signal.aborted) { setLoading(false); setStreaming(false) }
-      }
-    }).catch(err => {
-      if (!ctrl.signal.aborted) {
-        console.error('搜索失败', err)
-        setLoading(false)
-        setStreaming(false)
-      }
-    })
-    return () => ctrl.abort()
-  }, [q])
-
-  // ---- 缺图补图：流式每批只对缺图片名触发一次 TMDB 查询，结果进统一海报仓库 ----
-  useEffect(() => {
-    if (!ENABLE_TMDB_POSTER_FALLBACK || rawList.length === 0) return
-    const names = new Set<string>()
-    for (const item of rawList) {
-      if (item.vod_name && isBadPic(item.vod_pic)) names.add(item.vod_name)
-    }
-    for (const name of names) {
-      if (getPoster(name, 'tmdb') === undefined) void loadPoster(name, 'tmdb')
-    }
-  }, [rawList])
-
-  // ---- 派生数据：只在 rawList 变化时重算 ----
-  const groups = useMemo(() => groupResults(rawList), [rawList])
-
-  // 搜索结果：图源与加载方式独立配置；TMDB 源或渐进加载时才按片名批量取 TMDB 小图。
-  const searchLoadMode = preferences.posterLoadModes.search
-  const searchSource = preferences.posterImageSources.search
-  const searchSize = preferences.posterImageSizes.search
-  const searchNames = useMemo(() => groups.map(group => group.name), [groups])
-  const tmdbPosters = usePosterMap(
-    searchNames,
-    'tmdb',
-    searched && (searchSource === 'tmdb' || searchLoadMode === 'progressive')
-  )
-
-  // 搜索结果的采集站封面同步进仓库：详情/相似若图源一致可直接复用，不再补查。
-  useEffect(() => {
-    for (const group of groups) seedPoster(group.name, 'vod', group.pic)
-  }, [groups])
 
   // ---- 浏览器后退关掉详情（d 参数由 URL 驱动） ----
   useEffect(() => {
@@ -372,7 +296,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     speedAbort.current?.abort()
   }, [])
 
-  // ---- 操作：URL 是唯一状态源。纯客户端参数用原生 History API 即时写入，
+  // ---- 操作：URL 是唯一状态源。开层/层内切换用原生 History API 即时写入，
   //      useSearchParams 同步派生 UI：不触发 RSC、无异步滞后、连续写入不互相覆盖。 ----
   const updateParams = useCallback((mutate: (p: URLSearchParams) => void) => {
     const current = new URLSearchParams(window.location.search)
@@ -381,35 +305,47 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     const qs = params.toString()
     if (qs === current.toString()) return
     const path = window.location.pathname
-    history.pushState(null, '', qs ? `${path}?${qs}` : path)
+    history.pushState({ jt: true }, '', qs ? `${path}?${qs}` : path)
   }, [])
 
-  const doSearch = useCallback((value: string) => {
-    const kw = value.trim()
-    if (kw) updateParams(p => {
-      p.set('q', kw)
+  /** 原地改写当前历史条目：层内换词/清词、回填线索不新增历史；默认保留站内推入标记，关层仍可后退弹出。 */
+  const replaceParams = useCallback((mutate: (p: URLSearchParams) => void, keepLayer = true) => {
+    const current = new URLSearchParams(window.location.search)
+    const params = new URLSearchParams(current)
+    mutate(params)
+    const qs = params.toString()
+    if (qs === current.toString()) return
+    const path = window.location.pathname
+    history.replaceState(keepLayer && isPushedLayer() ? { jt: true } : null, '', qs ? `${path}?${qs}` : path)
+  }, [])
+
+  /** 打开搜索层：压入一条历史，只写自己的 s / q；片库、影展的筛选参数原样垫在下面，关层即回到原处。 */
+  const openSearch = useCallback((term?: string) => {
+    const kw = term?.trim()
+    if (term !== undefined && !kw) return
+    updateParams(p => {
       clearShareParams(p)
-      p.delete('lib')
-      p.delete('sec')
-      p.delete('type')
-      p.delete('year')
-      p.delete('area')
-      p.delete('pg')
+      p.set('s', '1')
+      if (kw) p.set('q', kw)
     })
   }, [updateParams])
 
-  const clearSearch = useCallback(() => {
-    updateParams(p => { p.delete('q'); clearShareParams(p) })
-  }, [updateParams])
+  /** 搜索层内提交新关键词（只换词不叠历史）；显式提交才记搜索记录，榜单点片、分享直达不记。 */
+  const submitSearch = useCallback((value: string) => {
+    const kw = value.trim()
+    if (!kw) return
+    recordSearch(kw)
+    replaceParams(p => { p.set('s', '1'); p.set('q', kw) })
+  }, [replaceParams])
 
-  /** 红色圆形按钮的「清除」态：清掉搜索词与输入框内容，回到首页榜单。 */
-  const clearSearchAndInput = useCallback(() => {
-    setKeyword('')
-    clearSearch()
-  }, [clearSearch])
+  /** 清掉关键词但留在搜索层：回到「最近搜索」空态。 */
+  const clearQuery = useCallback(() => replaceParams(p => p.delete('q')), [replaceParams])
 
-  // 输入框内容与当前搜索结果一致 = 已经搜过，圆按钮变成「清除」；改了内容就恢复放大镜。
-  const canClearSearch = searched && keyword.trim() === q.trim()
+  /** 关闭搜索层：只弹掉自己这一层，底下的首页 / 片库 / 影展原封不动；刷新直落的没有上一格可退，就地清参。 */
+  const closeSearch = useCallback(() => {
+    if (isPushedLayer()) { history.back(); return }
+    replaceParams(p => { p.delete('s'); p.delete('q') })
+  }, [replaceParams])
 
   const openPosterZoom = useCallback((src: string, group: Group) => {
     setZoomPoster({
@@ -422,42 +358,28 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     })
   }, [])
 
-  /** 只有用户显式提交（点按钮/回车）才记搜索记录；榜单点片、分享直达不记。 */
-  const submitSearch = useCallback(() => {
-    const kw = keyword.trim()
-    if (!kw) return
-    recordSearch(kw)
-    doSearch(kw)
-  }, [keyword, doSearch])
-
-  const autoSearch = useCallback((name: string) => {
-    doSearch(name)
-    requestAnimationFrame(() => {
-      document.getElementById('search-result-anchor')?.scrollIntoView({ behavior: 'smooth' })
-    })
-  }, [doSearch])
-
   const openSearchEntry = useCallback((term: string) => {
     recordSearch(term) // 重搜即刷新时间，置顶
-    autoSearch(term)
+    openSearch(term)
     setMenu(null)
-  }, [autoSearch])
+  }, [openSearch])
 
-  /** 影展里点片：记一次搜索意图，关掉片库并在首页发起片名搜索（doSearch 会清掉 lib / sec 参数）。 */
+  /** 影展里点片：记一次搜索意图，在影展上方叠搜索层；关掉搜索就回到影展原处。 */
   const openFromExpo = useCallback((name: string) => {
     recordSearch(name)
-    autoSearch(name)
-  }, [autoSearch])
+    openSearch(name)
+  }, [openSearch])
 
   // 进入片库即切换上下文：URL 只表达片库筛选，不带搜索词，也不带上一步的详情线索。
   const openLibrary = useCallback(() => updateParams(p => {
     clearShareParams(p)
+    p.delete('s')
     p.delete('q')
     p.delete('sec')
     p.set('lib', '1')
   }), [updateParams])
-  // 顶栏浮层打开时只让浮层自己滚动，不把滑动交给进入片库的全局手势。
-  usePullToContinue(openLibrary, !libOpen && !showDetail && !menu && !zoomPoster, pullHint)
+  // 顶栏浮层或搜索层打开时只让浮层自己滚动，不把滑动交给进入片库的全局手势。
+  usePullToContinue(openLibrary, !libOpen && !showDetail && !menu && !zoomPoster && !searchOpen, pullHint)
   const closeLibrary = useCallback(() => updateParams(p => {
     p.delete('lib'); p.delete('sec'); p.delete('type'); p.delete('year'); p.delete('area'); p.delete('pg')
     clearShareParams(p)
@@ -532,7 +454,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       setCurrentGroup(hit)
       if (hit.sources[0]) {
         // 补到真实线路即回写 sid/sn，保证此刻的 URL 可分享、可定位（space/topic 保持不变）。
-        updateParams(p => applyShareParams(p, hit.name, hit.sources[0]))
+        replaceParams(p => applyShareParams(p, hit.name, hit.sources[0]))
         await switchSource(hit.sources[0], resume)
       }
     } catch {
@@ -540,7 +462,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     } finally {
       setLoadingDetail(false)
     }
-  }, [switchSource, updateParams])
+  }, [switchSource, replaceParams])
 
   const openDetail = useCallback((group: Group, resume?: ResumeHint) => {
     // 点击内参采集：与观看历史同一套 records 信封同步，服务端 10 分钟节流
@@ -626,8 +548,9 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setShowDetail(false)
     setResumeToast('')
     pendingSeek.current = null
-    updateParams(clearShareParams)
-  }, [updateParams])
+    if (isPushedLayer()) { history.back(); return }
+    replaceParams(clearShareParams)
+  }, [replaceParams])
 
   /** 片库点片：有线路直接播；没有线路就在详情层里按片名解析，绝不把人踢回搜索框。 */
   const openFilm = useCallback(async (film: LibraryFilm, resume?: ResumeHint) => {
@@ -683,25 +606,17 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     setSimilarExpanded(false)
   }, [])
 
-  /** 相似卡片点击：按片名回到搜索结果，和手动搜索走同一条路径。 */
+  /** 相似卡片点击：关掉详情并按片名在搜索层出结果，搜索层之下仍是进入前的原处。 */
   const selectSimilar = useCallback((title: string) => {
     const kw = title.trim()
     if (!kw) return
     recordSearch(kw)
-    updateParams(p => {
+    replaceParams(p => {
       clearShareParams(p)
-      p.delete('lib')
-      p.delete('sec')
-      p.delete('type')
-      p.delete('year')
-      p.delete('area')
-      p.delete('pg')
+      p.set('s', '1')
       p.set('q', kw)
-    })
-    requestAnimationFrame(() => {
-      document.getElementById('search-result-anchor')?.scrollIntoView({ behavior: 'smooth' })
-    })
-  }, [updateParams])
+    }, false)
+  }, [replaceParams])
 
   const castVideo = useCallback(() => {
     const video = document.querySelector<HTMLVideoElement & {
@@ -760,7 +675,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
                 <h1 className="hero-title">{hero.title}</h1>
                 <p className="hero-desc">{hero.overview}</p>
                 <div className="hero-btns">
-                  <button type="button" className="btn-play" onClick={() => autoSearch(hero.title)}>
+                  <button type="button" className="btn-play" onClick={() => openSearch(hero.title)}>
                     <Play className="w-5 h-5" /> 播放
                   </button>
                 </div>
@@ -770,41 +685,31 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         ) : <div className="skeleton-hero"><div className="skeleton-hero-content" /></div>}
       </section>
 
-      {/* 搜索：按钮独立在左，输入框自身是完整胶囊；已搜过且内容未改时圆按钮复用为「清除」 */}
+      {/* 搜索入口：点击即打开搜索层（背景虚化），输入交给搜索层 */}
       <div className="search-section">
-        <button
-          type="button"
-          className="search-btn"
-          aria-label={canClearSearch ? '清除搜索' : '搜索'}
-          title={canClearSearch ? '清除搜索' : '搜索'}
-          data-mode={canClearSearch ? 'clear' : 'search'}
-          onClick={canClearSearch ? clearSearchAndInput : submitSearch}
-        >
-          {canClearSearch ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
+        <button type="button" className="search-btn" aria-label="搜索" title="搜索" onClick={() => openSearch()}>
+          <Search className="w-5 h-5" />
         </button>
         <input
           type="search"
-          value={keyword}
-          onChange={e => setKeyword(e.target.value)}
-          onKeyDown={e => {
-            // 中文输入法选词时的回车不算提交，否则会拿半截拼音去搜。
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-            submitSearch()
-          }}
           className="search-input"
           placeholder="请输入你要查询的内容"
+          value={q}
+          readOnly
+          onFocus={() => openSearch()}
+          onClick={() => openSearch()}
         />
       </div>
 
       {/* 榜单 */}
-      {!searched && SECTIONS.map(section => (
+      {SECTIONS.map(section => (
         <HotSection
           key={section.key}
           title={section.title}
           icon={section.icon}
           sectionKey={section.key}
           items={feed[section.field] ?? []}
-          onSelect={autoSearch}
+          onSelect={openSearch}
           onZoom={(src, item) => {
             const name = item.title ?? item.name ?? ''
             setZoomPoster({
@@ -826,69 +731,6 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         />
       ))}
 
-      {/* 搜索结果 */}
-      <section id="search-result-anchor" className="section-container" hidden={!searched} ref={searchSectionRef}>
-        <div className="search-result-head">
-          {/* 左：动态标题（搜索中显示旋转状态）；清除搜索已复用搜索框的红色圆按钮，不再单独占位 */}
-          <div className="section-header">
-            {loading || streaming ? (
-              <Loader2 className="w-5 h-5 spin" aria-hidden />
-            ) : (
-              <div className="section-line" />
-            )}
-            <h2 className="section-title" role="status">
-              {loading || streaming ? '正在搜索…' : '搜索结果'}
-            </h2>
-          </div>
-          {/* 右：卡片布局切换贴最右 */}
-          <CardLayoutToggle
-            layout={searchLayout}
-            onToggle={() => {
-              captureSearchAnchor()
-              setCardLayout('search', nextCardLayout(searchLayout))
-            }}
-          />
-        </div>
-        {loading ? (
-          <div className="loading-row"><Loader2 className="spin" /></div>
-        ) : groups.length > 0 ? (
-          <div className="result-grid" data-layout={searchLayout}>
-            {groups.map(group => {
-              const tmdbPoster = tmdbPosters[group.name] ?? null
-              const vodPoster = isBadPic(group.pic) ? null : group.pic
-              const { src, placeholder } = resolvePosterSources({
-                source: searchSource,
-                mode: searchLoadMode,
-                size: searchSize,
-                tmdbPoster,
-                vodPoster
-              })
-              const zoomSrc = resolveZoomPoster(
-                tmdbPoster,
-                searchSource === 'tmdb' && tmdbPoster ? null : vodPoster,
-                searchSize
-              )
-              return (
-                <ResultCard
-                  key={group.name}
-                  group={group}
-                  src={src}
-                  placeholder={placeholder}
-                  zoomSrc={zoomSrc}
-                  mode={searchLoadMode}
-                  onOpen={openDetail}
-                  onZoom={openPosterZoom}
-                />
-              )
-            })}
-          </div>
-        ) : streaming ? (
-          <div className="loading-row"><Loader2 className="spin" /></div>
-        ) : (
-          <p className="empty-hint">未找到相关内容，请尝试更换关键词</p>
-        )}
-      </section>
-
       {/* 到底再下滑：进入机佬片库（提示在上，页尾署名与来源声明在下） */}
       <PullHint side="bottom" hintRef={pullHint} label="继续下滑，进入机佬片库" />
 
@@ -897,6 +739,17 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         <div className="footer-sub">片源与海报来自公开影视资料库</div>
         <BuildStamp />
       </footer>
+
+      {/* 搜索层：叠在首页/片库/影展之上、详情层之下；关闭只弹自己，底层原样保留 */}
+      <SearchOverlay
+        open={searchOpen}
+        query={q}
+        onClose={closeSearch}
+        onSubmit={submitSearch}
+        onClear={clearQuery}
+        onOpenDetail={openDetail}
+        onZoom={openPosterZoom}
+      />
 
       {/* 播放详情页 */}
       <DetailOverlay
