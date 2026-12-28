@@ -25,6 +25,7 @@ import { filmTitle } from '../../lib/document-title'
 import { useDocumentTitle } from '../../lib/use-document-title'
 import { HotSection, SECTIONS } from '../../components/Cards'
 import { DEFAULT_LIBRARY_SECTION, resolveLibrarySection } from '../../components/library/sections'
+import { resolveExpoColumn } from '../../components/expo/columns'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
 import { SearchOverlay } from '../../components/search/SearchOverlay'
 import { BuildStamp } from '../../components/BuildStamp'
@@ -87,6 +88,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const libOpen = searchParams.get('lib') === '1'
   // 片库里的版块（机佬片库 / 机佬影展 …）：sec 只认清单内的 id，默认版块不写参。
   const libSection = resolveLibrarySection(searchParams.get('sec'))
+  // 影展内页（封面墙点进去的栏目）：col 只认影展栏目清单内的 id，其余视为停在封面墙。
+  const expoColumn = resolveExpoColumn(searchParams.get('col'))?.id ?? ''
   const libQuery: LibraryQuery = {
     type: searchParams.get('type') ?? 'latest',
     year: searchParams.get('year') ?? '',
@@ -376,20 +379,39 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     p.delete('s')
     p.delete('q')
     p.delete('sec')
+    p.delete('col')
     p.set('lib', '1')
   }), [updateParams])
   // 顶栏浮层或搜索层打开时只让浮层自己滚动，不把滑动交给进入片库的全局手势。
   usePullToContinue(openLibrary, !libOpen && !showDetail && !menu && !zoomPoster && !searchOpen, pullHint)
   const closeLibrary = useCallback(() => updateParams(p => {
-    p.delete('lib'); p.delete('sec'); p.delete('type'); p.delete('year'); p.delete('area'); p.delete('pg')
+    p.delete('lib'); p.delete('sec'); p.delete('col'); p.delete('type'); p.delete('year'); p.delete('area'); p.delete('pg')
     clearShareParams(p)
   }), [updateParams])
-  /** 旋钮切版块：写 sec；回到默认版块时删参，URL 保持干净。 */
+  /** 旋钮切版块：写 sec；回到默认版块时删参，URL 保持干净。切版块即退出影展内页（清 col）。 */
   const setLibrarySection = useCallback((id: string) => updateParams(p => {
     p.set('lib', '1')
+    p.delete('col')
     if (id === DEFAULT_LIBRARY_SECTION) p.delete('sec')
     else p.set('sec', id)
   }), [updateParams])
+  /** 影展封面墙 ↔ 栏目内页：进栏目压一条历史（浏览器后退即回封面墙），栏内换刊就地改写不叠历史；回封面墙时站内推入的就后退弹出，直落的就地清参。 */
+  const setExpoColumn = useCallback((id: string) => {
+    if (!id) {
+      if (isPushedLayer()) { history.back(); return }
+      replaceParams(p => { p.delete('col') })
+      return
+    }
+    if (expoColumn) {
+      replaceParams(p => { p.set('col', id) })
+      return
+    }
+    updateParams(p => {
+      p.set('lib', '1')
+      p.set('sec', 'expo')
+      p.set('col', id)
+    })
+  }, [expoColumn, updateParams, replaceParams])
   /** 筛选写回 URL：默认值直接删参，保证分享链接短且干净。 */
   const setLibraryQuery = useCallback((patch: Partial<LibraryQuery>) => updateParams(p => {
     p.set('lib', '1')
@@ -778,6 +800,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         <LibraryView
           open={libOpen}
           section={libSection}
+          expoColumn={expoColumn}
+          onExpoColumn={setExpoColumn}
           query={libQuery}
           onClose={closeLibrary}
           onSection={setLibrarySection}

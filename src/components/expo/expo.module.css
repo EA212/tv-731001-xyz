@@ -2,8 +2,152 @@
    设计语言参照流媒体大厂榜单页：黑底、单一品牌红、海报做视觉主角、数字做层级锚点、
    列表行整行可点（触控高度 ≥ 44px）、分组留白有节奏、横向轨道露出下一张卡片边缘提示可滑。 */
 
-/* ---------------------------------------------------------------- 外壳：吸顶刊头 + 栏目条 + 内容面板 */
+/* ---------------------------------------------------------------- 外壳：封面墙 + 内页（吸顶刊头 + 内容面板） */
 .expo { padding-top: 2px; }
+
+/* 封面墙刊头：期号眉题 + 大标题 + 导语，不吸顶（网格一次排全，标题跟正常文档流走） */
+.masthead { padding: 10px 0 0; }
+.kickerRow { display: flex; align-items: center; gap: 10px; }
+.kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.16em; color: var(--accent); }
+.mastheadTitle {
+  margin: 8px 0 0;
+  font-size: clamp(28px, 3.4vw, 42px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+/* 封面网格：桌面 5 列 × 2 行刚好排满 10 张，窄屏退到 3 列 / 2 列（见文末响应式） */
+.covers {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.coverItem { display: flex; min-width: 0; }
+/* 封面卡：杂志封面的编辑排版——左上期号描边大字、右上分组徽标、底部栏目名 + 导语 + 入口；
+   分组色调用 --tone（描边/箭头）+ --tone-glow（角部渐晕）+ --tone-line（悬停描边）；
+   渐晕/描边直接写 rgba 兜底，不用 color-mix（iOS 15 Safari 不支持会整条声明丢弃） */
+.cover {
+  --tone: var(--text-dim);
+  --tone-glow: rgba(155, 155, 155, 0.14);
+  --tone-line: rgba(155, 155, 155, 0.55);
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 4 / 5;
+  padding: 14px 14px 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 70% at 100% 0%, var(--tone-glow), transparent 62%),
+    var(--surface);
+  text-align: left;
+  transition: border-color 0.22s, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.cover[data-group='news'] {
+  --tone: var(--accent);
+  --tone-glow: rgba(229, 9, 20, 0.2);
+  --tone-line: rgba(229, 9, 20, 0.55);
+}
+.cover[data-group='verdict'] {
+  --tone: var(--success);
+  --tone-glow: rgba(70, 211, 105, 0.16);
+  --tone-line: rgba(70, 211, 105, 0.5);
+}
+.cover[data-group='curated'] {
+  --tone: var(--warning);
+  --tone-glow: rgba(229, 160, 13, 0.16);
+  --tone-line: rgba(229, 160, 13, 0.5);
+}
+.cover[data-group='mine'] {
+  --tone: var(--text-dim);
+  --tone-glow: rgba(155, 155, 155, 0.14);
+  --tone-line: rgba(155, 155, 155, 0.55);
+}
+.cover:hover { border-color: var(--tone-line); transform: translateY(-3px); }
+.cover:active { transform: scale(0.985); }
+.cover:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.coverTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.coverTop .pill { flex-shrink: 0; }
+.coverNo {
+  font-size: clamp(30px, 3vw, 42px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  transition: -webkit-text-stroke-color 0.22s;
+}
+.cover:hover .coverNo { -webkit-text-stroke-color: var(--tone); }
+.coverBody { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 14px; }
+.coverTitle { font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: 0.01em; }
+.coverLede {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.coverFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  transition: color 0.22s;
+}
+/* 图标尺寸用本模块显式写死：不依赖 Tailwind 尺寸工具类（iOS 15 上会失效退回 24px） */
+.coverFoot svg { width: 14px; height: 14px; flex-shrink: 0; transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s; }
+.cover:hover .coverFoot { color: var(--text); }
+.cover:hover .coverFoot svg { color: var(--tone); transform: translateX(3px); }
+
+/* 内页顶栏：返回封面墙 / 栏目计数 / 上一栏下一栏（胶囊按钮沿用原栏目条的高度与圆角语言） */
+.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  transition: color 0.2s, border-color 0.2s;
+}
+.ghostBtn:hover { color: var(--text); border-color: var(--text-dim); }
+.ghostBtn:focus-visible, .navBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nav { display: inline-flex; gap: 6px; }
+.navBtn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  transition: color 0.2s, border-color 0.2s, opacity 0.2s;
+}
+.navBtn:hover:not(:disabled) { color: var(--text); border-color: var(--text-dim); }
+.navBtn:disabled { opacity: 0.35; cursor: default; }
+.ghostBtn svg { width: 14px; height: 14px; flex-shrink: 0; }
+.navBtn svg { width: 16px; height: 16px; }
 
 /* 刊头吸顶：往下滑内容时栏目条仍在，随时切换栏目；背景用实色 --bg，不依赖半透明/毛玻璃 */
 .head {
@@ -34,30 +178,6 @@
   white-space: nowrap;
 }
 .lede { margin: 6px 0 0; max-width: 66ch; color: var(--text-dim); font-size: 13px; line-height: 1.6; }
-
-/* 栏目条：横向滚动胶囊，选中态反白；高度 34px 易点 */
-.tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 0; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
-.tab {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 13px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  font-size: 12.5px;
-  color: var(--text-dim);
-  white-space: nowrap;
-  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
-}
-.tab:hover { color: var(--text); border-color: var(--text-dim); }
-.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tab[data-active] { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 700; }
-.tabNo { font-size: 10px; opacity: 0.55; font-variant-numeric: tabular-nums; }
-.tab[data-active] .tabNo { color: var(--accent); opacity: 1; }
 
 /* 面板：正常文档流，外层（片库层）统一纵向滚动，不再做内部滚动 / 上下滑切换 */
 .panel { padding: 14px 0 26px; }
@@ -638,6 +758,10 @@
   .head { padding-top: 8px; }
   .title { font-size: 22px; }
   .lede { font-size: 12.5px; }
+  .covers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .cover { padding: 12px 12px 10px; border-radius: 14px; }
+  .coverTitle { font-size: 15.5px; }
+  .coverLede { font-size: 11.5px; }
   .movers { gap: 6px; }
   .mover { padding: 9px; }
   .twoCol { grid-template-columns: 1fr; gap: 0; }
@@ -659,6 +783,16 @@
   .sheetTitle { font-size: 18px; }
 }
 
+/* 手机：封面墙回到两列，5 行排满 10 张 */
+@media (max-width: 560px) {
+  .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .cover { padding: 11px 11px 9px; border-radius: 13px; }
+  .coverNo { font-size: 28px; }
+  .coverTitle { font-size: 15px; }
+  .coverFoot { margin-top: 10px; padding-top: 8px; font-size: 10.5px; letter-spacing: 0.08em; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .panel[data-enter], .sheet, .sheetScrim, .skelRow { animation: none; }
+  .cover, .cover:hover, .cover:active { transform: none; }
 }

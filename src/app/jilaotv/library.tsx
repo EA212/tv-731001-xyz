@@ -25,6 +25,10 @@ interface Props {
   open: boolean
   /** 当前版块 id（URL 的 sec）；未知值在 client 侧已回落到默认版块。 */
   section: string
+  /** 影展当前打开的栏目 id（URL 的 col）；空串 = 停在封面墙。 */
+  expoColumn: string
+  /** 影展封面墙 ↔ 栏目内页切换（传栏目 id 进内页、传空串回封面墙）。 */
+  onExpoColumn: (id: string) => void
   query: LibraryQuery
   onClose: () => void
   onSection: (id: string) => void
@@ -180,7 +184,7 @@ interface HoldState {
   progress: number
 }
 
-export default function LibraryView({ open, section, query, onClose, onSection, onQuery, onSelect, onOpenFilm }: Props) {
+export default function LibraryView({ open, section, expoColumn, onExpoColumn, query, onClose, onSection, onQuery, onSelect, onOpenFilm }: Props) {
   const [films, setFilms] = useState<LibraryFilm[]>([])
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -714,7 +718,7 @@ export default function LibraryView({ open, section, query, onClose, onSection, 
                 onZoom={handleZoom}
               />
             ) : (
-              <ExpoSection onOpenFilm={onOpenFilm} />
+              <ExpoSection onOpenFilm={onOpenFilm} column={expoColumn} onColumn={onExpoColumn} />
             )}
           </section>
         </div>
