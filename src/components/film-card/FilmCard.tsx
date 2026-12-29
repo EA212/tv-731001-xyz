@@ -66,6 +66,8 @@ interface Props {
   area?: string
   sourceCount?: number
   remarks?: string
+  /** 海报上方专属信息条（如冷门佳片的「仅 N 人评分」）：只在 settings.showVotes 且传入时渲染，不占用备注位 */
+  posterNote?: string
   zoomSrc?: string
 
   /** 横屏布局的详情补充字段，缺失自动跳过。 */
@@ -99,6 +101,7 @@ export const FilmCard = memo(function FilmCard({
   area,
   sourceCount,
   remarks,
+  posterNote,
   zoomSrc,
   detail,
   layout = 'portrait',
@@ -157,7 +160,9 @@ export const FilmCard = memo(function FilmCard({
       <div className={rootClassName} aria-hidden>
         <div className={landscape ? s.hitLandscape : s.hit}>
           <div className={s.poster}>
-            <span className={s.skPoster} />
+            <div className={s.posterMedia}>
+              <span className={s.skPoster} />
+            </div>
           </div>
           <Body landscape={landscape}>
             <span className={`${s.skLine} ${s.skShort}`} />
@@ -173,6 +178,7 @@ export const FilmCard = memo(function FilmCard({
   const hasSources = sourceCount !== undefined && sourceCount > 0
   const hasSourcesOnMeta = sourceCount !== undefined && sourceCount > 1
   const hasRemarks = !!remarks?.trim()
+  const hasPosterNote = settings.showVotes && !!posterNote?.trim()
 
   // ---- 横屏详情列：顺序对齐放大镜里的影片档案——
   //      标题（收藏同排右侧）→ 年份/地区/源数胶囊 → 类型标签 → 剧情介绍 → 导演/主演/语言 → 数据来源
@@ -194,28 +200,32 @@ export const FilmCard = memo(function FilmCard({
     (settings.showMetaArea && areaParts.length > 0) ||
     (settings.showMetaSources && hasSourcesOnMeta)
 
-  // 海报节点：竖版 / 横屏共用同一份结构与角标（评分、源数、备注都留在海报上）
+  // 海报节点：竖版 / 横屏共用同一份结构与角标（评分、源数、备注都留在海报上）。
+  // 顶部可选的专属信息条（posterNote）与海报同一圆角外框，整体比常规海报多出这一截。
   const posterNode = (
     <div className={s.poster}>
-      {poster}
+      {hasPosterNote && <span className={s.posterNote}>{posterNote}</span>}
+      <div className={s.posterMedia}>
+        {poster}
 
-      {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) ? (
-        <div className={s.badgeStack}>
-          {settings.showScore && hasScore && (
-            <span className={s.badgeRating}>
-              <Star aria-hidden />
-              {score!.toFixed(1)}
-            </span>
-          )}
-          {settings.showSourcesOnPoster && hasSources && (
-            <span className={s.badgeSources}>{sourceCount} 源</span>
-          )}
-        </div>
-      ) : null}
+        {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) ? (
+          <div className={s.badgeStack}>
+            {settings.showScore && hasScore && (
+              <span className={s.badgeRating}>
+                <Star aria-hidden />
+                {score!.toFixed(1)}
+              </span>
+            )}
+            {settings.showSourcesOnPoster && hasSources && (
+              <span className={s.badgeSources}>{sourceCount} 源</span>
+            )}
+          </div>
+        ) : null}
 
-      {settings.showRemarks && hasRemarks && (
-        <span className={s.remarks}>{remarks}</span>
-      )}
+        {settings.showRemarks && hasRemarks && (
+          <span className={s.remarks}>{remarks}</span>
+        )}
+      </div>
     </div>
   )
 

@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
-import { CARD_ELEMENTS, CARD_SCENES, type CardScene } from '../../lib/card-elements'
+import { CARD_ELEMENTS, CARD_SCENES, cardElementApplies, type CardScene } from '../../lib/card-elements'
 import { setCardElement, useCardLayout, useCardSettings } from '../../lib/prefs'
 import { FilmCard } from '../film-card/FilmCard'
 import { Poster } from '../Poster'
@@ -61,7 +61,7 @@ export function CardElementsSettings() {
             <div className="panel-field">
               <div className="panel-field-label" id={elementLabelId}>显示内容</div>
               <div className="segmented segmented-toggles" role="group" aria-labelledby={elementLabelId}>
-                {CARD_ELEMENTS.map(element => (
+                {CARD_ELEMENTS.filter(element => cardElementApplies(element, scene)).map(element => (
                   <button
                     key={element.key}
                     type="button"
@@ -83,6 +83,7 @@ export function CardElementsSettings() {
               layout={layout === 'list' ? 'landscape' : 'portrait'}
               poster={<Poster src={PREVIEW_POSTER} alt="" />}
               settings={settings}
+              posterNote={scene === 'gems' ? '仅 1,234 人评分' : undefined}
               zoomSrc={PREVIEW_POSTER}
               onZoom={() => {}}
               onSelect={() => {}}

@@ -4,25 +4,27 @@
  * 机佬影展 · 策展组栏目（Layer 3 场景）：
  * C1 人物特稿（今日主创 + 片单） / C2 系列片补完计划（collection 时间线） / C3 冷门佳片抢救室（每日母题，读库快照）。
  */
-import { useState } from 'react'
 import { RESOURCES } from '../../lib/cache/registry'
 import { EXPO_KEYS, formatClock, formatCount, issueLabel, type ExpoGemItem } from '../../lib/expo'
 import { useResource } from '../../lib/use-resource'
-import { useCardLayout, useCardSettings } from '../../lib/prefs'
+import { useCardLayout, useCardSettings, usePreferences } from '../../lib/prefs'
+import type { CardSceneSettings } from '../../lib/card-elements'
+import type { CardLayout } from '../../lib/card-layout'
+import { useScenePoster } from '../../lib/image-loading/use-scene-poster'
+import { FALLBACK } from '../../lib/poster'
 import { Poster } from '../Poster'
+import { ProgressiveImage } from '../media/ProgressiveImage'
 import { FilmCard } from '../film-card/FilmCard'
 import { cloudWatchContext, type FilmZoomTarget } from '../media/FilmZoomLightbox'
 import s from './expo.module.css'
 import {
   Block,
-  DetailSheet,
   ExpoPoster,
   Note,
   PanelSkeleton,
   Pill,
   StateBox,
-  type ColumnProps,
-  type DetailSheetData
+  type ColumnProps
 } from './primitives'
 
 /* ---------------------------------------------------------------- C1 人物特稿 */
@@ -230,18 +232,53 @@ export function CollectionColumn({ onOpenFilm }: ColumnProps) {
 
 /* ---------------------------------------------------------------- C3 冷门佳片抢救室 */
 
-export function GemsColumn({ onOpenFilm, onZoom }: ColumnProps) {
-  const res = useResource(RESOURCES.expoGems, EXPO_KEYS.gems)
-  const data = res.data
-  const settings = useCardSettings('gems')
-  const layout = useCardLayout('gems')
-  const [sheet, setSheet] = useState<DetailSheetData | null>(null)
+/** 放大镜里冷门佳片专属信息块：母题 + TMDb 评分 + 评分人数；只随 FilmZoomTarget.extra 传入，不影响其它场景的放大镜 */
+function GemsZoomNote({ theme, blurb, score, votes }: { theme: string; blurb: string; score: number; votes: number }) {
+  return (
+    <div className={s.gemsZoomNote}>
+      <span className={s.gemsZoomTheme}>本期母题 · {theme}</span>
+      {blurb ? <p className={s.gemsZoomBlurb}>{blurb}</p> : null}
+      <div className={s.gemsZoomStats}>
+        <span className={s.gemsZoomScore}>TMDb 评分 {score.toFixed(1)}</span>
+        <span>仅 {formatCount(votes)} 人评分</span>
+      </div>
+    </div>
+  )
+}
 
-  const zoomOf = (item: ExpoGemItem): FilmZoomTarget => ({
-    src: item.poster,
+/** 单张冷门佳片卡：继承共用 FilmCard 框架 + 海报顶部「评分人数」专属条；海报遵循「冷门佳片」场景图源设置 */
+function GemCard({
+  item,
+  themeLabel,
+  themeBlurb,
+  layout,
+  settings,
+  onOpenFilm,
+  onZoom
+}: {
+  item: ExpoGemItem
+  themeLabel: string
+  themeBlurb: string
+  layout: CardLayout
+  settings: CardSceneSettings
+  onOpenFilm: (name: string) => void
+  onZoom?: (target: FilmZoomTarget) => void
+}) {
+  const preferences = usePreferences()
+  const poster = useScenePoster(item.title, 'gems', { tmdbSeed: item.poster || null })
+  const sourceLabel = preferences.filmProfileSources.gems === 'vod' ? '采集站' : 'TMDB'
+  const cardLayout = layout === 'list' ? 'landscape' : 'portrait'
+
+  if (poster.pending) {
+    return <FilmCard variant="gems" layout={cardLayout} title="" loading />
+  }
+
+  const zoomSrc = poster.zoomSrc || item.poster || ''
+  const target: FilmZoomTarget = {
+    src: zoomSrc,
     alt: item.title,
     name: item.title,
-    scene: 'search',
+    scene: 'gems',
     tmdbSeed: {
       title: item.title,
       year: item.year,
@@ -250,25 +287,43 @@ export function GemsColumn({ onOpenFilm, onZoom }: ColumnProps) {
       overview: item.overview,
       poster: item.poster || null
     },
-    context: cloudWatchContext(item.title, item.poster)
-  })
-
-  const openDetail = (item: ExpoGemItem) => {
-    setSheet({
-      title: item.title,
-      subtitle: [item.year, `仅 ${formatCount(item.votes)} 人评分`].filter(Boolean).join(' · '),
-      poster: item.poster,
-      score: item.score,
-      scoreLabel: 'TMDb 评分',
-      meta: [data?.theme.label ?? '', '冷门佳片抢救室'].filter(Boolean),
-      overview: item.overview || '简介暂缺，点下方按钮去站内搜索线路。',
-      actionLabel: `去站内找《${item.title}》`,
-      onAction: () => {
-        setSheet(null)
-        onOpenFilm(item.title)
-      }
-    })
+    context: cloudWatchContext(item.title, item.poster),
+    extra: <GemsZoomNote theme={themeLabel} blurb={themeBlurb} score={item.score} votes={item.votes} />
   }
+
+  return (
+    <FilmCard
+      variant="gems"
+      layout={cardLayout}
+      settings={settings}
+      detail={{ overview: item.overview, source: sourceLabel }}
+      favoriteContext={cloudWatchContext(item.title, item.poster)}
+      poster={
+        <ProgressiveImage
+          src={poster.src}
+          placeholder={poster.placeholder}
+          mode={poster.mode}
+          alt={item.title}
+          referrerPolicy="no-referrer"
+          fallback={<Poster src={FALLBACK} alt={item.title} />}
+        />
+      }
+      title={item.title}
+      score={item.score}
+      year={item.year}
+      posterNote={item.votes > 0 ? `仅 ${formatCount(item.votes)} 人评分` : undefined}
+      zoomSrc={zoomSrc || undefined}
+      onSelect={() => onOpenFilm(item.title)}
+      onZoom={onZoom ? () => onZoom(target) : undefined}
+    />
+  )
+}
+
+export function GemsColumn({ onOpenFilm, onZoom }: ColumnProps) {
+  const res = useResource(RESOURCES.expoGems, EXPO_KEYS.gems)
+  const data = res.data
+  const settings = useCardSettings('gems')
+  const layout = useCardLayout('gems')
 
   if (!data) {
     return res.error ? (
@@ -295,27 +350,19 @@ export function GemsColumn({ onOpenFilm, onZoom }: ColumnProps) {
       <Block title="今日抢救名单">
         <div className={s.gemsGrid} data-layout={layout}>
           {data.items.map(item => (
-            <FilmCard
+            <GemCard
               key={item.id}
-              variant="gems"
-              layout={layout === 'list' ? 'landscape' : 'portrait'}
+              item={item}
+              themeLabel={data.theme.label}
+              themeBlurb={data.theme.blurb}
+              layout={layout}
               settings={settings}
-              detail={{ overview: item.overview, source: 'TMDB' }}
-              favoriteContext={cloudWatchContext(item.title, item.poster)}
-              poster={<Poster src={item.poster} alt={item.title} referrerPolicy="no-referrer" />}
-              title={item.title}
-              score={item.score}
-              year={item.year}
-              remarks={item.votes > 0 ? `仅 ${formatCount(item.votes)} 人评分` : undefined}
-              zoomSrc={item.poster || undefined}
-              onSelect={() => openDetail(item)}
-              onZoom={onZoom ? () => onZoom(zoomOf(item)) : undefined}
+              onOpenFilm={onOpenFilm}
+              onZoom={onZoom}
             />
           ))}
         </div>
       </Block>
-
-      <DetailSheet data={sheet} onClose={() => setSheet(null)} />
     </div>
   )
 }

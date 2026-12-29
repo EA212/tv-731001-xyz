@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import type { WatchContext } from '../../lib/watch-history'
 import type { FilmProfileScene, VodFields } from '../../lib/film-profile/types'
 import type { FilmDetail } from '../../lib/film-detail'
@@ -18,6 +19,8 @@ export interface FilmZoomTarget {
   tmdbSeed?: Partial<FilmDetail>
   /** 有收藏上下文才显示收藏按钮（无采集站信息的片子用 cloud: 占位）。 */
   context?: WatchContext
+  /** 详情顶部的场景专属附加块（如冷门佳片的母题/评分人数条）；不传则原有放大镜界面完全不变 */
+  extra?: ReactNode
 }
 
 interface Props {
@@ -40,13 +43,16 @@ export function FilmZoomLightbox({ target, onClose, showDetail = true }: Props) 
       onClose={onClose}
       detail={
         target && showDetail ? (
-          <FilmProfileSummary
-            name={target.name}
-            scene={target.scene}
-            vodFields={target.vodFields}
-            tmdbSeed={target.tmdbSeed}
-            action={target.context ? <FavoriteButton context={target.context} /> : undefined}
-          />
+          <>
+            {target.extra}
+            <FilmProfileSummary
+              name={target.name}
+              scene={target.scene}
+              vodFields={target.vodFields}
+              tmdbSeed={target.tmdbSeed}
+              action={target.context ? <FavoriteButton context={target.context} /> : undefined}
+            />
+          </>
         ) : undefined
       }
     />

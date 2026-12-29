@@ -122,7 +122,8 @@ function sanitizeImageSources(raw: Record<string, unknown>): PosterImageSources 
       shared ??
       validSource(raw.similarImageSource) ??
       DEFAULT_IMAGE_SOURCES.similar,
-    search: validSource(stored.search) ?? shared ?? DEFAULT_IMAGE_SOURCES.search
+    search: validSource(stored.search) ?? shared ?? DEFAULT_IMAGE_SOURCES.search,
+    gems: validSource(stored.gems) ?? DEFAULT_IMAGE_SOURCES.gems
   }
 }
 
@@ -164,7 +165,8 @@ function sanitizeImageSizes(raw: Record<string, unknown>): PosterImageSizes {
     hot: validSize(stored.hot) ?? DEFAULT_IMAGE_SIZES.hot,
     detail: validSize(stored.detail) ?? DEFAULT_IMAGE_SIZES.detail,
     similar: validSize(stored.similar) ?? DEFAULT_IMAGE_SIZES.similar,
-    search: validSize(stored.search) ?? DEFAULT_IMAGE_SIZES.search
+    search: validSize(stored.search) ?? DEFAULT_IMAGE_SIZES.search,
+    gems: validSize(stored.gems) ?? DEFAULT_IMAGE_SIZES.gems
   }
 }
 

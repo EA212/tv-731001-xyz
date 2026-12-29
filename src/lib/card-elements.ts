@@ -23,10 +23,17 @@ export const CARD_ELEMENTS = [
   { key: 'showRemarks', label: '备注' },
   { key: 'showMetaYear', label: '年份' },
   { key: 'showMetaArea', label: '地区' },
-  { key: 'showMetaSources', label: '信息源数' }
+  { key: 'showMetaSources', label: '信息源数' },
+  // 冷门佳片专属：海报上方「仅 N 人评分」信息条；其它场景没有该数据，不展示这个开关
+  { key: 'showVotes', label: '评分人数', scenes: ['gems'] as const }
 ] as const
 
 export type CardElementKey = (typeof CARD_ELEMENTS)[number]['key']
+
+/** 该元素开关是否属于指定场景（未声明 scenes 的为全场景通用）。 */
+export function cardElementApplies(element: (typeof CARD_ELEMENTS)[number], scene: CardScene): boolean {
+  return !('scenes' in element) || (element.scenes as readonly CardScene[]).includes(scene)
+}
 
 export type CardSceneSettings = Record<CardElementKey, boolean>
 
@@ -40,7 +47,8 @@ export const DEFAULT_CARD_SCENE_SETTINGS: CardSceneSettings = {
   showRemarks: true,
   showMetaYear: true,
   showMetaArea: true,
-  showMetaSources: true
+  showMetaSources: true,
+  showVotes: true
 }
 
 export const DEFAULT_CARD_ELEMENTS: CardElementsSettings = {

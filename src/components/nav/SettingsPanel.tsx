@@ -28,8 +28,12 @@ export function SettingsPanel() {
   const uid = useUid()
   const [confirming, setConfirming] = useState(false)
   const [playbackOpen, setPlaybackOpen] = useState(false)
+  const [expoOpen, setExpoOpen] = useState(false)
   const playbackBodyId = useId()
+  const expoBodyId = useId()
   const confirmTimer = useRef<number | null>(null)
+  const soloScenes = IMAGE_SCENES.filter(scene => scene.group !== 'expo')
+  const expoScenes = IMAGE_SCENES.filter(scene => scene.group === 'expo')
 
   useEffect(() => () => {
     if (confirmTimer.current) window.clearTimeout(confirmTimer.current)
@@ -79,9 +83,32 @@ export function SettingsPanel() {
         )}
       </div>
 
-      {IMAGE_SCENES.map(scene => (
+      {soloScenes.map(scene => (
         <PosterSceneSettings key={scene.id} scene={scene} />
       ))}
+
+      {/* 影展栏目统一收在「机佬影展」分组下：目前只有冷门佳片，后续栏目加进 IMAGE_SCENES(group:'expo') 即可自动出现 */}
+      {expoScenes.length > 0 && (
+        <div className="panel-section">
+          <button
+            type="button"
+            className="panel-collapse-trigger"
+            aria-expanded={expoOpen}
+            aria-controls={expoBodyId}
+            onClick={() => setExpoOpen(prev => !prev)}
+          >
+            <span className="panel-label">机佬影展</span>
+            <ChevronDown className="panel-collapse-icon" aria-hidden />
+          </button>
+          {expoOpen && (
+            <div id={expoBodyId} className="panel-collapse-body">
+              {expoScenes.map(scene => (
+                <PosterSceneSettings key={scene.id} scene={scene} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <CardElementsSettings />
 
