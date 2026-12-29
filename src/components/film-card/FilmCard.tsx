@@ -127,18 +127,24 @@ export const FilmCard = memo(function FilmCard({
   if (settings.showMetaSources && sourceCount !== undefined && sourceCount > 1) metaParts.push(`${sourceCount} 源`)
   const meta = metaParts.join(' · ')
 
-  // meta 文案超出卡片宽度时，测量超出量并交给 CSS 往返滚动展示全量文案；不触发重渲染
+  // meta 文案超出卡片宽度时，交给内层轨道无缝循环滚动展示全量文案；不触发重渲染
   const metaRef = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const el = metaRef.current
-    if (!el) return
+    const track = el?.firstElementChild as HTMLElement | null
+    const part = track?.firstElementChild as HTMLElement | null
+    if (!el || !track || !part) return
+    const GAP = 24
     const fit = () => {
-      const shift = el.scrollWidth - el.clientWidth
-      el.dataset.scroll = shift > 1 ? '1' : ''
-      if (shift > 1) {
-        el.style.setProperty('--meta-shift', `-${shift}px`)
-        el.style.setProperty('--meta-dur', `${(shift / 24 + 2).toFixed(1)}s`)
+      const textWidth = part.getBoundingClientRect().width
+      if (textWidth <= el.clientWidth + 1) {
+        el.dataset.scroll = ''
+        return
       }
+      const span = textWidth + GAP
+      el.dataset.scroll = '1'
+      el.style.setProperty('--meta-shift', `-${span}px`)
+      el.style.setProperty('--meta-dur', `${(span / 28).toFixed(1)}s`)
     }
     fit()
     const ro = new ResizeObserver(fit)
@@ -222,7 +228,14 @@ export const FilmCard = memo(function FilmCard({
         <button type="button" className={s.hit} onClick={onSelect}>
           {posterNode}
           <div className={s.body}>
-            {meta && <span ref={metaRef} className={s.meta}>{meta}</span>}
+            {meta && (
+              <span ref={metaRef} className={s.meta}>
+                <span className={s.metaTrack}>
+                  <span className={s.metaPart}>{meta}</span>
+                  <span className={`${s.metaPart} ${s.metaDup}`} aria-hidden="true">{meta}</span>
+                </span>
+              </span>
+            )}
             <span className={`${s.title} text-clamp-2`}>{title}</span>
           </div>
         </button>

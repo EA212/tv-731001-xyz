@@ -104,23 +104,25 @@
   line-height: 1.35;
 }
 
-/* meta 行（年份 · 地区 · 源数，位于片名上方） */
+/* meta 行（年份 · 地区 · 源数，位于片名上方）：超出卡片宽度时由内层轨道无缝循环滚动，外层固定裁切不越界。
+   动画只作用于内层 .metaTrack，外层 .meta 自身不动，避免 iOS 15 Safari 上 transform 溢出到隔壁卡片 */
 .meta {
+  display: block;
   font-size: 11.5px;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
-/* 超长时改为横向往返滚动露出全量文案（仅 transform，iOS 15 可用）；--meta-shift/--meta-dur 由组件测量写入 */
-.meta[data-scroll='1'] {
-  text-overflow: clip;
-  animation: meta-marquee var(--meta-dur, 6s) ease-in-out infinite alternate;
-}
+.metaTrack { display: flex; gap: 24px; }
+.metaPart { flex: 0 0 auto; }
+.metaDup { display: none; }
+/* Safari 15 对 overflow:hidden 裁切合成层子元素不可靠，clip-path 兜底保证文字不越出卡片 */
+.meta[data-scroll='1'] { clip-path: inset(0); }
+.meta[data-scroll='1'] .metaTrack { animation: meta-marquee var(--meta-dur, 6s) linear infinite; }
+.meta[data-scroll='1'] .metaDup { display: block; }
 @keyframes meta-marquee {
-  0%, 10% { transform: translateX(0); }
-  90%, 100% { transform: translateX(var(--meta-shift, 0px)); }
+  to { transform: translateX(var(--meta-shift, 0px)); }
 }
 
 /* ======== 骨架态（与真实卡片同结构，避免切换时跳动） ======== */
@@ -245,5 +247,6 @@
 @media (prefers-reduced-motion: reduce) {
   .hit, .hitLandscape { transition: none; }
   .hit:hover, .hitLandscape:hover { transform: none; }
-  .meta[data-scroll='1'] { animation: none; text-overflow: ellipsis; }
+  .meta[data-scroll='1'] .metaTrack { animation: none; }
+  .meta[data-scroll='1'] .metaDup { display: none; }
 }
