@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { UIEvent } from 'react'
 import { ArrowLeft, Loader2, Search, X } from 'lucide-react'
 import { ResultCard } from '../Cards'
 import { CardLayoutToggle } from '../ui/CardLayoutToggle'
@@ -32,7 +33,10 @@ interface Props {
  */
 export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenDetail, onZoom }: Props) {
   const [keyword, setKeyword] = useState(query)
+  const overlayRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // 与首页顶栏一致：滚动超过阈值才加玻璃底，初始透明
+  const [scrolled, setScrolled] = useState(false)
   const preferences = usePreferences()
   const searchLayout = useCardLayout('search')
   const { groups, loading, streaming } = useSearchResults(open ? query : '')
@@ -49,12 +53,22 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
     open && !!query && (searchSource === 'tmdb' || searchLoadMode === 'progressive')
   )
 
-  // 打开、提交、清空或外部点片（URL 的 q 变化）时同步输入框并聚焦。
+  // 打开、提交、清空或外部点片（URL 的 q 变化）时同步输入框并聚焦；同时回到顶部、恢复透明栏。
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setScrolled(false)
+      return
+    }
     setKeyword(query)
+    setScrolled(false)
+    overlayRef.current?.scrollTo(0, 0)
     inputRef.current?.focus()
   }, [open, query])
+
+  const onOverlayScroll = (event: UIEvent<HTMLDivElement>) => {
+    const next = event.currentTarget.scrollTop > 50
+    if (next !== scrolled) setScrolled(next)
+  }
 
   // Esc 关闭本层；详情层盖在上面时不越过它。
   useEffect(() => {
@@ -78,6 +92,7 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
 
   return (
     <div
+      ref={overlayRef}
       className={s.overlay}
       data-search-layer
       data-open={open}
@@ -85,8 +100,9 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
       role="dialog"
       aria-modal="true"
       aria-label="搜索"
+      onScroll={onOverlayScroll}
     >
-      <div className={s.sticky}>
+      <div className={`${s.sticky}${scrolled ? ' glass-bar' : ''}`}>
         <div className={s.bar}>
           <button type="button" className="nav-icon-btn" aria-label="关闭搜索" title="关闭搜索" onClick={onClose}>
             <ArrowLeft className="w-5 h-5" />

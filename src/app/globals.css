@@ -79,7 +79,9 @@ input { font: inherit; }
   background: transparent;
   transition: background-color 0.25s, box-shadow 0.25s;
 }
-.navbar-custom.scrolled {
+/* 顶栏滚动态玻璃底：首页导航与搜索层吸顶栏共用同一套参数（初始透明，滚动后变深） */
+.navbar-custom.scrolled,
+.glass-bar {
   background: rgb(var(--bg-rgb) / 88%);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);

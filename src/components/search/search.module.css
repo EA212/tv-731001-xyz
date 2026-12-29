@@ -22,15 +22,15 @@
 }
 
 /* 仅搜索栏吸顶；「搜索结果」标题随正文滚动。
+   初始透明，滚动后加全局 .glass-bar（与首页导航 .navbar-custom.scrolled 同一套玻璃底）。
    z-index 需高于卡片内角标/放大镜的 2（否则同级且靠后的角标会盖到搜索栏上） */
 .sticky {
   position: sticky;
   top: 0;
   z-index: 10;
   padding: 0 var(--page-x);
-  background: rgb(var(--bg-rgb) / 82%);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  /* 不写 background：默认透明，滚动后由全局 .glass-bar 提供玻璃底（同级选择器避免覆盖） */
+  transition: background-color 0.25s, box-shadow 0.25s;
 }
 .bar {
   display: flex;
