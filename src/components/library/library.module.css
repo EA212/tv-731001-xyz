@@ -43,8 +43,8 @@
     radial-gradient(42% 34% at 100% 0%, rgb(var(--accent-rgb) / 8%), transparent 70%);
 }
 
-/* ---------------------------------------------------------------- 2 底部悬浮旋钮栏（旋钮 + 调频刻度 + 按住确认） */
-/* 悬浮胶囊式底栏：左「退出」、中间当前版块、右边「机佬影展」及后续栏目。
+/* ---------------------------------------------------------------- 2 底部悬浮旋钮栏（旋钮 + 调频刻度 + 内嵌返回箭头） */
+/* 悬浮胶囊式底栏：左侧圆角内嵌「←」返回箭头、中间当前项、左右邻居随旋钮循环滚动。
    底色用实底（主题 surface：深色 #1a1a1a / 浅色白）——不靠半透明 + 模糊做主底色，
    避免部分手机浏览器上透明失效、底下内容透出来和旋钮糊在一起。
    往上滑（往下读）时半收缩 + 半沉出屏幕底部 + 半透明，把空间还给内容；
@@ -129,7 +129,6 @@
 .layer[data-dragging='true'] .dialItem { cursor: grabbing; }
 .dialIcon { flex-shrink: 0; width: 17px; height: 17px; transition: width 0.26s ease, height 0.26s ease; }
 .dialItem[data-active] .dialIcon { color: var(--accent); }
-.dialItem[data-kind='exit'] .dialLabel { letter-spacing: 0.16em; }
 .dialLabel { display: inline-block; }
 /* 正中项脚下的一小段红色指示条 */
 .dialMark {
@@ -196,75 +195,29 @@
   box-shadow: 0 0 8px var(--accent);
 }
 
-/* 按住确认：底栏上方浮出的提示胶囊 + 顶边红色进度线（沿用顶部「继续下拉」那条红线的视觉） */
-.holdHint {
+/* 内嵌返回箭头：常驻椭圆条左侧圆角处，无文字、低存在感，点一下回上一级 */
+.exitBtn {
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 12px);
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: calc(100vw - 28px);
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-  color: var(--text);
-  font-size: 12.5px;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  pointer-events: none;
-  animation: hold-hint-in 0.18s ease-out both;
-}
-@keyframes hold-hint-in {
-  from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.96); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-}
-.holdDot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
+  background: transparent;
+  color: var(--text-dim);
+  opacity: 0.72;
+  transition: color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease;
 }
-.holdText { min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-.holdCancel { flex-shrink: 0; font-size: 11px; color: var(--text-dim); }
-.holdBar {
-  position: absolute;
-  left: 22px;
-  right: 22px;
-  top: 0;
-  height: 2px;
-  overflow: hidden;
-  border-radius: 2px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.16s ease;
-}
-.dock[data-holding='true'] .holdBar { opacity: 1; }
-.dock[data-holding='true'] .scaleTicks { opacity: 0.2; }
-.holdBar > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
-  transform-origin: center;
-  transform: scaleX(0);
-  transition: transform 0.06s linear;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dock[data-holding='true'] .holdDot { animation: hold-dot 0.9s ease-in-out infinite; }
-}
-@keyframes hold-dot {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(0.6); opacity: 0.55; }
-}
+.exitBtn:hover { color: var(--text); opacity: 1; }
+.exitBtn:active { background: var(--surface-2); }
+.exitBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.exitIcon { width: 17px; height: 17px; }
 
 /* ---------------------------------------------------------------- 3 筛选 */
 .main {
@@ -474,7 +427,7 @@
   .dock[data-collapsed='true'] .dialWrap { height: calc(var(--dock-h) - 7px); }
   .dock[data-collapsed='true'] .dialItem { font-size: 15px; letter-spacing: 0.06em; padding-bottom: 5px; }
   .dock[data-collapsed='true'] .dialIcon { width: 13px; height: 13px; }
-  .holdHint { padding: 7px 12px; font-size: 12px; gap: 7px; }
+  .exitBtn { width: 30px; height: 30px; }
 }
 
 @media (max-width: 640px) {

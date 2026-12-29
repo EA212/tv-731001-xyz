@@ -1,7 +1,7 @@
 /** 机佬片库：筛选状态由 URL 驱动（client.tsx 单点管理），这里只取数与渲染。
- *  底部固定栏是一只「旋钮」：0 = 退出，之后依次是机佬片库 / 机佬影展 ……
- *  左右手势带死区阈值：竖滑不误触，明确横滑过阈值才「咔」地切到相邻一格；
- *  滚轮、键盘、点选也都转同一个旋钮。版块一次只渲染当前这一页，落挡后新页轻滑淡入。 */
+ *  底部固定栏是一只「旋钮」：顶层在片库 / 影展之间循环，进入影展栏目后换成 10 档栏目循环；
+ *  左右手势带死区阈值：竖滑不误触，明确横滑过阈值松手即「咔」地切到相邻一格（循环，不退出）；
+ *  退出走底栏左侧内嵌箭头（回上一级）。滚轮、键盘、点选也都转同一个旋钮。版块一次只渲染当前这一页，落挡后新页轻滑淡入。 */
 'use client'
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
@@ -14,6 +14,7 @@ import { PullHint } from '../../components/PullHint'
 import { RotaryDial, type DialItem } from '../../components/library/RotaryDial'
 import { ExpoSection } from '../../components/expo/ExpoSection'
 import { LIBRARY_SECTIONS, librarySectionOrder } from '../../components/library/sections'
+import { EXPO_COLUMNS, resolveExpoColumn } from '../../components/expo/columns'
 import { describeLibraryAge, fetchLibrary, libraryFilmToVodFields, type LibraryFilm, type LibraryQuery } from '../../lib/library'
 import { recordClick } from '../../lib/click-log'
 import { useCardLayout } from '../../lib/prefs'
@@ -44,36 +45,36 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   expo: Film
 }
 
-/** 旋钮第 0 格是「退出」，之后依次是各个版块；版块所在格位 = 顺序 + 1。 */
-const EXIT_INDEX = 0
-const dialItems: DialItem[] = [
-  { id: 'exit', kind: 'exit', label: '退出', icon: ArrowLeft },
-  ...LIBRARY_SECTIONS.map(section => ({
-    id: section.id,
-    kind: 'section' as const,
-    label: section.label,
-    icon: SECTION_ICONS[section.id] ?? Clapperboard
-  }))
-]
-const LAST_INDEX = dialItems.length - 1
+/** 顶层版块旋钮：只在片库 / 影展之间循环，退出改由底栏左侧箭头负责，滑动不再落到「退出」格。 */
+const SECTION_DIAL: DialItem[] = LIBRARY_SECTIONS.map(section => ({
+  id: section.id,
+  kind: 'section',
+  label: section.label,
+  icon: SECTION_ICONS[section.id] ?? Clapperboard
+}))
+/** 影展栏目旋钮：进入某个影展栏目后，底栏切换为这 10 档栏目循环。 */
+const COLUMN_DIAL: DialItem[] = EXPO_COLUMNS.map(column => ({
+  id: column.id,
+  kind: 'section',
+  label: column.tab,
+  icon: Film
+}))
 /** 调频刻度：相邻两项之间走 5 小格 × 9px（与 CSS 背景纹理一致）。 */
 const TICK_STEP = 45
 
 /* ---------------------------------------------------------------- 横向手势阈值 */
 /** 先要横着走过这段距离、且明显比纵向更横，才接手为「拨旋钮」；否则让给纵向滚动。 */
-const LOCK_DISTANCE = 26
+const LOCK_DISTANCE = 22
 const LOCK_AXIS_RATIO = 1.8
-/** 过阈值才切换：至少拖动这么远（桌面约半格）立刻落挡；到不了就松手弹回、不切版块。 */
-const SWIPE_MIN = 56
+/** 距离阈值下限：横拖超过它、松手即落挡；到不了就弹回，不切换。轻轻一拨（短距离）不生效。 */
+const SWIPE_MIN = 40
 /** 拖动过程中只有调频刻度线跟手（版块和旋钮原地不动），这是跟手比例。 */
 const TICK_FOLLOW = 0.55
-/** 按住确认：横向换版块 / 退出片库都要在阈值外「保持住」够久才生效，防止一划就走。 */
-const HOLD_SECTION_MS = 600
-const HOLD_EXIT_MS = 1100
-/** 保持期间手指回撤到阈值的这个比例以内就取消本次保持。 */
-const HOLD_RELEASE_RATIO = 0.8
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+const mod = (v: number, n: number) => ((v % n) + n) % n
+/** to 相对 from 在环形上的最短带符号步数（正=向右/下一项，负=向左/上一项）。 */
+const signedDelta = (to: number, from: number, n: number) => mod(to - from + n / 2, n) - n / 2
 
 /* ---------------------------------------------------------------- 片库版块（重内容，单独 memo，拖拽时不跟着重渲染） */
 interface LibraryBodyProps {
@@ -167,21 +168,14 @@ interface DragState {
   id: number
   x: number
   y: number
-  /** 手势开始时停稳的格位（0 = 退出，1.. = 各版块）。 */
+  /** 手势开始时停稳的格位（环形坐标，可无界）。 */
   startPos: number
   /** 已确认是横向手势，进入阈值判定。 */
   locked: boolean
   /** 判定为纵向滚动，本次手势不再参与左右切换。 */
   abandoned: boolean
-  /** 保持满并落挡后的清理标记（一次手势只切一格，后续位移忽略）。 */
-  fired: boolean
-}
-
-/** 横向「保持住」确认的状态：底栏上方显示提示文字，底栏顶部红线走进度。 */
-interface HoldState {
-  kind: 'section' | 'exit'
-  label: string
-  progress: number
+  /** 已越过距离阈值、松手即落挡的方向（0 = 未越过）。一次手势只切一格。 */
+  armed: 1 | -1 | 0
 }
 
 export default function LibraryView({ open, section, expoColumn, onExpoColumn, query, onClose, onSection, onQuery, onSelect, onOpenFilm }: Props) {
@@ -203,8 +197,14 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
 
   const order = librarySectionOrder(section)
   const activeSection = LIBRARY_SECTIONS[order]
-  /** 旋钮坐标：0 = 退出，1 = 机佬片库，2 = 机佬影展 …… */
-  const activeIndex = order + 1
+  /** 底栏上下文：进入影展某个栏目 → 10 档栏目循环；否则 → 片库 / 影展两个版块循环。 */
+  const inColumn = section === 'expo' && !!resolveExpoColumn(expoColumn)
+  const dialItems = inColumn ? COLUMN_DIAL : SECTION_DIAL
+  const dialCount = dialItems.length
+  /** 当前上下文内的停稳格位（0..dialCount-1）。 */
+  const activeIndex = inColumn
+    ? Math.max(0, EXPO_COLUMNS.findIndex(column => column.id === expoColumn))
+    : order
   /** 版块切换方向：新页面从右侧(+1)/左侧(-1)轻滑淡入，只影响入场动画 */
   const [lastOrder, setLastOrder] = useState(order)
   const [enterDir, setEnterDir] = useState<1 | -1>(1)
@@ -212,8 +212,6 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
     setEnterDir(order > lastOrder ? 1 : -1)
     setLastOrder(order)
   }
-  const sectionRef = useRef(section)
-  sectionRef.current = section
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
 
@@ -224,22 +222,26 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
   const [dragging, setDragging] = useState(false)
   /** 拖动未过阈值时调频刻度线的跟手偏移（px）；松手/落挡回 0，版块与旋钮都不动。 */
   const [tickPull, setTickPull] = useState(0)
-  /** 横向「保持住」确认：底栏上方的提示与红线进度；松手没满就取消。 */
-  const [hold, setHold] = useState<HoldState | null>(null)
   /** 往上滑（往下读）时底栏半收缩、半透明；回滑/交互/切换时恢复原状。 */
   const [collapsed, setCollapsed] = useState(false)
   /** 从左侧退出时整层往右滑走，像把旋钮拧回上一挡。 */
   const [leaving, setLeaving] = useState<'right' | null>(null)
 
   const animRef = useRef(0)
-  /** 当前动画的目标格位（用于判断 URL 版块变化是否只是本次落挡的结果，避免重启动画） */
+  /** 当前动画的目标格位（用于判断 URL 变化是否只是本次落挡的结果，避免重启动画） */
   const animTargetRef = useRef<number | null>(null)
   const dragRef = useRef<DragState | null>(null)
-  const holdRef = useRef<{ dir: 1 | -1; target: number; startedAt: number; duration: number; raf: number } | null>(null)
   const suppressClick = useRef(false)
   const wasOpen = useRef(open)
   const scrollMem = useRef<Record<string, number>>({})
   const prevSection = useRef(section)
+  /** 底栏上下文标识（版块 / 栏目）：切换时旋钮直接落到新上下文当前项，不跨集动画。 */
+  const contextRef = useRef(inColumn ? 'col' : 'sec')
+  /** 当前已生效的 id（section 或 column），用于避免重复下发。 */
+  const idRef = useRef(inColumn ? expoColumn : section)
+  idRef.current = inColumn ? expoColumn : section
+  const dialCountRef = useRef(dialCount)
+  dialCountRef.current = dialCount
 
   // ---- 取数：与版块无关，进入片库就一直按 URL 筛选拉 ----
   const { type, year, area, pg } = query
@@ -358,68 +360,42 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
     animRef.current = requestAnimationFrame(tick)
   }, [cancelAnim])
 
-  /** 转到某一格停稳：0 = 退出片库，其余 = 切到对应版块（先换页，旋钮同时转到目标挡位）。 */
+  /** 转到某一格停稳（环形循环）：切到目标版块 / 栏目。退出改由底栏左侧箭头，滑动不再落到「退出」。 */
   const settleTo = useCallback((target: number) => {
-    const next = clamp(target, 0, LAST_INDEX)
     setTickPull(0)
     setCollapsed(false)
-    if (next !== EXIT_INDEX) {
-      const id = LIBRARY_SECTIONS[next - 1]?.id
-      if (id && id !== sectionRef.current) {
-        sectionRef.current = id
-        // 点击内参采集：版块切换记一次，后续点击内参榜直接用
+    const idx = mod(Math.round(target), dialCountRef.current)
+    const id = dialItems[idx]?.id
+    if (id && id !== idRef.current) {
+      idRef.current = id
+      if (inColumn) {
+        recordClick('feature', `column:${id}`)
+        onExpoColumn(id)
+      } else {
         recordClick('section', id)
         onSection(id)
       }
     }
-    animateTo(next, () => {
-      if (next === EXIT_INDEX) {
-        setLeaving('right')
-        onClose()
-      }
-    })
-  }, [animateTo, onClose, onSection])
+    animateTo(target)
+  }, [animateTo, dialItems, inColumn, onExpoColumn, onSection])
 
-  // ---- 横向「保持住」确认：过阈值不立刻切，按住满时长才生效；中途松手/回撤就取消 ----
-  const cancelHold = useCallback(() => {
-    const h = holdRef.current
-    if (h) {
-      cancelAnimationFrame(h.raf)
-      holdRef.current = null
-    }
-    setHold(null)
-  }, [])
-
-  const beginHold = useCallback((dir: 1 | -1, target: number, d: DragState) => {
-    const exit = target === EXIT_INDEX
-    const label = exit ? '退出片库，回到首页' : `切换到「${LIBRARY_SECTIONS[target - 1]?.label ?? ''}」`
-    const duration = exit ? HOLD_EXIT_MS : HOLD_SECTION_MS
-    const startedAt = performance.now()
-    const h = { dir, target, startedAt, duration, raf: 0 }
-    holdRef.current = h
-    setTickPull(0)
-    setHold({ kind: exit ? 'exit' : 'section', label, progress: 0 })
-    const tick = (now: number) => {
-      if (holdRef.current !== h) return
-      const progress = Math.min(1, (now - startedAt) / duration)
-      if (progress >= 1) {
-        holdRef.current = null
-        setHold(null)
-        d.fired = true
-        setDragging(false)
-        settleTo(target)
-        return
-      }
-      setHold(prev => (prev ? { ...prev, progress } : prev))
-      h.raf = requestAnimationFrame(tick)
-    }
-    h.raf = requestAnimationFrame(tick)
-  }, [settleTo])
-
+  /** 点选邻居项：沿环形最短方向落一格。 */
   const pickItem = useCallback((index: number) => {
-    if (index === Math.round(posRef.current) && Math.abs(posRef.current - index) < 0.01) return
-    settleTo(index)
+    const cur = Math.round(posRef.current)
+    const delta = signedDelta(index, cur, dialCountRef.current)
+    if (delta === 0) return
+    settleTo(cur + delta)
   }, [settleTo])
+
+  /** 底栏左侧箭头：回到上一级——栏目内 → 影展封面墙；顶层 → 退出片库回首页。 */
+  const exitUp = useCallback(() => {
+    if (inColumn) {
+      onExpoColumn('')
+      return
+    }
+    setLeaving('right')
+    onClose()
+  }, [inColumn, onExpoColumn, onClose])
 
   /** 下拉回到首页：沿用原来的收层动画（不下发右滑方向）。 */
   const exitByPull = useCallback(() => {
@@ -431,12 +407,12 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
   // 只认起手摸在顶部提示条附近的手势（片库与影展共用这一条）：在内容区随便下拉不会退出
   usePullToContinue(exitByPull, open, pullHint, layerRef, 'start', true)
 
-  // ---- 开合 / URL 版块变化 → 旋钮同步 ----
+  // ---- 开合 / 上下文切换 / URL 变化 → 旋钮同步 ----
+  const contextKey = inColumn ? 'col' : 'sec'
   useEffect(() => {
     if (!open) {
       wasOpen.current = false
       cancelAnim()
-      cancelHold()
       dragRef.current = null
       setDragging(false)
       setTickPull(0)
@@ -446,26 +422,34 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
     const reopened = !wasOpen.current
     wasOpen.current = true
     if (reopened) {
-      // 每次重新进入都从当前版块正中开始（上次退出可能停在「退出」格）
+      // 每次重新进入都从当前上下文的正中开始
       setLeaving(null)
       cancelAnim()
-      cancelHold()
       setTickPull(0)
       setCollapsed(false)
+      contextRef.current = contextKey
       posRef.current = activeIndex
       setPos(activeIndex)
       return
     }
-    // 浏览器前进/后退改了 sec：旋钮转到对应格位（本次落挡已触发的动画不重启）
+    // 版块 ↔ 栏目上下文切换：底栏换成另一套项，直接落到当前项，不做跨集旋转动画
+    if (contextRef.current !== contextKey) {
+      contextRef.current = contextKey
+      cancelAnim()
+      setTickPull(0)
+      posRef.current = activeIndex
+      setPos(activeIndex)
+      return
+    }
+    // 浏览器前进/后退改了 sec/col：沿环形转到等价格位（本次落挡已触发的动画不重启）
     if (dragRef.current?.locked) return
-    if (animRef.current && animTargetRef.current === activeIndex) return
-    if (Math.abs(posRef.current - activeIndex) > 0.002) animateTo(activeIndex)
-  }, [open, activeIndex, animateTo, cancelAnim, cancelHold])
+    const animTarget = animTargetRef.current
+    if (animRef.current && animTarget != null && mod(Math.round(animTarget), dialCount) === activeIndex) return
+    if (mod(Math.round(posRef.current), dialCount) === activeIndex) return
+    animateTo(Math.round(posRef.current) + signedDelta(activeIndex, Math.round(posRef.current), dialCount))
+  }, [open, activeIndex, contextKey, dialCount, animateTo, cancelAnim])
 
-  useEffect(() => () => {
-    cancelAnim()
-    cancelHold()
-  }, [cancelAnim, cancelHold])
+  useEffect(() => () => cancelAnim(), [cancelAnim])
 
   // 每个版块各自记住滚动位置：切走时存下，切回来还原（绘制前完成，避免闪一帧旧位置）
   useLayoutEffect(() => {
@@ -487,7 +471,7 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
       const top = layer.scrollTop
       const delta = top - last
       last = top
-      if (dragRef.current?.locked || holdRef.current) return
+      if (dragRef.current?.locked) return
       if (delta > 0) {
         downAcc += delta
         upAcc = 0
@@ -504,11 +488,11 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
     return () => layer.removeEventListener('scroll', onScroll)
   }, [open])
 
-  // ---- 指针手势：死区阈值 + 「保持住」确认（纵向滚动始终交给浏览器） ----
+  // ---- 指针手势：横向死区 + 距离阈值，松手落挡（纵向滚动始终交给浏览器）----
   // 1) 竖滑、斜滑：完全不接管，页面该滚滚，版块不切。
-  // 2) 确认横滑后没过阈值：只有底部调频刻度线跟手，旋钮和版块原地不动，松手弹回。
-  // 3) 过阈值：不立刻切，底栏顶红线走进度 + 提示「继续按住」；保持满时长才落挡，中途松手即取消。
-  const swipeThreshold = useCallback(() => Math.max(SWIPE_MIN, stepRef.current * 0.5), [])
+  // 2) 横滑未过阈值：只有底部调频刻度线跟手，旋钮和版块原地不动，松手弹回（轻轻一拨不生效）。
+  // 3) 横滑过阈值：标记待落挡方向，松手即「咔」地切到相邻一格（循环）。不再有按住计时与倒计时提示。
+  const swipeThreshold = useCallback(() => Math.max(SWIPE_MIN, stepRef.current * 0.42), [])
 
   const onPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (!open || zoomRef.current || animRef.current) return
@@ -525,13 +509,13 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
       startPos: Math.round(posRef.current),
       locked: false,
       abandoned: false,
-      fired: false
+      armed: 0
     }
   }, [open])
 
   const onPointerMove = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current
-    if (!d || d.id !== e.pointerId || d.abandoned || d.fired) return
+    if (!d || d.id !== e.pointerId || d.abandoned) return
     const dx = e.clientX - d.x
     const dy = e.clientY - d.y
 
@@ -549,52 +533,26 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
       return
     }
 
-    // 手指往左（dx<0）→ 下一格（往右的版块）；往右 → 上一格（片库的左边是「退出」）
+    // 手指往左（dx<0）→ 下一格；往右 → 上一格。循环排布，永远可达。
     const dir: 1 | -1 = dx < 0 ? 1 : -1
-    const target = d.startPos + dir
-    const reachable = target >= 0 && target <= LAST_INDEX
     const threshold = swipeThreshold()
-    const holding = holdRef.current
-    const limit = threshold + 14
-
-    if (!reachable) {
-      // 到头了：取消可能存在的保持，只给刻度线一点张力
-      if (holding) cancelHold()
-      setTickPull(clamp(dx, -limit, limit) * TICK_FOLLOW * 0.35)
-      return
-    }
-
-    if (holding) {
-      // 保持中：滑回阈值以内、或改了方向，都算放弃本次确认
-      if (holding.dir !== dir || Math.abs(dx) < threshold * HOLD_RELEASE_RATIO) {
-        cancelHold()
-        setTickPull(Math.abs(dx) < threshold ? clamp(dx, -limit, limit) * TICK_FOLLOW : 0)
-      }
-      return
-    }
-
-    if (Math.abs(dx) >= threshold) {
-      // 过阈值：进入「保持住」确认，按住满时长才真正切换
-      beginHold(dir, target, d)
-      return
-    }
-
-    // 未到阈值：只让调频刻度线跟手做反馈
+    const limit = threshold + 16
+    d.armed = Math.abs(dx) >= threshold ? dir : 0
     setTickPull(clamp(dx, -limit, limit) * TICK_FOLLOW)
-  }, [beginHold, cancelHold, swipeThreshold])
+  }, [swipeThreshold])
 
   const endDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current
     if (!d || d.id !== e.pointerId) return
     dragRef.current = null
-    // 没保持满就松手：取消确认，刻度线弹回，版块与旋钮保持不动
-    if (holdRef.current) cancelHold()
     if (!d.locked) return
     setDragging(false)
     try { layerRef.current?.releasePointerCapture(e.pointerId) } catch { /* 未捕获 */ }
     window.setTimeout(() => { suppressClick.current = false }, 80)
-    if (!d.fired) setTickPull(0)
-  }, [cancelHold])
+    // 越过阈值松手 → 落一格；没越过 → 刻度线弹回，版块与旋钮不动
+    if (d.armed) settleTo(d.startPos + d.armed)
+    else setTickPull(0)
+  }, [settleTo])
 
   // 拖完松手时不要顺带触发下方卡片/按钮的 click
   useEffect(() => {
@@ -724,31 +682,33 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
         </div>
       </main>
 
-      {/* 底部悬浮旋钮栏：左「退出」· 当前版块 · 右「机佬影展」…；
-          往上滑时半收缩半透明，按住横向切换时顶部红线走进度并弹出提示 */}
+      {/* 底部悬浮旋钮栏：椭圆条左侧圆角内嵌一枚常驻「←」返回箭头（无文字、不起眼），
+          中间旋钮在当前上下文（片库/影展版块，或影展 10 栏目）里循环切换。 */}
       <div
         className={s.dock}
         data-testid="library-dock"
         data-collapsed={collapsed || undefined}
-        data-holding={hold ? 'true' : undefined}
       >
-        {hold && (
-          <div className={s.holdHint} role="status" aria-live="polite" data-kind={hold.kind}>
-            <span className={s.holdDot} aria-hidden />
-            <span className={s.holdText}>继续按住 · {hold.label}</span>
-            <span className={s.holdCancel}>松开取消</span>
-          </div>
-        )}
-        <div className={s.holdBar} aria-hidden>
-          <span style={{ transform: `scaleX(${hold ? hold.progress : 0})` }} />
-        </div>
+        <button
+          type="button"
+          className={s.exitBtn}
+          data-swipe-ignore
+          data-testid="dock-exit"
+          aria-label={inColumn ? '返回影展封面' : '退出片库'}
+          title={inColumn ? '返回上一级' : '退出片库'}
+          onClick={exitUp}
+        >
+          <ArrowLeft className={s.exitIcon} aria-hidden />
+        </button>
         <div className={s.dialWrap}>
           <div className={s.dialViewport} ref={dialViewportRef}>
             <RotaryDial items={dialItems} pos={pos} step={step} onPick={pickItem} />
           </div>
         </div>
         <span className={s.count}>
-          {section === 'library' && total > 0 ? `共 ${total.toLocaleString()} 部` : ''}
+          {inColumn
+            ? `${activeIndex + 1}/${dialCount}`
+            : section === 'library' && total > 0 ? `共 ${total.toLocaleString()} 部` : ''}
         </span>
         <div className={s.scale} aria-hidden>
           <span
