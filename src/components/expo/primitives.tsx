@@ -65,10 +65,13 @@ export function StateBox({
 export function Block({
   title,
   sub,
+  action,
   children
 }: {
   title: string
   sub?: string
+  /** 标题行右侧操作（如卡片布局切换按钮），贴右对齐 */
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -76,6 +79,7 @@ export function Block({
       <div className={s.blockHead}>
         <h3 className={s.blockTitle}>{title}</h3>
         {sub ? <span className={s.blockSub}>{sub}</span> : null}
+        {action ? <span className={s.blockAction}>{action}</span> : null}
       </div>
       {children}
     </section>

@@ -205,6 +205,7 @@
   vertical-align: -1px;
 }
 .blockSub { margin-left: auto; font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.blockAction { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; }
 .note { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px; line-height: 1.7; color: var(--text-dim); opacity: 0.85; }
 
 .pill {
@@ -690,6 +691,9 @@
   margin-top: 16px;
 }
 .gemsGrid[data-layout='list'] { grid-template-columns: 1fr; gap: 14px; }
+/* 布局切换按钮图标尺寸按本模块显式写死，不依赖 Tailwind 尺寸工具类（iOS 15 兼容约定） */
+.layoutToggle { flex-shrink: 0; }
+.layoutToggle svg { width: 16px; height: 16px; }
 /* 冷门佳片在放大镜里的专属信息块：半透明深底卡片上浮，仅该场景传入 extra 时渲染 */
 .gemsZoomNote {
   display: flex;

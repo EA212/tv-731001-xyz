@@ -7,14 +7,15 @@
 import { RESOURCES } from '../../lib/cache/registry'
 import { EXPO_KEYS, formatClock, formatCount, issueLabel, type ExpoGemItem } from '../../lib/expo'
 import { useResource } from '../../lib/use-resource'
-import { useCardLayout, useCardSettings, usePreferences } from '../../lib/prefs'
+import { setCardLayout, useCardLayout, useCardSettings, usePreferences } from '../../lib/prefs'
 import type { CardSceneSettings } from '../../lib/card-elements'
-import type { CardLayout } from '../../lib/card-layout'
+import { nextCardLayout, type CardLayout } from '../../lib/card-layout'
 import { useScenePoster } from '../../lib/image-loading/use-scene-poster'
 import { FALLBACK } from '../../lib/poster'
 import { Poster } from '../Poster'
 import { ProgressiveImage } from '../media/ProgressiveImage'
 import { FilmCard } from '../film-card/FilmCard'
+import { CardLayoutToggle } from '../ui/CardLayoutToggle'
 import { cloudWatchContext, type FilmZoomTarget } from '../media/FilmZoomLightbox'
 import s from './expo.module.css'
 import {
@@ -347,7 +348,16 @@ export function GemsColumn({ onOpenFilm, onZoom }: ColumnProps) {
         </span>
       </div>
 
-      <Block title="今日抢救名单">
+      <Block
+        title="今日抢救名单"
+        action={
+          <CardLayoutToggle
+            layout={layout}
+            onToggle={() => setCardLayout('gems', nextCardLayout(layout))}
+            className={s.layoutToggle}
+          />
+        }
+      >
         <div className={s.gemsGrid} data-layout={layout}>
           {data.items.map(item => (
             <GemCard
