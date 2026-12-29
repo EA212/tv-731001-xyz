@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { streamSearch } from './search-stream'
 import { groupResults } from './data'
 import { isBadPic } from './poster'
@@ -10,12 +10,23 @@ import type { Group, SearchResult } from './types'
 
 const ENABLE_TMDB_POSTER_FALLBACK = true
 
+/** 搜索耗时：首批到达的本地时钟 + 流式总耗时（均毫秒时间戳/时长）。 */
+export interface SearchTiming {
+  /** 首批到达的本地时间；未到达为 null */
+  firstAt: number | null
+  /** 流式收完时的总耗时；未收完为 null */
+  elapsedMs: number | null
+}
+
+const EMPTY_TIMING: SearchTiming = { firstAt: null, elapsedMs: null }
+
 export interface SearchResults {
   groups: Group[]
   /** 首批尚未到达 */
   loading: boolean
   /** 首批已到，仍在收后续站点 */
   streaming: boolean
+  timing: SearchTiming
 }
 
 /** 搜索流：按关键词流式聚合各站点结果，首批到达即给出可渲染的分组，不等最慢站点。 */
@@ -25,11 +36,19 @@ export function useSearchResults(query: string): SearchResults {
   const [streaming, setStreaming] = useState(false)
   /** 归一化增强器（繁简/拼音）就绪计数：变化时重算分组键与排序 */
   const [enhanceTick, setEnhanceTick] = useState(0)
+  /** 带上 query 标记的耗时状态：切词首帧不会闪出上一轮的旧时间 */
+  const [timing, setTiming] = useState<SearchTiming & { query: string }>({
+    query: '',
+    ...EMPTY_TIMING
+  })
+  const firstAtRef = useRef<number | null>(null)
   // 重排器随 hook 生命周期持有：内部候选画像缓存不落模块级
   const [ranker] = useState<Ranker>(() => createRanker())
 
   useEffect(() => {
     setRawList([])
+    firstAtRef.current = null
+    setTiming({ query, ...EMPTY_TIMING })
     if (!query) {
       setLoading(false)
       setStreaming(false)
@@ -39,19 +58,36 @@ export function useSearchResults(query: string): SearchResults {
     const ctrl = new AbortController()
     setLoading(true)
     setStreaming(true)
+
+    /** 首批（或空结果收尾）到达时记下本地时钟，右侧秒数从此开始计时。 */
+    const markFirst = () => {
+      if (firstAtRef.current !== null) return firstAtRef.current
+      const now = Date.now()
+      firstAtRef.current = now
+      setTiming({ query, firstAt: now, elapsedMs: null })
+      return now
+    }
+
     streamSearch(query, {
       signal: ctrl.signal,
       onBatch: items => {
         if (ctrl.signal.aborted) return
+        markFirst()
         setRawList(prev => prev.concat(items))
         setLoading(false) // 首批到达即出卡片，不等最慢站点
       },
       onDone: () => {
-        if (!ctrl.signal.aborted) { setLoading(false); setStreaming(false) }
+        if (ctrl.signal.aborted) return
+        const first = markFirst()
+        setTiming({ query, firstAt: first, elapsedMs: Math.max(0, Date.now() - first) })
+        setLoading(false)
+        setStreaming(false)
       }
     }).catch(err => {
       if (ctrl.signal.aborted) return
       console.error('搜索失败', err)
+      const first = markFirst()
+      setTiming({ query, firstAt: first, elapsedMs: Math.max(0, Date.now() - first) })
       setLoading(false)
       setStreaming(false)
     })
@@ -92,5 +128,12 @@ export function useSearchResults(query: string): SearchResults {
     for (const group of groups) seedPoster(group.name, 'vod', group.pic)
   }, [groups])
 
-  return { groups, loading, streaming }
+  return {
+    groups,
+    loading,
+    streaming,
+    timing: timing.query === query
+      ? { firstAt: timing.firstAt, elapsedMs: timing.elapsedMs }
+      : EMPTY_TIMING
+  }
 }

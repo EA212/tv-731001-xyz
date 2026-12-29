@@ -43,6 +43,20 @@
 
 .body { padding: 4px var(--page-x) 72px; }
 
+/* 搜索耗时条：复用页尾 .build-stamp 的「小灰字」观感；数字等宽，跳动时不抖 */
+.timing {
+  margin-left: -4px;
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  color: var(--text-dim);
+  opacity: 0.42;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* 空态：最近搜索 */
 .recent { max-width: 780px; margin: 12px auto 0; }
 .recentHead {

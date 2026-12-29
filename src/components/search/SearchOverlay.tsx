@@ -13,6 +13,7 @@ import { isBadPic } from '../../lib/poster'
 import { resolvePosterSources, resolveZoomPoster } from '../../lib/image-loading/resolve'
 import { clearSearchHistory, useSearchHistory } from '../../lib/search-history'
 import type { Group } from '../../lib/types'
+import { SearchTiming } from './SearchTiming'
 import s from './search.module.css'
 
 interface Props {
@@ -39,7 +40,7 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
   const [scrolled, setScrolled] = useState(false)
   const preferences = usePreferences()
   const searchLayout = useCardLayout('search')
-  const { groups, loading, streaming } = useSearchResults(open ? query : '')
+  const { groups, loading, streaming, timing } = useSearchResults(open ? query : '')
   const history = useSearchHistory()
 
   // 搜索结果：图源与加载方式独立配置；TMDB 源或渐进加载时才按片名批量取 TMDB 小图。
@@ -146,6 +147,7 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
               <h2 className="section-title" role="status">
                 {loading || streaming ? '正在搜索…' : '搜索结果'}
               </h2>
+              <SearchTiming firstAt={timing.firstAt} elapsedMs={timing.elapsedMs} running={streaming} />
             </div>
             <CardLayoutToggle
               layout={searchLayout}
