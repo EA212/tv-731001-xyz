@@ -21,11 +21,12 @@
   transition: opacity 0.22s ease, visibility 0s;
 }
 
-/* 顶栏 + 结果头一起吸顶：结果滚动时它们不动，切布局时标题行也不会跳 */
+/* 仅搜索栏吸顶；「搜索结果」标题随正文滚动。
+   z-index 需高于卡片内角标/放大镜的 2（否则同级且靠后的角标会盖到搜索栏上） */
 .sticky {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 10;
   padding: 0 var(--page-x);
   background: rgb(var(--bg-rgb) / 82%);
   -webkit-backdrop-filter: blur(14px);

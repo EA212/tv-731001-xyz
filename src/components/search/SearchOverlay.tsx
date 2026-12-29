@@ -115,7 +115,9 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
             {canClear ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
           </button>
         </div>
+      </div>
 
+      <div className={s.body}>
         {query && (
           <div className="search-result-head">
             {/* 左：动态标题（搜索中只显示旋转圆圈，结束后恢复红色竖线）；右：卡片布局切换贴最右 */}
@@ -135,9 +137,6 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
             />
           </div>
         )}
-      </div>
-
-      <div className={s.body}>
         {!query ? (
           <div className={s.recent}>
             <div className={s.recentHead}>
