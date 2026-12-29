@@ -24,7 +24,7 @@ export const CARD_ELEMENTS = [
   { key: 'showMetaYear', label: '年份' },
   { key: 'showMetaArea', label: '地区' },
   { key: 'showMetaSources', label: '信息源数' },
-  // 冷门佳片专属：海报上方「仅 N 人评分」信息条；其它场景没有该数据，不展示这个开关
+  // 冷门佳片专属：海报下方「仅 N 人评分」信息条；其它场景没有该数据，不展示这个开关
   { key: 'showVotes', label: '评分人数', scenes: ['gems'] as const }
 ] as const
 

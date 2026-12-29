@@ -34,18 +34,19 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
-/* 海报主体保持 2:3；顶部有专属信息条时整块高度 = 原海报 + 信息条 */
+/* 海报主体保持 2:3；下方有专属信息条时整块高度 = 原海报 + 信息条 */
 .posterMedia {
   position: relative;
   width: 100%;
   aspect-ratio: 2 / 3;
 }
 .poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* 海报上方无缝信息条（冷门佳片「仅 N 人评分」）：一个独立于备注的专属位，不抢备注语义 */
+/* 海报下方无缝信息条（冷门佳片「仅 N 人评分」）：独立于备注的专属位，不抢备注语义；
+   放在图片下方也避开左上角放大镜按钮，角标/备注仍留在海报图片上 */
 .posterNote {
   display: block;
   padding: 5px 8px;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   font-size: 11px;
   line-height: 1.2;
   letter-spacing: 0.02em;

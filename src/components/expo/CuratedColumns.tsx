@@ -246,7 +246,7 @@ function GemsZoomNote({ theme, blurb, score, votes }: { theme: string; blurb: st
   )
 }
 
-/** 单张冷门佳片卡：继承共用 FilmCard 框架 + 海报顶部「评分人数」专属条；海报遵循「冷门佳片」场景图源设置 */
+/** 单张冷门佳片卡：继承共用 FilmCard 框架 + 海报下方「评分人数」专属条；海报遵循「冷门佳片」场景图源设置 */
 function GemCard({
   item,
   themeLabel,

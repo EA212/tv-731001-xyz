@@ -66,7 +66,7 @@ interface Props {
   area?: string
   sourceCount?: number
   remarks?: string
-  /** 海报上方专属信息条（如冷门佳片的「仅 N 人评分」）：只在 settings.showVotes 且传入时渲染，不占用备注位 */
+  /** 海报下方专属信息条（如冷门佳片的「仅 N 人评分」）：只在 settings.showVotes 且传入时渲染，不占用备注位 */
   posterNote?: string
   zoomSrc?: string
 
@@ -200,11 +200,10 @@ export const FilmCard = memo(function FilmCard({
     (settings.showMetaArea && areaParts.length > 0) ||
     (settings.showMetaSources && hasSourcesOnMeta)
 
-  // 海报节点：竖版 / 横屏共用同一份结构与角标（评分、源数、备注都留在海报上）。
-  // 顶部可选的专属信息条（posterNote）与海报同一圆角外框，整体比常规海报多出这一截。
+  // 海报节点：竖版 / 横屏共用同一份结构与角标（评分、源数、备注都留在海报图片上，不落到附加条上）。
+  // 下方可选的专属信息条（posterNote）与海报同一圆角外框，整体比常规海报多出这一截。
   const posterNode = (
     <div className={s.poster}>
-      {hasPosterNote && <span className={s.posterNote}>{posterNote}</span>}
       <div className={s.posterMedia}>
         {poster}
 
@@ -226,6 +225,7 @@ export const FilmCard = memo(function FilmCard({
           <span className={s.remarks}>{remarks}</span>
         )}
       </div>
+      {hasPosterNote && <span className={s.posterNote}>{posterNote}</span>}
     </div>
   )
 
