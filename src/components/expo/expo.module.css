@@ -116,40 +116,8 @@
 .cover:hover .coverFoot { color: var(--text); }
 .cover:hover .coverFoot svg { color: var(--tone); transform: translateX(3px); }
 
-/* 内页顶栏：返回封面墙 / 栏目计数 / 上一栏下一栏（胶囊按钮沿用原栏目条的高度与圆角语言） */
-.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.ghostBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 12px 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 12px;
-  color: var(--text-dim);
-  white-space: nowrap;
-  transition: color 0.2s, border-color 0.2s;
-}
-.ghostBtn:hover { color: var(--text); border-color: var(--text-dim); }
-.ghostBtn:focus-visible, .navBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.nav { display: inline-flex; gap: 6px; }
-.navBtn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--text-dim);
-  transition: color 0.2s, border-color 0.2s, opacity 0.2s;
-}
-.navBtn:hover:not(:disabled) { color: var(--text); border-color: var(--text-dim); }
-.navBtn:disabled { opacity: 0.35; cursor: default; }
-.ghostBtn svg { width: 14px; height: 14px; flex-shrink: 0; }
-.navBtn svg { width: 16px; height: 16px; }
-
-/* 刊头吸顶：往下滑内容时栏目条仍在，随时切换栏目；背景用实色 --bg，不依赖半透明/毛玻璃 */
+/* 内页刊头吸顶：只保留标题行（切栏目走底栏旋钮，返回走底栏内嵌箭头）；导语随正文滚动。
+   背景用实色 --bg，不依赖半透明/毛玻璃 */
 .head {
   position: sticky;
   top: 0;
@@ -178,6 +146,8 @@
   white-space: nowrap;
 }
 .lede { margin: 6px 0 0; max-width: 66ch; color: var(--text-dim); font-size: 13px; line-height: 1.6; }
+/* 内页：导语在吸顶标题行之外，随正文滚动，与标题条留一点呼吸 */
+.head + .lede { margin: 12px 0 0; }
 
 /* 面板：正常文档流，外层（片库层）统一纵向滚动，不再做内部滚动 / 上下滑切换 */
 .panel { padding: 14px 0 26px; }
@@ -712,22 +682,14 @@
 }
 .gemTheme { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--accent); }
 .gemBlurb { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text); }
-.gemsGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 14px 10px; }
-.gemCard { position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; -webkit-tap-highlight-color: transparent; }
-.gemCard:active .poster { transform: scale(0.97); }
-.gemCard .poster { width: 100%; height: auto; aspect-ratio: 2 / 3; }
-.cornerScore {
-  position: absolute;
-  right: 5px;
-  bottom: 5px;
-  padding: 2px 7px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.78);
-  color: #ffd166;
-  font-size: 11.5px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+/* 冷门佳片卡片网格：与片库同一套密度与断点，卡片本体走共用 FilmCard（gems 场景） */
+.gemsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 26px 14px;
+  margin-top: 16px;
 }
+.gemsGrid[data-layout='list'] { grid-template-columns: 1fr; gap: 14px; }
 
 /* ---------------------------------------------------------------- D1 我的放映室 */
 .myTiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -777,7 +739,7 @@
   .podiumCard { padding: 7px 7px 9px; border-radius: 14px; }
   .podiumTitle { font-size: 12px; }
   .podiumMeta { font-size: 10.5px; }
-  .gemsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+  .gemsGrid { gap: 18px 10px; }
   .posterLg { width: 112px; height: 162px; }
   .sheet { padding-left: 16px; padding-right: 16px; }
   .sheetTitle { font-size: 18px; }
@@ -790,6 +752,11 @@
   .coverNo { font-size: 28px; }
   .coverTitle { font-size: 15px; }
   .coverFoot { margin-top: 10px; padding-top: 8px; font-size: 10.5px; letter-spacing: 0.08em; }
+}
+
+/* 手机窄屏与片库同密度：三列卡片 */
+@media (max-width: 420px) {
+  .gemsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

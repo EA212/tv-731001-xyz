@@ -13,7 +13,8 @@ export const DEFAULT_CARD_LAYOUTS: CardLayouts = {
   hot: 'grid',
   search: 'grid',
   similar: 'grid',
-  library: 'grid'
+  library: 'grid',
+  gems: 'grid'
 }
 
 /**

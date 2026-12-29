@@ -9,8 +9,8 @@ import { DEFAULT_CARD_SCENE_SETTINGS, type CardSceneSettings } from '../../lib/c
 import type { WatchContext } from '../../lib/watch-history'
 import s from './film-card.module.css'
 
-/** 四个场景 variant：只影响卡片宽度与横滑对齐，不改变信息结构。 */
-export type FilmCardVariant = 'hot' | 'search' | 'similar' | 'library'
+/** 场景 variant：只影响卡片宽度与横滑对齐，不改变信息结构。 */
+export type FilmCardVariant = 'hot' | 'search' | 'similar' | 'library' | 'gems'
 
 /** 卡片布局：portrait 竖版（默认，现网样式）；landscape 横屏（左海报 1 份、右详情 2 份）。 */
 export type FilmCardLayout = 'portrait' | 'landscape'

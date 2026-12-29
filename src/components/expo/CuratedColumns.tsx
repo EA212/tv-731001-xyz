@@ -8,7 +8,10 @@ import { useState } from 'react'
 import { RESOURCES } from '../../lib/cache/registry'
 import { EXPO_KEYS, formatClock, formatCount, issueLabel, type ExpoGemItem } from '../../lib/expo'
 import { useResource } from '../../lib/use-resource'
+import { useCardLayout, useCardSettings } from '../../lib/prefs'
 import { Poster } from '../Poster'
+import { FilmCard } from '../film-card/FilmCard'
+import { cloudWatchContext, type FilmZoomTarget } from '../media/FilmZoomLightbox'
 import s from './expo.module.css'
 import {
   Block,
@@ -227,10 +230,28 @@ export function CollectionColumn({ onOpenFilm }: ColumnProps) {
 
 /* ---------------------------------------------------------------- C3 冷门佳片抢救室 */
 
-export function GemsColumn({ onOpenFilm }: ColumnProps) {
+export function GemsColumn({ onOpenFilm, onZoom }: ColumnProps) {
   const res = useResource(RESOURCES.expoGems, EXPO_KEYS.gems)
   const data = res.data
+  const settings = useCardSettings('gems')
+  const layout = useCardLayout('gems')
   const [sheet, setSheet] = useState<DetailSheetData | null>(null)
+
+  const zoomOf = (item: ExpoGemItem): FilmZoomTarget => ({
+    src: item.poster,
+    alt: item.title,
+    name: item.title,
+    scene: 'search',
+    tmdbSeed: {
+      title: item.title,
+      year: item.year,
+      voteAverage: item.score,
+      voteCount: item.votes,
+      overview: item.overview,
+      poster: item.poster || null
+    },
+    context: cloudWatchContext(item.title, item.poster)
+  })
 
   const openDetail = (item: ExpoGemItem) => {
     setSheet({
@@ -271,30 +292,28 @@ export function GemsColumn({ onOpenFilm }: ColumnProps) {
         </span>
       </div>
 
-      <Block title="今日抢救名单" sub="点海报看详情">
-        <div className={s.gemsGrid}>
+      <Block title="今日抢救名单">
+        <div className={s.gemsGrid} data-layout={layout}>
           {data.items.map(item => (
-            <button
+            <FilmCard
               key={item.id}
-              type="button"
-              className={s.gemCard}
-              onClick={() => openDetail(item)}
-            >
-              <span className={s.monthPosterWrap}>
-                <ExpoPoster src={item.poster} alt={item.title} />
-                <span className={s.cornerScore}>{item.score.toFixed(1)}</span>
-              </span>
-              <span className={s.cardTitle}>{item.title}</span>
-              <span className={s.cardMeta}>
-                {item.year ? <span>{item.year}</span> : null}
-                <span>仅 {formatCount(item.votes)} 人评分</span>
-              </span>
-            </button>
+              variant="gems"
+              layout={layout === 'list' ? 'landscape' : 'portrait'}
+              settings={settings}
+              detail={{ overview: item.overview, source: 'TMDB' }}
+              favoriteContext={cloudWatchContext(item.title, item.poster)}
+              poster={<Poster src={item.poster} alt={item.title} referrerPolicy="no-referrer" />}
+              title={item.title}
+              score={item.score}
+              year={item.year}
+              remarks={item.votes > 0 ? `仅 ${formatCount(item.votes)} 人评分` : undefined}
+              zoomSrc={item.poster || undefined}
+              onSelect={() => openDetail(item)}
+              onZoom={onZoom ? () => onZoom(zoomOf(item)) : undefined}
+            />
           ))}
         </div>
       </Block>
-
-      <Note>{data.note} · 票少不等于差，只意味着还没被更多人看到。</Note>
 
       <DetailSheet data={sheet} onClose={() => setSheet(null)} />
     </div>

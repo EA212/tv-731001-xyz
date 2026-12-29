@@ -9,7 +9,7 @@
  * - 每次进入栏目记一次 feature 点击进站内点击内参（不展示任何投票交互）。
  */
 import { useEffect, useRef } from 'react'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { recordClick } from '../../lib/click-log'
 import { issueLabel } from '../../lib/expo'
 import { EXPO_COLUMNS, EXPO_GROUPS, EXPO_MASTHEAD, resolveExpoColumn } from './columns'
@@ -77,7 +77,7 @@ function CoverWall({ issue, onEnter }: { issue: string; onEnter: (id: string) =>
   )
 }
 
-export function ExpoSection({ onOpenFilm, column, onColumn }: ExpoSectionProps) {
+export function ExpoSection({ onOpenFilm, onZoom, column, onColumn }: ExpoSectionProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const lastColumn = useRef(column)
   const active = resolveExpoColumn(column)
@@ -95,9 +95,6 @@ export function ExpoSection({ onOpenFilm, column, onColumn }: ExpoSectionProps) 
     onColumn(id)
   }
 
-  const index = active ? EXPO_COLUMNS.indexOf(active) : -1
-  const prev = index > 0 ? EXPO_COLUMNS[index - 1] : null
-  const next = index >= 0 && index < EXPO_COLUMNS.length - 1 ? EXPO_COLUMNS[index + 1] : null
   const Active = active?.Component
 
   return (
@@ -110,44 +107,14 @@ export function ExpoSection({ onOpenFilm, column, onColumn }: ExpoSectionProps) 
     >
       {active && Active ? (
         <>
+          {/* 吸顶只保留标题行；导语与正文一起随页面滚动，不占固定空间。切换/返回交给底栏旋钮与内嵌箭头 */}
           <header className={s.head}>
-            <div className={s.bar}>
-              <button type="button" className={s.ghostBtn} onClick={() => onColumn('')} data-testid="expo-back">
-                <ArrowLeft aria-hidden />
-                全部栏目
-              </button>
-              <span className={s.counter}>
-                {pad2(index + 1)} / {pad2(EXPO_COLUMNS.length)}
-              </span>
-              <div className={s.nav}>
-                <button
-                  type="button"
-                  className={s.navBtn}
-                  disabled={!prev}
-                  aria-label={prev ? `上一栏：${prev.tab}` : '已是第一栏'}
-                  onClick={() => prev && enter(prev.id)}
-                  data-testid="expo-prev"
-                >
-                  <ChevronLeft aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className={s.navBtn}
-                  disabled={!next}
-                  aria-label={next ? `下一栏：${next.tab}` : '已是最后一栏'}
-                  onClick={() => next && enter(next.id)}
-                  data-testid="expo-next"
-                >
-                  <ChevronRight aria-hidden />
-                </button>
-              </div>
-            </div>
             <div className={s.titleRow}>
               <h2 className={s.title}>{active.title}</h2>
               <span className={s.meta}>{issue} 刊 · 每日更新</span>
             </div>
-            <p className={s.lede}>{active.lede}</p>
           </header>
+          <p className={s.lede}>{active.lede}</p>
 
           <section
             key={active.id}
@@ -157,7 +124,7 @@ export function ExpoSection({ onOpenFilm, column, onColumn }: ExpoSectionProps) 
             aria-label={active.title}
             data-testid={`expo-panel-${active.id}`}
           >
-            <Active onOpenFilm={onOpenFilm} />
+            <Active onOpenFilm={onOpenFilm} onZoom={onZoom} />
           </section>
         </>
       ) : (

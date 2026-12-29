@@ -4,12 +4,13 @@
  * 新增一个可开关元素只需改这个文件。
  */
 
-/** 四个卡片场景，与 FilmCard 的 variant 一一对应。 */
+/** 卡片场景，与 FilmCard 的 variant 一一对应。 */
 export const CARD_SCENES = [
   { id: 'hot', label: '首页榜单' },
   { id: 'search', label: '搜索结果' },
   { id: 'similar', label: '相似推荐' },
-  { id: 'library', label: '机佬片库' }
+  { id: 'library', label: '机佬片库' },
+  { id: 'gems', label: '冷门佳片' }
 ] as const
 
 export type CardScene = (typeof CARD_SCENES)[number]['id']
@@ -46,5 +47,6 @@ export const DEFAULT_CARD_ELEMENTS: CardElementsSettings = {
   hot: { ...DEFAULT_CARD_SCENE_SETTINGS },
   search: { ...DEFAULT_CARD_SCENE_SETTINGS },
   similar: { ...DEFAULT_CARD_SCENE_SETTINGS },
-  library: { ...DEFAULT_CARD_SCENE_SETTINGS }
+  library: { ...DEFAULT_CARD_SCENE_SETTINGS },
+  gems: { ...DEFAULT_CARD_SCENE_SETTINGS }
 }

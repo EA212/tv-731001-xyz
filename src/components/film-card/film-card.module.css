@@ -149,7 +149,8 @@
 }
 .variant-search,
 .variant-similar,
-.variant-library {
+.variant-library,
+.variant-gems {
   width: 100%;
 }
 

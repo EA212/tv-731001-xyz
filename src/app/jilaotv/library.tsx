@@ -676,7 +676,7 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
                 onZoom={handleZoom}
               />
             ) : (
-              <ExpoSection onOpenFilm={onOpenFilm} column={expoColumn} onColumn={onExpoColumn} />
+              <ExpoSection onOpenFilm={onOpenFilm} onZoom={setZoom} column={expoColumn} onColumn={onExpoColumn} />
             )}
           </section>
         </div>
