@@ -2,6 +2,7 @@
 import { getJson } from './cache/http'
 import { isBadPic } from './poster'
 import { mergeVodFields } from './film-profile/from-vod'
+import { titleKey } from './search-rank/normalize'
 import type { SearchResult, Group, Episode } from './types'
 import type { VodFields } from './film-profile/types'
 
@@ -66,25 +67,75 @@ export const toVodFields = (item: VodDetailItem): VodFields => ({
   remarks: cleanText(item.vod_remarks)
 })
 
-/** 按片名聚合多站点结果，线路多的排前面。 */
+interface GroupBucket {
+  names: Map<string, number>
+  group: Group
+  seenSources: Set<string>
+}
+
+/** 海报择优：跳过坏图；同为可用图时 https 优先（混合内容拦截更少）。 */
+function pickBetterPic(current: string, next: string): string {
+  if (!next || isBadPic(next)) return current
+  if (!current || isBadPic(current)) return next
+  if (!current.startsWith('https://') && next.startsWith('https://')) return next
+  return current
+}
+
+/**
+ * 按归一化片名聚合多站点结果：
+ *  - 分组键用归一化名（简繁/数字/版本变体归到同一部片），展示名取多数票原名；
+ *  - 同站同 vod_id 的重复条目只记一条线路；
+ *  - 线路按延迟升序（未测速 999 沉底），详情层默认选第一条即最快站；
+ *  - 组间仍按线路数降序，作为重排的稳定兜底顺序。
+ */
 export function groupResults(list: SearchResult[]): Group[] {
-  const groups = new Map<string, Group>()
+  const buckets = new Map<string, GroupBucket>()
   for (const item of list) {
-    let group = groups.get(item.vod_name)
-    if (!group) {
-      group = { name: item.vod_name, pic: item.vod_pic, sources: [] }
-      groups.set(item.vod_name, group)
+    const name = (item.vod_name ?? '').trim()
+    if (!name) continue
+    const key = titleKey(name) || name
+    let bucket = buckets.get(key)
+    if (!bucket) {
+      bucket = {
+        names: new Map(),
+        group: { name, pic: '', sources: [] },
+        seenSources: new Set()
+      }
+      buckets.set(key, bucket)
     }
-    if (isBadPic(group.pic) && !isBadPic(item.vod_pic)) group.pic = item.vod_pic
-    group.vod = mergeVodFields(group.vod, toVodFields(item))
-    group.sources.push({
-      site_name: item.site_name,
-      site_key: item.site_key,
-      vod_id: item.vod_id,
-      latency: item.latency ?? 999
-    })
+
+    bucket.names.set(name, (bucket.names.get(name) ?? 0) + 1)
+    bucket.group.pic = pickBetterPic(bucket.group.pic, item.vod_pic)
+    bucket.group.vod = mergeVodFields(bucket.group.vod, toVodFields(item))
+
+    const sourceKey = `${item.site_key}\u0000${item.vod_id}`
+    if (!bucket.seenSources.has(sourceKey)) {
+      bucket.seenSources.add(sourceKey)
+      bucket.group.sources.push({
+        site_name: item.site_name,
+        site_key: item.site_key,
+        vod_id: item.vod_id,
+        latency: item.latency ?? 999
+      })
+    }
   }
-  return [...groups.values()].sort((a, b) => b.sources.length - a.sources.length)
+
+  const groups: Group[] = []
+  for (const bucket of buckets.values()) {
+    // 展示名：出现次数最多的原始片名（平票取先到）
+    let displayName = bucket.group.name
+    let bestCount = 0
+    for (const [name, count] of bucket.names) {
+      if (count > bestCount) {
+        bestCount = count
+        displayName = name
+      }
+    }
+    bucket.group.name = displayName
+    bucket.group.sources.sort((a, b) => (a.latency ?? 999) - (b.latency ?? 999))
+    groups.push(bucket.group)
+  }
+  return groups.sort((a, b) => b.sources.length - a.sources.length)
 }
 
 /** 解析 m3u8/普通播放地址串，优先 m3u8 分组。 */

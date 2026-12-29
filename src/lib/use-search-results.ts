@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { streamSearch } from './search-stream'
 import { groupResults } from './data'
 import { isBadPic } from './poster'
+import { createRanker, ensureEnhancers, normalizationVersion, type Ranker } from './search-rank'
 import { getPoster, loadPoster, seedPoster } from './posters/store'
 import type { Group, SearchResult } from './types'
 
@@ -22,6 +23,10 @@ export function useSearchResults(query: string): SearchResults {
   const [rawList, setRawList] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)
   const [streaming, setStreaming] = useState(false)
+  /** 归一化增强器（繁简/拼音）就绪计数：变化时重算分组键与排序 */
+  const [enhanceTick, setEnhanceTick] = useState(0)
+  // 重排器随 hook 生命周期持有：内部候选画像缓存不落模块级
+  const [ranker] = useState<Ranker>(() => createRanker())
 
   useEffect(() => {
     setRawList([])
@@ -53,6 +58,17 @@ export function useSearchResults(query: string): SearchResults {
     return () => ctrl.abort()
   }, [query])
 
+  // 重资源增强器按需懒加载：繁→简必加载，拼音仅拉丁查询加载；就绪后才重算一次
+  useEffect(() => {
+    if (!query) return
+    let alive = true
+    const before = normalizationVersion()
+    void ensureEnhancers(query).then(() => {
+      if (alive && normalizationVersion() !== before) setEnhanceTick(tick => tick + 1)
+    })
+    return () => { alive = false }
+  }, [query])
+
   // 缺图补图：流式每批只对缺图片名触发一次 TMDB 查询，结果进统一海报仓库
   useEffect(() => {
     if (!ENABLE_TMDB_POSTER_FALLBACK || rawList.length === 0) return
@@ -65,8 +81,11 @@ export function useSearchResults(query: string): SearchResults {
     }
   }, [rawList])
 
-  // ---- 派生数据：只在 rawList 变化时重算 ----
-  const groups = useMemo(() => groupResults(rawList), [rawList])
+  // ---- 派生数据：先归一化分组，再按相关度稳定重排 ----
+  // enhanceTick 只表达「增强器就绪后分组键要按新规则重算」，不是回调内的真实依赖
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const grouped = useMemo(() => groupResults(rawList), [rawList, enhanceTick])
+  const groups = useMemo(() => ranker.rank(grouped, query), [ranker, grouped, query])
 
   // 搜索结果的采集站封面同步进仓库：详情/相似若图源一致可直接复用，不再补查。
   useEffect(() => {

@@ -19,6 +19,7 @@ import {
   toVodFields
 } from '../../lib/data'
 import { mergeVodFields } from '../../lib/film-profile/from-vod'
+import { sameTitle } from '../../lib/search-rank'
 import { applyShareParams, clearShareParams, readShareTarget } from '../../lib/deeplink'
 import type { ShareTarget } from '../../lib/deeplink'
 import { filmTitle } from '../../lib/document-title'
@@ -471,7 +472,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     try {
       const res = await RESOURCES.searchFilm.load(name)
       const groups = groupResults(res?.list ?? [])
-      const hit = groups.find(g => g.name === name) ?? groups[0]
+      const hit = groups.find(g => sameTitle(g.name, name)) ?? groups[0]
       if (!hit) return
       setCurrentGroup(hit)
       if (hit.sources[0]) {
@@ -548,7 +549,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     // sid 失效才按精确片名兜底一次；仅同名命中才展开，绝不模糊误播。
     try {
       const res = await RESOURCES.searchFilm.load(target.name)
-      const hit = groupResults(res?.list ?? []).find(g => g.name === target.name)
+      const hit = groupResults(res?.list ?? []).find(g => sameTitle(g.name, target.name))
       if (hit?.sources[0]) {
         setCurrentGroup(hit)
         if (await switchSource(hit.sources[0])) return
