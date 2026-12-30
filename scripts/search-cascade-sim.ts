@@ -19,6 +19,7 @@ import { buildQueryPlan, normalizeQueryWd, parseSeason } from '../src/lib/search
 import { judgeBatch } from '../src/lib/search-cascade/relevance'
 import {
   buildDeepProbeQueries,
+  createSuggestChain,
   extractPrefixCorrection,
   extractSuggestionTitles,
   pickDeepCorrections,
@@ -443,6 +444,24 @@ async function main() {
       pool.includes('飞屋环游记') && pool.includes('克什米尔档案') && pool.includes('低俗小说') && pool.includes('天堂电影院'), pool)
     check('B15d 必应候选可被二跳深抽（爱博士→奇爱博士）',
       pickDeepCorrections('爱博士', [['爱博士官网', '奇爱博士', '畸爱博士']]).includes('奇爱博士'))
+  }
+  {
+    // 多源联想链：百度只给噪声，必应给正解；快路径不改，二跳/候选池能吃到并集
+    const fakeLoader = {
+      load: async <T,>(url: string): Promise<T> => {
+        if (url.includes('bing.com')) {
+          return { AS: { Results: [{ Suggests: [{ Txt: '奇爱博士' }] }] } } as T
+        }
+        if (url.includes('360.cn')) return { result: [] } as T
+        return { g: [{ q: '爱博士官网' }] } as T
+      }
+    }
+    const chain = createSuggestChain({ loader: fakeLoader, timeoutMs: 200 })
+    const pool = await chain.pool('爱博士')
+    check('B15e 多源候选池合并百度+必应', pool.includes('爱博士官网') && pool.includes('奇爱博士'), pool)
+    const deep = await chain.deepSuggest('爱博士')
+    check('B15f 不调用 AI 也能从多源池深抽正解', deep.includes('奇爱博士'), deep)
+    chain.clear()
   }
   {
     const plan = (q: string) => buildQueryPlan(q)
