@@ -48,11 +48,13 @@ const ROUTES: Record<string, Route> = {
   library: { handler: nativeHandlers.library, methods: ['GET'] },
   'vod-lookup': { handler: nativeHandlers.vodLookup, methods: ['GET'] },
   probe: { handler: nativeHandlers.probe, methods: ['GET'] },
-  // dev 分支专用 AI 测试跳板（模型白名单 + 密钥环境探测），正式上线前收敛或移除
+  // dev 测试跳板：默认关闭，仅当部署环境设置 AI_LAB_ENABLED=1 时开放（handler 内再做 404）
   'ai-lab': {
     handler: ctx => (ctx.request.method === 'POST' ? nativeHandlers.aiLabPost(ctx) : nativeHandlers.aiLabGet(ctx)),
     methods: ['GET', 'POST']
   },
+  'ai-search': { handler: nativeHandlers.aiSearch, methods: ['POST'] },
+  bench: { handler: nativeHandlers.bench, methods: ['POST'] },
   rankings: { handler: nativeHandlers.rankings, methods: ['GET'] },
   'clicks-summary': { handler: nativeHandlers.clicksSummary, methods: ['GET'] },
   'expo-brief': { handler: nativeHandlers.expoBrief, methods: ['GET'] },

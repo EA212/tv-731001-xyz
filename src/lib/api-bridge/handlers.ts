@@ -18,6 +18,8 @@ import { onRequestGet as libraryGet } from '../../../cloud-functions/api/library
 import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-lookup.js'
 import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
 import { onRequestGet as aiLabGet, onRequestPost as aiLabPost } from '../../../cloud-functions/api/ai-lab.js'
+import { onRequestPost as aiSearchPost } from '../../../cloud-functions/api/ai-search.js'
+import { onRequestPost as benchPost } from '../../../cloud-functions/api/bench.js'
 import { onRequestGet as rankingsGet } from '../../../cloud-functions/api/rankings.js'
 import { onRequestGet as clicksSummaryGet } from '../../../cloud-functions/api/clicks-summary.js'
 import { onRequestGet as expoBriefGet } from '../../../cloud-functions/api/expo-brief.js'
@@ -50,6 +52,8 @@ export const nativeHandlers = {
   probe: asHandler(probeGet),
   aiLabGet: asHandler(aiLabGet),
   aiLabPost: asHandler(aiLabPost),
+  aiSearch: asHandler(aiSearchPost),
+  bench: asHandler(benchPost),
   rankings: asHandler(rankingsGet),
   clicksSummary: asHandler(clicksSummaryGet),
   expoBrief: asHandler(expoBriefGet),

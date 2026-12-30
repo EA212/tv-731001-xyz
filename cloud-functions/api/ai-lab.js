@@ -55,6 +55,11 @@ const json = (data, status = 200) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
   })
 
+const notFound = () => new Response('Not Found', { status: 404 })
+
+/** dev 测试跳板默认关闭：只有部署环境显式设置 AI_LAB_ENABLED=1 才开放。 */
+const labEnabled = env => env?.AI_LAB_ENABLED === '1'
+
 const text = (value, max) => String(value ?? '').slice(0, max)
 
 function configuredModels(env) {
@@ -69,6 +74,7 @@ function configuredModels(env) {
 /** GET：诊断环境是否配置了对应通道密钥 + 列出可测试模型（只回布尔值）。 */
 export function onRequestGet(context) {
   const env = context?.env ?? {}
+  if (!labEnabled(env)) return notFound()
   const providers = {}
   for (const [name, cfg] of Object.entries(CHANNELS)) providers[name] = Boolean(env[cfg.keyEnv])
   return json({
@@ -106,6 +112,7 @@ const errorMessage = body =>
 export async function onRequestPost(context) {
   const request = context?.request
   const env = context?.env ?? {}
+  if (!labEnabled(env)) return notFound()
 
   const declared = Number.parseInt(request.headers.get('content-length') ?? '', 10)
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return json({ ok: false, error: '请求体过大' }, 413)
