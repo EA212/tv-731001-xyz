@@ -40,7 +40,7 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
   const [scrolled, setScrolled] = useState(false)
   const preferences = usePreferences()
   const searchLayout = useCardLayout('search')
-  const { groups, loading, streaming, timing } = useSearchResults(open ? query : '')
+  const { groups, loading, streaming, timing, hint } = useSearchResults(open ? query : '')
   const history = useSearchHistory()
 
   // 搜索结果：图源与加载方式独立配置；TMDB 源或渐进加载时才按片名批量取 TMDB 小图。
@@ -148,6 +148,7 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
                 {loading || streaming ? '正在搜索…' : '搜索结果'}
               </h2>
               <SearchTiming firstAt={timing.firstAt} elapsedMs={timing.elapsedMs} running={streaming} />
+              {hint && <span className={s.timing} role="status">{hint}</span>}
             </div>
             <CardLayoutToggle
               layout={searchLayout}

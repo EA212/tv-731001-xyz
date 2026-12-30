@@ -14,12 +14,17 @@ const LATIN_NOISE =
   /\b(?:hd|hdtv|bd|bdrip|hdrip|dvdrip|web-?dl|bluray|remux|4k|1080p|720p|2160p|h264|h265|x264|x265)\b/g
 const NON_WORD = /[^\p{L}\p{N}]+/gu
 
+/** 剥离版本/语种/画质/集数附注（片名语义不变；查询侧与排序侧共用同一份词表）。 */
+export function stripTitleNoise(text: string): string {
+  return text.replace(CN_NOISE, ' ').replace(LATIN_NOISE, ' ')
+}
+
 export function normalizeTitle(raw: string): string {
   if (!raw) return ''
   let text = String(raw).normalize('NFKC').toLowerCase()
   text = toSimplified(text)
   text = convertNumerals(text)
-  text = text.replace(CN_NOISE, ' ').replace(LATIN_NOISE, ' ')
+  text = stripTitleNoise(text)
   return text.replace(NON_WORD, ' ').trim()
 }
 

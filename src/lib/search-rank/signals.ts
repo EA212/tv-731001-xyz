@@ -2,6 +2,7 @@ import { partialRatio, ratio, tokenSortRatio, weightedRatio } from 'rapidfuzz-js
 import { similarity as diceSimilarity } from 'rapidfuzz-js/dice'
 import { similarity as jaroWinkler } from 'rapidfuzz-js/jaro-winkler'
 import type { Group } from '../types'
+import { parseSeason, stripQueryNoise } from '../search-cascade/plan'
 import { pinyinOf } from './enhance'
 import { normalizeTitle, titleKey } from './normalize'
 
@@ -20,6 +21,10 @@ export interface QueryProfile {
   latin: string
   /** 4 位纯数字年份查询 */
   isYear: boolean
+  /** 续集/季数意图（"庆余年2" → 2）；无则 null（系列总览中立，不猜） */
+  season: number | null
+  /** 片名尾部连写年份里摘出的年份（"流浪地球2019" → 2019），供年份通道提前相关项 */
+  yearHint: string | null
 }
 
 /** 候选画像：按片名+字段签名缓存。 */
@@ -33,6 +38,8 @@ export interface ItemProfile {
   year: string
   pinyinFull: string
   pinyinInitials: string
+  /** 候选片名里的季数标记（"庆余年第二季" → 2）；无则 null */
+  season: number | null
 }
 
 /** 标题字面相似度的合成权重（和为 1，各分量均为 0~1）。 */
@@ -52,10 +59,12 @@ const TITLE_FLOOR = 0.25
 const PINYIN_FLOOR = 0.72
 
 export function buildQueryProfile(raw: string): QueryProfile {
-  const text = normalizeTitle(raw)
+  // 先剥查询附注（原声版/预告片/在线观看…）再归一化：排序按片名意图打分，不被附注带偏
+  const text = normalizeTitle(stripQueryNoise(raw))
   const key = text.replace(/\s+/g, '')
   const latin = /^[a-z0-9]+$/.test(key) && /[a-z]/.test(key) ? key : ''
-  return { text, key, latin, isYear: /^\d{4}$/.test(key) }
+  const parsed = parseSeason(raw)
+  return { text, key, latin, isYear: /^\d{4}$/.test(key), season: parsed.season, yearHint: parsed.year }
 }
 
 export function buildItemProfile(group: Group): ItemProfile {
@@ -72,7 +81,8 @@ export function buildItemProfile(group: Group): ItemProfile {
     remarks: titleKey(vod?.remarks ?? ''),
     year: titleKey(vod?.year ?? ''),
     pinyinFull: pinyin?.full ?? '',
-    pinyinInitials: pinyin?.initials ?? ''
+    pinyinInitials: pinyin?.initials ?? '',
+    season: parseSeason(group.name ?? '').season
   }
 }
 
@@ -125,12 +135,34 @@ export function pinyinRelevance(query: QueryProfile, item: ItemProfile): number 
 /** 演职员通道 0~1：演员/导演字段命中（解决「搜演员名不出其作品」）。 */
 export function castRelevance(query: QueryProfile, item: ItemProfile): number {
   if (query.key.length < 2) return 0
-  return Math.max(fieldHit(query.key, item.actor), fieldHit(query.key, item.director))
+  const direct = Math.max(fieldHit(query.key, item.actor), fieldHit(query.key, item.director))
+  if (direct > 0) return direct
+  // 多词查询（"吴京 流浪地球"）整串不命中时按词命中：实体与修饰词分离后演员通道仍能提序
+  for (const token of query.text.split(' ')) {
+    if (token.length < 2 || token === query.key) continue
+    const hit = Math.max(fieldHit(token, item.actor), fieldHit(token, item.director))
+    if (hit > 0) return hit
+  }
+  return 0
 }
 
-/** 年份通道：4 位年份查询命中 vod_year。 */
+/** 年份通道：4 位年份查询 / 片名尾部连写年份 命中 vod_year。 */
 export function yearRelevance(query: QueryProfile, item: ItemProfile): number {
-  return query.isYear && item.year ? (item.year.includes(query.key) ? 1 : 0) : 0
+  if (query.isYear && item.year) return item.year.includes(query.key) ? 1 : 0
+  if (query.yearHint && item.year) return item.year.includes(query.yearHint) ? 1 : 0
+  return 0
+}
+
+/**
+ * 季数通道：把「数字语义」拼回结果（查询 2 → 《庆余年第二季》置顶）。
+ *  - 查询无季数意图 → 0（系列总览保持稳定序，不猜）
+ *  - 候选无季数标记 → 0.35（系列总览/第一季/特别版：下沉但保留）
+ *  - 季数相等 → 1；不等 → 0.05
+ */
+export function seasonRelevance(query: QueryProfile, item: ItemProfile): number {
+  if (query.season == null) return 0
+  if (item.season == null) return 0.35
+  return item.season === query.season ? 1 : 0.05
 }
 
 /** 类型 / 备注通道：弱信号。 */

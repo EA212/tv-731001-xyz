@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { streamSearch } from './search-stream'
 import { groupResults } from './data'
 import { isBadPic } from './poster'
 import { createRanker, ensureEnhancers, normalizationVersion, type Ranker } from './search-rank'
+import { ensureTradConverter } from './search-rank/enhance'
+import { createRuntimeCascade, type Cascade } from './search-cascade'
 import { getPoster, loadPoster, seedPoster } from './posters/store'
 import type { Group, SearchResult } from './types'
 
@@ -27,9 +28,14 @@ export interface SearchResults {
   /** 首批已到，仍在收后续站点 */
   streaming: boolean
   timing: SearchTiming
+  /** 级联追加候选流时的小灰字提示（如「已同时搜索：变形金刚5」）；无则 null */
+  hint: string | null
 }
 
-/** 搜索流：按关键词流式聚合各站点结果，首批到达即给出可渲染的分组，不等最慢站点。 */
+/**
+ * 搜索流：由查询改写级联（search-cascade）驱动，按关键词流式聚合各站点结果，
+ * 首批到达即给出可渲染的分组，不等最慢站点；主形不饱和时才追加变体/纠错/规范形波次。
+ */
 export function useSearchResults(query: string): SearchResults {
   const [rawList, setRawList] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)
@@ -41,12 +47,17 @@ export function useSearchResults(query: string): SearchResults {
     query: '',
     ...EMPTY_TIMING
   })
+  /** 带上 query 标记的级联提示：切词首帧不会闪出上一轮的候选词 */
+  const [hint, setHint] = useState<{ query: string; text: string | null }>({ query: '', text: null })
   const firstAtRef = useRef<number | null>(null)
+  // 级联编排器随 hook 生命周期持有：联想会话缓存建在闭包里，不落模块级
+  const [cascade] = useState<Cascade>(() => createRuntimeCascade())
   // 重排器随 hook 生命周期持有：内部候选画像缓存不落模块级
   const [ranker] = useState<Ranker>(() => createRanker())
 
   useEffect(() => {
     setRawList([])
+    setHint({ query, text: null })
     firstAtRef.current = null
     setTiming({ query, ...EMPTY_TIMING })
     if (!query) {
@@ -55,7 +66,7 @@ export function useSearchResults(query: string): SearchResults {
       return
     }
 
-    const ctrl = new AbortController()
+    let alive = true
     setLoading(true)
     setStreaming(true)
 
@@ -68,31 +79,50 @@ export function useSearchResults(query: string): SearchResults {
       return now
     }
 
-    streamSearch(query, {
-      signal: ctrl.signal,
-      onBatch: items => {
-        if (ctrl.signal.aborted) return
-        markFirst()
-        setRawList(prev => prev.concat(items))
-        setLoading(false) // 首批到达即出卡片，不等最慢站点
-      },
-      onDone: () => {
-        if (ctrl.signal.aborted) return
-        const first = markFirst()
-        setTiming({ query, firstAt: first, elapsedMs: Math.max(0, Date.now() - first) })
-        setLoading(false)
-        setStreaming(false)
-      }
-    }).catch(err => {
-      if (ctrl.signal.aborted) return
+    const fail = (err: unknown) => {
+      if (!alive) return
       console.error('搜索失败', err)
       const first = markFirst()
       setTiming({ query, firstAt: first, elapsedMs: Math.max(0, Date.now() - first) })
       setLoading(false)
       setStreaming(false)
-    })
-    return () => ctrl.abort()
-  }, [query])
+    }
+
+    // 繁简增强器先就绪：查询侧主形必须 t2s 可用（失败时降级为原文直发，不阻塞搜索）
+    void ensureTradConverter()
+      .then(() => {
+        if (!alive) return
+        cascade.start(query, {
+          onBatch: items => {
+            if (!alive) return
+            markFirst()
+            setRawList(prev => prev.concat(items))
+            setLoading(false) // 首批到达即出卡片，不等最慢站点
+          },
+          onHint: text => {
+            if (alive) setHint({ query, text })
+          },
+          onDone: () => {
+            if (!alive) return
+            const first = markFirst()
+            setTiming({ query, firstAt: first, elapsedMs: Math.max(0, Date.now() - first) })
+            setLoading(false)
+            setStreaming(false)
+          }
+        })
+      })
+      .catch(fail)
+
+    return () => {
+      alive = false
+      cascade.abort()
+    }
+  }, [cascade, query])
+
+  // 繁简转换器提前预热：不等首次搜索才开始下载/初始化（查询侧主形 t2s 依赖它）
+  useEffect(() => {
+    void ensureTradConverter()
+  }, [])
 
   // 重资源增强器按需懒加载：繁→简必加载，拼音仅拉丁查询加载；就绪后才重算一次
   useEffect(() => {
@@ -134,6 +164,7 @@ export function useSearchResults(query: string): SearchResults {
     streaming,
     timing: timing.query === query
       ? { firstAt: timing.firstAt, elapsedMs: timing.elapsedMs }
-      : EMPTY_TIMING
+      : EMPTY_TIMING,
+    hint: hint.query === query ? hint.text : null
   }
 }

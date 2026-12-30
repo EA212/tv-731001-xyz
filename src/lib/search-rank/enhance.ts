@@ -16,6 +16,7 @@ export interface PinyinPair {
 let converter: TextConverter | null = null
 let converterTask: Promise<void> | null = null
 let pinyinBuilder: ((text: string) => PinyinPair) | null = null
+let pinyinMatcher: ((text: string, latin: string) => boolean) | null = null
 let pinyinTask: Promise<void> | null = null
 let version = 0
 
@@ -46,11 +47,24 @@ export function pinyinOf(text: string): PinyinPair | null {
   return pinyinBuilder ? pinyinBuilder(text) : null
 }
 
+/**
+ * 拼音整串匹配闸门（pinyin-pro.match）：候选中文片名能否被拉丁查询（全拼/首字母/混拼）匹配。
+ * 未加载时返回 null（调用方按白名单降级放行），加载后返回布尔。
+ */
+export function pinyinMatch(text: string, latin: string): boolean | null {
+  return pinyinMatcher ? pinyinMatcher(text, latin) : null
+}
+
 export function ensurePinyin(): Promise<void> {
   if (pinyinBuilder) return Promise.resolve()
   if (!pinyinTask) {
     pinyinTask = import('pinyin-pro')
-      .then(({ pinyin }) => {
+      .then(({ pinyin, match }) => {
+        pinyinMatcher = (text, latin) => {
+          const hit = match(text, latin)
+          // 要求整串覆盖：match 本身是子串匹配（"千与千寻百度百科" 也能命中 qyqx），长度不等即视为挂了尾巴
+          return Array.isArray(hit) && hit.length === Array.from(text).length
+        }
         pinyinBuilder = text => {
           const raw = pinyin(text, { toneType: 'none', type: 'array', nonZh: 'consecutive' })
           const parts = Array.isArray(raw) ? raw : [String(raw)]

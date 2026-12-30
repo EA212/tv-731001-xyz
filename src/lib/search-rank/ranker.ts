@@ -6,6 +6,7 @@ import {
   castRelevance,
   metaRelevance,
   pinyinRelevance,
+  seasonRelevance,
   titleRelevance,
   yearRelevance,
   type ItemProfile,
@@ -27,6 +28,7 @@ export interface RankWeights {
   pinyin: number
   cast: number
   year: number
+  season: number
   meta: number
 }
 
@@ -34,6 +36,7 @@ export const DEFAULT_WEIGHTS: RankWeights = {
   pinyin: 0.32,
   cast: 0.34,
   year: 0.12,
+  season: 0.3,
   meta: 0.06
 }
 
@@ -92,6 +95,7 @@ function scoreGroup(query: QueryProfile, item: ItemProfile, weights: RankWeights
     weights.pinyin * pinyinRelevance(query, item) +
     weights.cast * castRelevance(query, item) +
     weights.year * yearRelevance(query, item) +
+    weights.season * seasonRelevance(query, item) +
     weights.meta * metaRelevance(query, item)
   return Math.min(1, score)
 }
