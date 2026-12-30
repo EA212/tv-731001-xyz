@@ -12,6 +12,7 @@ import { PosterSceneSettings } from './PosterSceneSettings'
 import { CardElementsSettings } from './CardElementsSettings'
 import { SegmentedOption } from '../ui/SegmentedControl'
 import { PlaybackSettingsOptions } from '../PlaybackSettingsOptions'
+import { AiSearchSettings } from './AiSearchSettings'
 
 const CONFIRM_WINDOW_MS = 4_000
 
@@ -28,8 +29,10 @@ export function SettingsPanel() {
   const uid = useUid()
   const [confirming, setConfirming] = useState(false)
   const [playbackOpen, setPlaybackOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
   const [expoOpen, setExpoOpen] = useState(false)
   const playbackBodyId = useId()
+  const aiBodyId = useId()
   const expoBodyId = useId()
   const confirmTimer = useRef<number | null>(null)
   const soloScenes = IMAGE_SCENES.filter(scene => scene.group !== 'expo')
@@ -79,6 +82,24 @@ export function SettingsPanel() {
         {playbackOpen && (
           <div id={playbackBodyId} className="panel-collapse-body">
             <PlaybackSettingsOptions />
+          </div>
+        )}
+      </div>
+
+      <div className="panel-section">
+        <button
+          type="button"
+          className="panel-collapse-trigger"
+          aria-expanded={aiOpen}
+          aria-controls={aiBodyId}
+          onClick={() => setAiOpen(prev => !prev)}
+        >
+          <span className="panel-label">AI 搜索</span>
+          <ChevronDown className="panel-collapse-icon" aria-hidden />
+        </button>
+        {aiOpen && (
+          <div id={aiBodyId} className="panel-collapse-body">
+            <AiSearchSettings />
           </div>
         )}
       </div>

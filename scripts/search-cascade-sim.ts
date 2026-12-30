@@ -13,10 +13,19 @@ import { weightedRatio } from 'rapidfuzz-js/fuzz'
 import { groupResults } from '../src/lib/data'
 import { createRanker } from '../src/lib/search-rank/ranker'
 import { ensurePinyin, ensureTradConverter, toSimplified } from '../src/lib/search-rank/enhance'
-import { createCascade, type CascadeDeps, type CascadeStats, type StreamHandlers } from '../src/lib/search-cascade/cascade'
+import { createCascade, type CascadeAiSuggestion, type CascadeDeps, type CascadeStats, type StreamHandlers } from '../src/lib/search-cascade/cascade'
+import { filterAiCandidates } from '../src/lib/search-cascade/ai'
 import { buildQueryPlan, normalizeQueryWd, parseSeason } from '../src/lib/search-cascade/plan'
 import { judgeBatch } from '../src/lib/search-cascade/relevance'
-import { buildDeepProbeQueries, extractPrefixCorrection, pickDeepCorrections, pickSuggestCandidates, pickTitleCandidates } from '../src/lib/search-cascade/suggest'
+import {
+  buildDeepProbeQueries,
+  extractPrefixCorrection,
+  extractSuggestionTitles,
+  pickDeepCorrections,
+  pickSuggestCandidates,
+  pickTitleCandidates,
+  SUGGEST_LONG_TAIL
+} from '../src/lib/search-cascade/suggest'
 import { parseTmdbCandidates, type TmdbSearchPayload } from '../src/lib/search-cascade/tmdb-parse'
 import { createJsonpLoader } from '../src/lib/search-cascade/jsonp'
 import type { Group, SearchResult } from '../src/lib/types'
@@ -236,15 +245,25 @@ interface ScenarioResult {
   suggestCalls: string[]
   oracleCalls: string[]
   deepCalls: string[]
+  aiCalls: string[]
   doneCount: number
 }
 
-async function runScenario(query: string, options: { abort?: boolean } = {}): Promise<ScenarioResult> {
+async function runScenario(
+  query: string,
+  options: {
+    abort?: boolean
+    abortAfterMs?: number
+    aiSuggest?: CascadeDeps['aiSuggest']
+    deepSuggest?: CascadeDeps['deepSuggest']
+  } = {}
+): Promise<ScenarioResult> {
   const clock = createClock()
   const requests: string[] = []
   const suggestCalls: string[] = []
   const oracleCalls: string[] = []
   const deepCalls: string[] = []
+  const aiCalls: string[] = []
   const rawList: SearchResult[] = []
   const hints: (string | null)[] = []
   let stats: CascadeStats | null = null
@@ -262,10 +281,17 @@ async function runScenario(query: string, options: { abort?: boolean } = {}): Pr
       oracleCalls.push(raw)
       return parseTmdbCandidates(raw, ORACLE_FIXTURES[raw] ?? ORACLE_FIXTURES[raw.toLowerCase()] ?? null)
     },
-    deepSuggest: async raw => {
+    deepSuggest: async (raw, signal) => {
       deepCalls.push(raw)
+      if (options.deepSuggest) return options.deepSuggest(raw, signal)
       return pickDeepCorrections(raw, DEEP_FIXTURES[raw] ?? [])
-    }
+    },
+    aiSuggest: options.aiSuggest
+      ? async (raw, plan, signal) => {
+          aiCalls.push(raw)
+          return options.aiSuggest!(raw, plan, signal)
+        }
+      : undefined
   })
 
   cascade.start(query, {
@@ -281,6 +307,11 @@ async function runScenario(query: string, options: { abort?: boolean } = {}): Pr
   if (options.abort) {
     cascade.abort()
     await clock.advance(8000)
+  } else if (options.abortAfterMs != null) {
+    await clock.advance(options.abortAfterMs)
+    await flush()
+    cascade.abort()
+    await clock.advance(8000)
   } else {
     await clock.advance(1000)
     await clock.advance(1500)
@@ -289,7 +320,7 @@ async function runScenario(query: string, options: { abort?: boolean } = {}): Pr
   }
 
   const groups = createRanker().rank(groupResults(rawList), query)
-  return { stats, hints, requests, groups, rawList, suggestCalls, oracleCalls, deepCalls, doneCount }
+  return { stats, hints, requests, groups, rawList, suggestCalls, oracleCalls, deepCalls, aiCalls, doneCount }
 }
 
 function names(groups: Group[], count = 5): string[] {
@@ -402,6 +433,29 @@ async function main() {
     .load('https://example.invalid/suggest?q=x', { callbackParam: 'cb' })
     .then(() => false, error => /unavailable/.test(String(error)))
   check('B14 JSONP 无 DOM 环境安全拒绝', jsonpGuard)
+
+  section('B2. 联想多源池 / 长尾词修复 / AI 候选相似度门')
+  check('B15 长尾黑名单不误杀「低俗小说」', SUGGEST_LONG_TAIL.test('低俗小说') === false)
+  eq('B15b 低俗说 → 低俗小说 候选放行', pickTitleCandidates('低俗说', ['低俗小说']), ['低俗小说'])
+  {
+    const pool = extractSuggestionTitles(['飞屋环游记电影免费观看', '克什米尔档案豆瓣', '低俗小说', '天堂电影院'])
+    check('B15c 联想池清洗保留片名并剥长尾',
+      pool.includes('飞屋环游记') && pool.includes('克什米尔档案') && pool.includes('低俗小说') && pool.includes('天堂电影院'), pool)
+    check('B15d 必应候选可被二跳深抽（爱博士→奇爱博士）',
+      pickDeepCorrections('爱博士', [['爱博士官网', '奇爱博士', '畸爱博士']]).includes('奇爱博士'))
+  }
+  {
+    const plan = (q: string) => buildQueryPlan(q)
+    eq('B16 AI 远距错名被相似度门拒绝', filterAiCandidates('鼓惑兄弟', plan('鼓惑兄弟'), ['好家伙']), [])
+    eq('B16b AI 同音近音候选放行', filterAiCandidates('鼓惑兄弟', plan('鼓惑兄弟'), ['蛊惑兄弟']), ['蛊惑兄弟'])
+    eq('B16c AI 漏字候选放行', filterAiCandidates('飞屋环游', plan('飞屋环游'), ['飞屋环游记']), ['飞屋环游记'])
+    eq('B16d AI 真实但错名（第四公民）被拒', filterAiCandidates('地求公民', plan('地求公民'), ['第四公民']), [])
+    eq('B16e AI 与原词相同被丢弃', filterAiCandidates('低俗小说', plan('低俗小说'), ['低俗小说']), [])
+    eq('B16f AI 长尾词候选被拒', filterAiCandidates('变形金钢5', plan('变形金钢5'), ['变形金刚5在线观看']), [])
+    eq('B16g 自然语言查询允许实体候选', filterAiCandidates('我想看周星驰演的喜剧电影', plan('我想看周星驰演的喜剧电影'), ['周星驰'], 'natural'), ['周星驰'])
+    eq('B16h AI 最多返回 2 个候选', filterAiCandidates('鼓惑兄弟', plan('鼓惑兄弟'), ['蛊惑兄弟', '鼓惑兄', '鼓惑'], 'title'), ['蛊惑兄弟', '鼓惑兄'])
+    eq('B16i 截断残词（长度差>1）被拒', filterAiCandidates('鼓惑兄弟', plan('鼓惑兄弟'), ['鼓惑'], 'title'), [])
+  }
 
   section('C. 端到端级联模拟（采集站模拟器 + 垃圾数据）')
 
@@ -546,6 +600,92 @@ async function main() {
     const r = await runScenario('庆余年2', { abort: true })
     eq('G3 abort 后不再追加任何流', r.requests, ['庆余年2'])
     eq('G3 abort 后不回调 onDone', r.doneCount, 0)
+  }
+
+  section('D. AI 弱路径侧车编排（虚拟时钟，不访问网络）')
+  {
+    let calls = 0
+    const r = await runScenario('沙丘2', {
+      aiSuggest: async () => {
+        calls += 1
+        return { titles: ['星际穿越'] }
+      }
+    })
+    eq('AI1 健康查询零 AI 调用零回归', [calls, r.aiCalls.length, r.stats?.aiCalled, r.requests, r.stats?.streams], [0, 0, false, ['沙丘2'], 1])
+  }
+  {
+    let calls = 0
+    const r = await runScenario('变形金钢5', {
+      aiSuggest: async () => {
+        calls += 1
+        return { titles: ['星际穿越'] }
+      }
+    })
+    eq('AI2 强矫正快路径不调用 AI', [calls, r.stats?.aiCalled], [0, false])
+    check('AI2 变形金刚5 仍由强矫正命中', r.requests.includes('变形金刚5'), r.requests)
+  }
+  {
+    const r = await runScenario('星际穿月', {
+      aiSuggest: async () => ({ titles: ['星际穿越'] })
+    })
+    check('AI3 弱查询在 Wave1 门控后调用 AI', r.stats?.aiCalled === true && r.aiCalls.length === 1, [r.stats?.aiCalled, r.aiCalls])
+    check('AI3 AI 候选发出流', r.requests.includes('星际穿越'), r.requests)
+    eq('AI3 AI 候选与预算统计', [r.stats?.aiTitles, r.stats?.aiFired], [['星际穿越'], ['星际穿越']])
+    check('AI3 hint 显示 AI 同时搜索', r.hints.some(h => (h ?? '').includes('AI 同时搜索：星际穿越')), r.hints)
+    check('AI3 结果包含星际穿越', r.groups.some(g => g.name === '星际穿越'), names(r.groups, 6))
+    eq('AI3 收口一次', r.doneCount, 1)
+  }
+  {
+    let captured: AbortSignal | undefined
+    const r = await runScenario('形际穿越', {
+      aiSuggest: (_raw, _plan, signal) => {
+        captured = signal
+        return new Promise<CascadeAiSuggestion>(() => {})
+      }
+    })
+    check('AI4 二跳救回饱和后 AI 请求被中止', captured?.aborted === true)
+    eq('AI4 AI 候选未发出且收口一次', [r.stats?.aiFired, r.doneCount], [[], 1])
+    check('AI4 二跳候选仍命中', r.requests.includes('星际穿越') && r.groups.some(g => g.name === '星际穿越'), r.requests)
+    check('AI4 结束后 hint 不含 AI 纠错中', !(r.hints[r.hints.length - 1] ?? '').includes('AI 纠错中'), r.hints)
+  }
+  {
+    let captured: AbortSignal | undefined
+    const r = await runScenario('星际穿月', {
+      aiSuggest: (_raw, _plan, signal) => {
+        captured = signal
+        return new Promise<CascadeAiSuggestion>(() => {})
+      }
+    })
+    check('AI5 AI 硬超时被中止', captured?.aborted === true)
+    eq('AI5 超时后正常收口', [r.doneCount, r.stats?.aiCalled, r.stats?.aiFired], [1, true, []])
+    check('AI5 超时后 hint 清掉 AI 纠错中', !(r.hints[r.hints.length - 1] ?? '').includes('AI 纠错中'), r.hints)
+  }
+  {
+    const r = await runScenario('星际穿月', {
+      deepSuggest: async () => ['错误候选甲', '错误候选乙'],
+      aiSuggest: async () => ({ titles: ['星际穿越'] })
+    })
+    check('AI6 二跳用满原候选预算后 AI 仍可发流', r.requests.includes('星际穿越'), r.requests)
+    check('AI6 二跳候选也正常发出', r.requests.includes('错误候选甲') && r.requests.includes('错误候选乙'), r.requests)
+    eq('AI6 AI 独立预算统计', r.stats?.aiFired, ['星际穿越'])
+  }
+  {
+    let captured: AbortSignal | undefined
+    const r = await runScenario('星际穿月', {
+      abortAfterMs: 1200,
+      aiSuggest: (_raw, _plan, signal) => {
+        captured = signal
+        return new Promise<CascadeAiSuggestion>(() => {})
+      }
+    })
+    check('AI7 切词/abort 中止 AI 请求', captured?.aborted === true)
+    eq('AI7 abort 后不回调 onDone', r.doneCount, 0)
+  }
+  {
+    const r = await runScenario('星际穿月', {
+      aiSuggest: async () => ({ titles: ['星际穿越', '星际穿越'] })
+    })
+    eq('AI8 AI 候选去重后只发一条', r.stats?.aiFired, ['星际穿越'])
   }
 
   console.log(`\n共 ${total} 项断言，失败 ${failures.length} 项`)

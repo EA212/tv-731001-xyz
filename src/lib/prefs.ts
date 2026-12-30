@@ -14,6 +14,7 @@ import {
 import { TMDB_POSTER_SIZES, type TmdbPosterSize } from './tmdb'
 import type { ImageLoadMode, ImageSource } from './image-loading/types'
 import { DEFAULT_PROFILE_SOURCES, FILM_PROFILE_SCENES } from './film-profile/options'
+import { DEFAULT_MODEL, resolveModelId } from './models'
 import type { FilmProfileScene, FilmProfileSource } from './film-profile/types'
 import {
   CARD_ELEMENTS,
@@ -77,6 +78,8 @@ export interface Preferences {
   cardLayouts: CardLayouts
   /** 首页四个榜单各自的卡片布局：每个榜单独立，默认 grid。 */
   hotSectionLayouts: HotSectionLayouts
+  /** 弱查询兜底使用的 AI 模型 id（只存 id，地址/密钥在服务端） */
+  aiModel: string
   posterSettingsRevision: number
 }
 
@@ -92,6 +95,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   cardElements: DEFAULT_CARD_ELEMENTS,
   cardLayouts: DEFAULT_CARD_LAYOUTS,
   hotSectionLayouts: DEFAULT_HOT_SECTION_LAYOUTS,
+  aiModel: DEFAULT_MODEL,
   posterSettingsRevision: POSTER_SETTINGS_REVISION
 }
 
@@ -247,6 +251,8 @@ function sanitizePreferences(value: unknown): Preferences | null {
     cardElements: sanitizeCardElements(raw),
     cardLayouts,
     hotSectionLayouts: sanitizeHotSectionLayouts(raw, cardLayouts.hot),
+    // 兼容老字段名 model；非法/缺失一律回落默认 GLM-4-Flash
+    aiModel: resolveModelId(raw.aiModel ?? raw.model),
     posterSettingsRevision: POSTER_SETTINGS_REVISION
   }
 }
@@ -285,6 +291,12 @@ export function setAutoplayNext(enabled: boolean): void {
 
 export function setShortDrama(enabled: boolean): void {
   preferencesStore.set(prev => (prev.shortDrama === enabled ? prev : { ...prev, shortDrama: enabled }))
+}
+
+/** 切换 AI 搜索模型：只改 id，非法值回落默认模型。 */
+export function setAiModel(model: string): void {
+  const next = resolveModelId(model)
+  preferencesStore.set(prev => (prev.aiModel === next ? prev : { ...prev, aiModel: next }))
 }
 
 export function setPosterImageSource(scene: ImageSourceScene, source: ImageSource): void {

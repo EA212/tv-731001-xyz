@@ -562,6 +562,12 @@ input { font: inherit; }
 }
 .panel-collapse-trigger[aria-expanded="true"] .panel-collapse-icon { transform: rotate(180deg); }
 .panel-collapse-body { margin-top: 12px; }
+.panel-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
 /* 嵌套折叠（如「机佬影展」下的「冷门佳片」）：子场景不再重复分割线 */
 .panel-collapse-body > .panel-section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 /* 折叠体内「分段框 + 子选项组」的间距，与 .panel-fields 的 grid gap 对齐 */

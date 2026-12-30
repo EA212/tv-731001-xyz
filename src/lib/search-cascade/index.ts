@@ -11,10 +11,13 @@ export {
   RELEVANT_MIN,
   SITE_MIN,
   VARIANT_BUDGET,
-  CANDIDATE_BUDGET
+  CANDIDATE_BUDGET,
+  AI_WAIT_MS,
+  AI_CANDIDATE_BUDGET
 } from './cascade'
 export type {
   Cascade,
+  CascadeAiSuggestion,
   CascadeDeps,
   CascadeEvents,
   CascadeStats,
@@ -37,6 +40,7 @@ export {
   extractDeepStrong,
   extractPrefixCorrection,
   extractPrefixCorrections,
+  extractSuggestionTitles,
   pickDeepCorrections,
   pickSuggestCandidates,
   pickTitleCandidates,

@@ -15,9 +15,46 @@ import { ensurePinyin, pinyinMatch, pinyinOf } from '../search-rank/enhance'
 import { createJsonpLoader, type JsonpLoader } from './jsonp'
 import { buildQueryPlan, hasCjk, normalizeQueryWd, parseSeason, type QueryPlan } from './plan'
 
-/** 长尾污染词：普通候选命中即丢（“强矫正跨度抽取”不依赖此表，能从前缀里把矫正词头抽出来） */
+/**
+ * 长尾污染词：普通候选命中即丢（“强矫正跨度抽取”不依赖此表，能从前缀里把矫正词头抽出来）。
+ * 只收明确的长尾后缀，不收可能出现在真实片名里的词（如 电影/小说/剧情/演员/关系），
+ * 否则「低俗小说」「天堂电影院」会被误杀（2026-12 实测踩坑）。
+ */
 export const SUGGEST_LONG_TAIL =
-  /(?:在线观看|免费观看|免费看|完整版|高清|下载|迅雷|全集|剧情|演员|简介|歌曲|头像|台词|小说|原著|关系|是什么|有哪些|多少|哪里|什么时候)/
+  /(?:在线观看|免费观看|免费看|完整版|高清|超清|蓝光|1080P|下载|迅雷|全集|豆瓣|观后感|解说|预告片|国语版|粤语版|普通话版|资源|在线播放|手机版|网页版|是什么|有哪些|多少|哪里|什么时候)/
+
+/** AI 提示用的联想候选池上限：清洗后最多给模型多少个片名候选。 */
+export const SUGGEST_POOL_MAX = 12
+
+/**
+ * 把联想建议清洗成「片名候选池」：按长尾词切出前缀，长度 2–16，去重后保序截断。
+ * 只做确定性清洗，不在这里判对错——是不是用户想要的片名由 AI/后续流验证决定。
+ */
+const TRAILING_NOISE = /(?:电影|电视剧|动画片|动漫|综艺|高清|完整版|全集)$/
+
+export function extractSuggestionTitles(suggestions: string[]): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const suggestion of suggestions) {
+    const text = String(suggestion ?? '').trim().replace(/\s+/g, ' ')
+    if (!text) continue
+    let candidate = text.split(SUGGEST_LONG_TAIL)[0].trim()
+    // 尾部通用词再剥一层（电影/高清…），但不能伤到「天堂电影院」这类本身以「电影」开头的片名
+    while (Array.from(candidate).length > 2 && TRAILING_NOISE.test(candidate)) {
+      candidate = candidate.replace(TRAILING_NOISE, '').trim()
+    }
+    if (!candidate) continue
+    const len = Array.from(candidate).length
+    if (len < 2 || len > 16) continue
+    if (!/[\u4e00-\u9fffA-Za-z]/.test(candidate)) continue
+    const key = normalizeQueryWd(candidate)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(candidate)
+    if (out.length >= SUGGEST_POOL_MAX) break
+  }
+  return out
+}
 
 export const CANDIDATE_MIN_LEN = 2
 export const CANDIDATE_MAX_LEN = 12
@@ -356,9 +393,15 @@ export interface SuggestChainOptions {
 }
 
 export interface SuggestChain {
-  /** 链式取候选：首个「有建议返回」的引擎即停（过滤后为空也不再打下一家）；全失败静默返回空 */
+  /** 快速路径：首个「有建议返回」的引擎即停（过滤后为空也不再打下一家）；全失败静默返回空 */
   suggest(raw: string): Promise<SuggestResult>
-  /** 二跳探测（仅在级联门控命中后调用）：并行发 全拼/在线观看/电影，深抽聚合 → ≤2 候选 */
+  /**
+   * 多源候选池：百度 / 必应 / 360 并行取原始建议并合并去重。
+   * 只给弱路径（二跳深抽 / AI 候选裁决）使用，不参与快路径的强矫正计时；
+   * 快路径调用 suggest() 时会顺手预热本池，门控命中时通常已就绪。
+   */
+  pool(raw: string): Promise<string[]>
+  /** 二跳探测（仅在级联门控命中后调用）：全拼/在线观看/电影探测 + 多源候选池，深抽聚合 → ≤2 候选 */
   deepSuggest(raw: string): Promise<string[]>
   clear(): void
 }
@@ -376,23 +419,46 @@ export function createSuggestChain(options: SuggestChainOptions = {}): SuggestCh
   const cache = new Map<string, Promise<SuggestResult>>()
   const deepCache = new Map<string, Promise<string[]>>()
   const rawCache = new Map<string, Promise<RawSuggestResult>>()
+  const poolCache = new Map<string, Promise<string[]>>()
+  /** 单引擎结果缓存：快速链与多源池对同一词只打一次引擎。 */
+  const engineCache = new Map<string, Promise<string[]>>()
+
+  const fetchEngine = (engine: SuggestEngine, query: string): Promise<string[]> => {
+    const key = `${engine.id}\u0000${query}`
+    let task = engineCache.get(key)
+    if (!task) {
+      task = loader
+        .load<unknown>(engine.buildUrl(query), { callbackParam: engine.callbackParam, timeoutMs })
+        .then(data => engine.pick(data))
+        .catch(() => [])
+      engineCache.set(key, task)
+    }
+    return task
+  }
 
   const fetchRaw = async (query: string): Promise<RawSuggestResult> => {
     for (const engine of engines) {
-      try {
-        const data = await loader.load<unknown>(engine.buildUrl(query), {
-          callbackParam: engine.callbackParam,
-          timeoutMs
-        })
-        const picked = engine.pick(data)
-        // 引擎成功返回建议即停：即使被闸门全部拒绝，也说明该词在这家没有更好的纠错
-        if (!picked.length) continue
-        return { list: picked, engine: engine.id }
-      } catch {
-        // 该引擎失败/超时/被拦截 → 静默落到下一家
-      }
+      const picked = await fetchEngine(engine, query)
+      // 引擎成功返回建议即停：即使被闸门全部拒绝，也说明该词在这家没有更好的纠错
+      if (!picked.length) continue
+      return { list: picked, engine: engine.id }
     }
     return { list: [], engine: null }
+  }
+
+  const ensurePool = (raw: string): Promise<string[]> => {
+    const plan = buildQueryPlan(raw)
+    if (!plan.main) return Promise.resolve([])
+    const key = plan.main
+    let task = poolCache.get(key)
+    if (!task) {
+      // 并行问所有引擎；某家失败/超时由 fetchEngine 吞掉，不拖累其它家
+      task = Promise.all(engines.map(engine => fetchEngine(engine, plan.main))).then(lists =>
+        [...new Set(lists.flat())]
+      )
+      poolCache.set(key, task)
+    }
+    return task
   }
 
   const fetchRawCached = (query: string): Promise<RawSuggestResult> => {
@@ -408,6 +474,8 @@ export function createSuggestChain(options: SuggestChainOptions = {}): SuggestCh
     const plan = buildQueryPlan(raw)
     if (!plan.main) return { strong: [], titles: [], engine: null }
     if (plan.latin) await ensurePinyin()
+    // 快路径只要百度等首家的速度：先发强矫正查询；同时后台预热多源池给弱路径/AI 用
+    void ensurePool(raw).catch(() => [])
     // 用归一化主形问联想（去噪/简繁/紧凑后更准）：頭文字D→头文字d、庆余年粤语→庆余年
     const result = await fetchRawCached(plan.main)
     if (!result.list.length) return { strong: [], titles: [], engine: null }
@@ -420,10 +488,14 @@ export function createSuggestChain(options: SuggestChainOptions = {}): SuggestCh
     if (!plan.main || charLen(plan.main) < 2 || plan.latin) return []
     await ensurePinyin()
     const probes = buildDeepProbeQueries(raw, plan)
-    if (!probes.length) return []
-    const settled = await Promise.allSettled(probes.map(query => fetchRawCached(query)))
+    // 多源候选池（百度+必应+360）与探测一起作为深抽输入：不调用 AI 也能吃到必应的正解
+    const [poolList, probeResults] = await Promise.all([
+      ensurePool(raw).catch(() => [] as string[]),
+      Promise.allSettled(probes.map(query => fetchRawCached(query)))
+    ])
     const lists: string[][] = []
-    for (const result of settled) {
+    if (poolList.length) lists.push(poolList)
+    for (const result of probeResults) {
       if (result.status === 'fulfilled' && result.value.list.length) lists.push(result.value.list)
     }
     return pickDeepCorrections(raw, lists, plan)
@@ -440,6 +512,9 @@ export function createSuggestChain(options: SuggestChainOptions = {}): SuggestCh
       }
       return task
     },
+    pool(raw: string): Promise<string[]> {
+      return ensurePool(raw).catch(() => [])
+    },
     deepSuggest(raw: string): Promise<string[]> {
       const key = buildQueryPlan(raw).main
       if (!key) return Promise.resolve([])
@@ -454,6 +529,8 @@ export function createSuggestChain(options: SuggestChainOptions = {}): SuggestCh
       cache.clear()
       deepCache.clear()
       rawCache.clear()
+      poolCache.clear()
+      engineCache.clear()
     }
   }
 }

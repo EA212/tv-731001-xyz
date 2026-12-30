@@ -12,7 +12,7 @@
  * 普通/慢站正常查询：进展不断把 idle 推后，饱和前不会误触发任何额外波次（实测）。
  */
 import type { SearchResult } from '../types'
-import { buildQueryPlan } from './plan'
+import { buildQueryPlan, type QueryPlan } from './plan'
 import { judgeBatch } from './relevance'
 
 export const SETTLE_MS = 1000
@@ -26,6 +26,9 @@ export const RELEVANT_MIN = 12
 export const SITE_MIN = 4
 export const VARIANT_BUDGET = 2
 export const CANDIDATE_BUDGET = 2
+/** 弱路径 AI 侧车：硬超时与独立候选预算（不占现有 CANDIDATE_BUDGET，避免被二跳/TMDb 饿死）。 */
+export const AI_WAIT_MS = 3500
+export const AI_CANDIDATE_BUDGET = 2
 
 export interface CascadeTimers {
   set: (fn: () => void, ms: number) => unknown
@@ -45,6 +48,13 @@ export interface CascadeSuggestion {
   titles?: string[]
 }
 
+export interface CascadeAiSuggestion {
+  /** 相似度门过滤后的候选检索词（≤2），最终仍走采集站真实流验证 */
+  titles?: string[]
+  /** 模型识别的意图，仅用于观测/后续路由，不参与候选放行 */
+  intent?: string
+}
+
 export interface CascadeDeps {
   /** 一条 wd 的第一批结果（真实实现 = streamSearch） */
   stream: (wd: string, handlers: StreamHandlers) => Promise<void> | void
@@ -57,6 +67,11 @@ export interface CascadeDeps {
    * 真实实现 = createSuggestChain().deepSuggest（全拼 + 在线观看 + 电影 并行探测 + 深抽）。
    */
   deepSuggest?: (raw: string, signal?: AbortSignal) => Promise<string[]>
+  /**
+   * AI 侧车（可选）：只在弱路径门控命中、与二跳并行调用，绝不进入快路径/健康查询。
+   * 真实实现 = runtime 中「联想多源候选池 + /api/ai-search + 相似度门」。
+   */
+  aiSuggest?: (raw: string, plan: QueryPlan, signal?: AbortSignal) => Promise<CascadeAiSuggestion>
   timers?: CascadeTimers
   /** 单调时钟（毫秒）：离线模拟注入虚拟时钟；默认 Date.now */
   now?: () => number
@@ -66,6 +81,7 @@ export interface CascadeDeps {
   wave2CapMs?: number
   wave2WaitMs?: number
   deepWaitMs?: number
+  aiWaitMs?: number
   relevantMin?: number
   siteMin?: number
 }
@@ -89,6 +105,12 @@ export interface CascadeStats {
   strong: string[]
   /** Wave2 阶段发出的候选（联想普通候选 + TMDb，≤2） */
   candidates: string[]
+  /** 弱路径 AI 侧车是否已发起（健康查询恒为 false） */
+  aiCalled: boolean
+  /** AI 返回且通过相似度门的候选（≤2） */
+  aiTitles: string[]
+  /** AI 候选实际发出的检索词（独立预算，不计入 candidates） */
+  aiFired: string[]
   saturated: boolean
 }
 
@@ -127,6 +149,7 @@ export function createCascade(deps: CascadeDeps): Cascade {
   const wave2CapMs = deps.wave2CapMs ?? WAVE2_CAP_MS
   const wave2WaitMs = deps.wave2WaitMs ?? WAVE2_WAIT_MS
   const deepWaitMs = deps.deepWaitMs ?? DEEP_WAIT_MS
+  const aiWaitMs = deps.aiWaitMs ?? AI_WAIT_MS
   const relevantMin = deps.relevantMin ?? RELEVANT_MIN
   const siteMin = deps.siteMin ?? SITE_MIN
   let abortActive: (() => void) | null = null
@@ -148,6 +171,9 @@ export function createCascade(deps: CascadeDeps): Cascade {
         streams: 0,
         strong: [],
         candidates: [],
+        aiCalled: false,
+        aiTitles: [],
+        aiFired: [],
         saturated: false
       }
       if (!plan.main) {
@@ -175,6 +201,14 @@ export function createCascade(deps: CascadeDeps): Cascade {
       let deepRound = 0
       let deepDeadlineHandle: unknown = null
       let deepCtrl: AbortController | null = null
+      // AI 侧车状态（只有弱路径门控命中才会启动；健康查询保持 idle）
+      let aiStarted = false
+      let aiPending = false
+      let aiRound = 0
+      let aiDeadlineHandle: unknown = null
+      let aiCtrl: AbortController | null = null
+      let aiCandidateFired = 0
+      const aiHintWds: string[] = []
       let wave1Handle: unknown = null
       let wave2Handle: unknown = null
       let deadlineHandle: unknown = null
@@ -211,16 +245,29 @@ export function createCascade(deps: CascadeDeps): Cascade {
         deepPending = false
       }
 
+      /** 取消/清理 AI 侧车：饱和、切词、收口都走这里，晚到响应靠 aiRound 识别丢弃。 */
+      const clearAI = () => {
+        aiRound += 1
+        if (aiDeadlineHandle != null) {
+          timers.clear(aiDeadlineHandle)
+          aiDeadlineHandle = null
+        }
+        aiCtrl?.abort()
+        aiCtrl = null
+        aiPending = false
+      }
+
       const clearTimers = () => {
         wave1Handle = clearHandle(wave1Handle)
         wave2Handle = clearHandle(wave2Handle)
         clearRound()
         clearDeep()
+        clearAI()
       }
 
       const maybeFinish = () => {
         if (finished) return
-        if (activeStreams > 0 || wave1TimerPending || wave2TimerPending || wave2RoundPending || deepPending) return
+        if (activeStreams > 0 || wave1TimerPending || wave2TimerPending || wave2RoundPending || deepPending || aiPending) return
         finished = true
         clearTimers()
         stats.saturated = saturated()
@@ -232,7 +279,9 @@ export function createCascade(deps: CascadeDeps): Cascade {
         wave1TimerPending = false
         wave2TimerPending = false
         deepStarted = true // 饱和后不再发起二跳
+        aiStarted = true // 饱和后不再发起 AI
         clearTimers()
+        renderHint()
       }
 
       const scheduleWaves = () => {
@@ -277,6 +326,18 @@ export function createCascade(deps: CascadeDeps): Cascade {
         return true
       }
 
+      /**
+       * 统一提示渲染：没有 AI 时与旧文案完全一致（「已同时搜索：…」）；
+       * AI 等待时追加「AI 纠错中…」，AI 候选发出后追加「AI 同时搜索：…」。
+       */
+      const renderHint = () => {
+        const parts: string[] = []
+        if (aiPending && aiHintWds.length === 0) parts.push('AI 纠错中…')
+        if (hintWds.length > 0) parts.push(`已同时搜索：${hintWds.join('、')}`)
+        if (aiHintWds.length > 0) parts.push(`AI 同时搜索：${aiHintWds.join('、')}`)
+        events.onHint?.(parts.length ? parts.join('；') : null)
+      }
+
       const fireCandidate = (rawWd: string): boolean => {
         const wd = String(rawWd ?? '').trim()
         if (finished || ctrl.signal.aborted || !wd || wd === plan.main) return false
@@ -284,12 +345,30 @@ export function createCascade(deps: CascadeDeps): Cascade {
         candidateFired += 1
         if (fire(wd)) {
           hintWds.push(wd)
-          events.onHint?.(`已同时搜索：${hintWds.join('、')}`)
+          renderHint()
           lastActivityAt = now()
           scheduleWaves()
           return true
         }
         candidateFired -= 1
+        return false
+      }
+
+      /** AI 候选独立预算：不占现有 CANDIDATE_BUDGET，但仍与已发候选去重。 */
+      const fireAiCandidate = (rawWd: string): boolean => {
+        const wd = String(rawWd ?? '').trim()
+        if (finished || ctrl.signal.aborted || !wd || wd === plan.main) return false
+        if (fired.has(wd) || aiCandidateFired >= AI_CANDIDATE_BUDGET) return false
+        aiCandidateFired += 1
+        if (fire(wd)) {
+          aiHintWds.push(wd)
+          stats.aiFired.push(wd)
+          renderHint()
+          lastActivityAt = now()
+          scheduleWaves()
+          return true
+        }
+        aiCandidateFired -= 1
         return false
       }
 
@@ -384,6 +463,68 @@ export function createCascade(deps: CascadeDeps): Cascade {
           )
       }
 
+      /**
+       * AI 弱路径侧车：只在「Wave1 判决点已到、未饱和、主查询确实没救回来」时启动
+       * （sites≤1 且 relevant<relevantMin，与二跳同一弱信号门）。
+       * - 与二跳并行，不阻塞任何既有波次；
+       * - 健康/强矫正/规则可解/有进展的查询不会走到这里（aiSuggest 零调用）；
+       * - 饱和/切词立即 abort；3.5s 硬超时；结果只作为额外候选流交给同一套 stream + judgeBatch 验证。
+       */
+      const maybeAI = () => {
+        if (!deps.aiSuggest || aiStarted || finished || ctrl.signal.aborted) return
+        if (!wave1Evaluated || saturated()) return
+        if (sites.size > 1 || stats.relevant >= relevantMin) return
+        if (Array.from(plan.main).length < 2) return
+        aiStarted = true
+        aiPending = true
+        const round = ++aiRound
+        aiCtrl = new AbortController()
+        const signal = aiCtrl.signal
+        stats.aiCalled = true
+        renderHint()
+        aiDeadlineHandle = timers.set(() => {
+          if (aiRound !== round) return
+          aiDeadlineHandle = null
+          aiRound += 1 // 让晚到的 promise 回调失效
+          aiCtrl?.abort()
+          aiCtrl = null
+          aiPending = false
+          renderHint()
+          maybeFinish()
+        }, aiWaitMs)
+        Promise.resolve()
+          .then(() => deps.aiSuggest!(plan.raw, plan, signal))
+          .then(
+            result => {
+              if (aiRound !== round || finished || ctrl.signal.aborted) return
+              if (aiDeadlineHandle != null) {
+                timers.clear(aiDeadlineHandle)
+                aiDeadlineHandle = null
+              }
+              aiCtrl = null
+              const titles = cleanList(result?.titles).slice(0, AI_CANDIDATE_BUDGET)
+              stats.aiTitles = titles
+              if (!saturated()) {
+                for (const wd of titles) fireAiCandidate(wd)
+              }
+              aiPending = false
+              renderHint()
+              maybeFinish()
+            },
+            () => {
+              if (aiRound !== round || finished || ctrl.signal.aborted) return
+              if (aiDeadlineHandle != null) {
+                timers.clear(aiDeadlineHandle)
+                aiDeadlineHandle = null
+              }
+              aiCtrl = null
+              aiPending = false
+              renderHint()
+              maybeFinish()
+            }
+          )
+      }
+
       const onWave1 = () => {
         wave1Handle = null
         wave1TimerPending = false
@@ -401,6 +542,7 @@ export function createCascade(deps: CascadeDeps): Cascade {
         wave1Evaluated = true
         if (saturated()) cancelPendingWaves()
         maybeDeep()
+        maybeAI()
         maybeFinish()
       }
 
