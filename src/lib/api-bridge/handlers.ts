@@ -6,7 +6,8 @@
  *
  * 各 handler 对环境的依赖不同，本地可用性分层（详见 dispatch 层注释）：
  * - 不依赖 env：search-stream / film-detail / library —— 完全可用；
- * - 依赖 Blob SDK：history —— 本地缺存储环境时按 503 降级。
+ * - 依赖 Blob SDK：history —— 本地缺存储环境时按 503 降级；
+ * - 依赖 AI 通道密钥：ai-lab（dev 分支测试跳板）—— 缺 key 时按各自逻辑降级。
  */
 
 import { onRequestGet as historyGet, onRequestPut as historyPut } from '../../../cloud-functions/api/history.js'
@@ -16,6 +17,7 @@ import { onRequestGet as searchStreamGet } from '../../../cloud-functions/api/se
 import { onRequestGet as libraryGet } from '../../../cloud-functions/api/library.js'
 import { onRequestGet as vodLookupGet } from '../../../cloud-functions/api/vod-lookup.js'
 import { onRequestGet as probeGet } from '../../../cloud-functions/api/probe.js'
+import { onRequestGet as aiLabGet, onRequestPost as aiLabPost } from '../../../cloud-functions/api/ai-lab.js'
 import { onRequestGet as rankingsGet } from '../../../cloud-functions/api/rankings.js'
 import { onRequestGet as clicksSummaryGet } from '../../../cloud-functions/api/clicks-summary.js'
 import { onRequestGet as expoBriefGet } from '../../../cloud-functions/api/expo-brief.js'
@@ -46,6 +48,8 @@ export const nativeHandlers = {
   library: asHandler(libraryGet),
   vodLookup: asHandler(vodLookupGet),
   probe: asHandler(probeGet),
+  aiLabGet: asHandler(aiLabGet),
+  aiLabPost: asHandler(aiLabPost),
   rankings: asHandler(rankingsGet),
   clicksSummary: asHandler(clicksSummaryGet),
   expoBrief: asHandler(expoBriefGet),
