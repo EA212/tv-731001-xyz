@@ -88,7 +88,7 @@ function readMessages(payload) {
   if (!Array.isArray(payload?.messages)) return null
   const out = []
   let total = 0
-  for (const item of payload.messages.slice(0, 8)) {
+  for (const item of payload.messages.slice(0, 24)) {
     const role = String(item?.role ?? '')
     const content = String(item?.content ?? '')
     if (!['system', 'user', 'assistant'].includes(role) || !content) return null
