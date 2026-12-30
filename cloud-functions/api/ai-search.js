@@ -1,11 +1,11 @@
 /**
  * POST /api/ai-search —— 弱查询纠错候选（AI 侧车）。
  *
- * 只做一件事：根据原词 + 联想引擎清洗后的候选池，返回 ≤2 个规范中文片名候选。
+ * 只做一件事：根据原词返回 ≤2 个规范中文片名候选。
  * 不返回结果卡片、不参与排序；候选必须再走采集站流与 judgeBatch 真实验证。
  *
  * 安全与降级：
- * - 请求体 ≤4KB；query ≤80 字；candidates ≤12 个、每个 ≤24 字；不能指定提示词/地址/密钥；
+ * - 请求体 ≤4KB；query ≤80 字；不能指定提示词/地址/密钥；
  * - 模型只认 models.js 白名单（未知 id 回落默认），密钥只从 context.env 读；
  * - 缺 key / 429 / 超时 / 坏输出一律 HTTP 200 + 空 titles + reason，客户端静默走原链路；
  * - 任何情况下都不回传密钥、提示词或上游原始错误体。
@@ -15,8 +15,6 @@ import { callAiModel } from '../_lib/upstream.js'
 
 const MAX_BODY_BYTES = 4 * 1024
 const MAX_QUERY_LEN = 80
-const MAX_CANDIDATES = 12
-const MAX_CANDIDATE_LEN = 24
 const MAX_TITLE_LEN = 16
 const MAX_TOKENS = 640
 const CALL_TIMEOUT = 4000
@@ -26,44 +24,7 @@ const TITLE_NOISE = /(?:在线观看|免费观看|免费看|完整版|高清|超
 
 const INTENTS = new Set(['title', 'person', 'alias', 'pinyin', 'natural', 'genre', 'other'])
 
-const SYSTEM_PROMPT = `你是影视搜索引擎的查询纠错与片名规范化助手，熟悉中国大陆影视数据库收录的标准中文片名。
-用户输入一个搜索词，它可能是错别字（同音/近音/形近/相邻颠倒/漏字/多字）、繁体、带噪声后缀、空格标点错乱、年份连写、简称别名、英文名、拼音首字母，或一句自然语言需求。
-请给出用户真正想找的标准中文影视片名（电影/电视剧/动漫/综艺均含）：
-1. 只输出真实存在的片名，不要编造；做最小必要修改，不要过度改写。
-2. 若输入已是标准片名，原样返回；完全不确定时 titles 返回 []。
-3. 续集保持中文季数写法（如「庆余年第二季」）。
-4. 不要输出类型词（电影/电视剧/喜剧/动画）、长尾词（在线观看/完整版/高清/演员表等）、解释或链接。
-5. 最多给出 2 个候选，按可能性从高到低排序；不能输出更多，只输出一个 JSON 立即结束。
-用户消息里会附带「联想候选」（从联想引擎清洗出的片名候选，可能含噪声，也可能没有正确答案）：
-- 若候选中有与搜索词只差 1-2 个字、读音相近、互为颠倒/增删，且真实存在的片名，优先选它。
-- 候选全是噪声时忽略，按上述规则自行纠正；实在不确定返回空数组，不要凑数。
-只输出一个 JSON 对象，不要 markdown 代码块，不要额外文字：
-{"titles":["片名1","片名2"],"intent":"title|person|alias|pinyin|natural|genre|other","confidence":0.0}
-示例：
-搜索词：变形金钢5
-联想候选：变形金刚5 | 变形金刚5:最后的骑士 | 变形金刚5免费观看
-正确输出：{"titles":["变形金刚5"],"intent":"title","confidence":0.96}
-搜索词：流浪地求
-联想候选：（无）
-正确输出：{"titles":["流浪地球"],"intent":"title","confidence":0.95}
-搜索词：唐人街探按3
-联想候选：（无）
-正确输出：{"titles":["唐人街探案3"],"intent":"title","confidence":0.94}
-搜索词：夏洛特烦脑
-联想候选：（无）
-正确输出：{"titles":["夏洛特烦恼"],"intent":"title","confidence":0.95}
-搜索词：复联4
-联想候选：（无）
-正确输出：{"titles":["复仇者联盟4：终局之战","复仇者联盟4"],"intent":"alias","confidence":0.9}
-搜索词：qyqn
-联想候选：（无）
-正确输出：{"titles":["庆余年"],"intent":"pinyin","confidence":0.85}
-搜索词：我想看周星驰演的喜剧电影
-联想候选：（无）
-正确输出：{"titles":["周星驰"],"intent":"natural","confidence":0.8}
-搜索词：日本动画电影
-联想候选：（无）
-正确输出：{"titles":[],"intent":"genre","confidence":0.9}`
+const SYSTEM_PROMPT = '影视片名纠错，只输出真实存在的片名。输出{"titles":["..."]}，最多2个，不确定给[]。'
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -116,20 +77,8 @@ export function parseModelOutput(content) {
   return { titles: cleanTitles(parsed?.titles), intent, ok: true }
 }
 
-function readCandidates(value) {
-  if (!Array.isArray(value)) return []
-  const out = []
-  for (const entry of value.slice(0, MAX_CANDIDATES)) {
-    if (typeof entry !== 'string') continue
-    const text = entry.replace(/\s+/g, ' ').trim().slice(0, MAX_CANDIDATE_LEN)
-    if (text && !out.includes(text)) out.push(text)
-  }
-  return out
-}
-
-function userMessage(query, candidates) {
-  const list = candidates.length ? candidates.join(' | ') : '（无）'
-  return `搜索词：${query}\n联想候选：${list}`
+function userMessage(query) {
+  return `搜索词：${query}`
 }
 
 export async function onRequestPost(context) {
@@ -153,13 +102,12 @@ export async function onRequestPost(context) {
   const query = Array.from(rawQuery).slice(0, MAX_QUERY_LEN).join('')
 
   const id = resolveAiModelId(payload?.model)
-  const candidates = readCandidates(payload?.candidates)
   const call = await callAiModel({
     model: id,
     env,
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: userMessage(query, candidates) }
+      { role: 'user', content: userMessage(query) }
     ],
     temperature: 0.1,
     maxTokens: MAX_TOKENS,

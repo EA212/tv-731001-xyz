@@ -91,7 +91,6 @@ export function filterAiCandidates(raw: string, plan: QueryPlan, titles: string[
 export interface AiRequestParams {
   raw: string
   model: string
-  candidates: string[]
   signal?: AbortSignal
 }
 
@@ -103,8 +102,7 @@ export async function requestAiTitles(params: AiRequestParams): Promise<AiSearch
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         query: params.raw,
-        model: params.model,
-        candidates: params.candidates.slice(0, 12)
+        model: params.model
       }),
       signal: params.signal,
       timeout: AI_REQUEST_TIMEOUT_MS

@@ -7,7 +7,7 @@ import { ensurePinyin } from '../search-rank/enhance'
 import { preferencesStore } from '../prefs'
 import { filterAiCandidates, requestAiTitles } from './ai'
 import { createCascade, type Cascade, type CascadeDeps } from './cascade'
-import { createSuggestChain, extractSuggestionTitles } from './suggest'
+import { createSuggestChain } from './suggest'
 import { fetchTmdbCandidates } from './tmdb-oracle'
 
 export function createRuntimeCascade(): Cascade {
@@ -36,12 +36,9 @@ export function createRuntimeCascade(): Cascade {
       const cached = aiCache.get(cacheKey)
       if (cached) return { titles: cached }
 
-      // 联想多源池（百度/必应/360）在 t=0 已预热；这里与拼音增强并行等待，避免拖慢快路径
-      const [pool] = await Promise.all([suggest.pool(raw).catch(() => [] as string[]), ensurePinyin()])
-      if (signal?.aborted) return { titles: [] }
-
-      const candidates = extractSuggestionTitles(pool)
-      const response = await requestAiTitles({ raw, model, candidates, signal })
+      // AI 侧车只发原词；多源联想池仍留在 suggest.ts 的确定性深抽/规则层用，不进提示词。
+      // 拼音增强供 filterAiCandidates 的读音门使用，与请求并行预热，避免拖慢快路径。
+      const [response] = await Promise.all([requestAiTitles({ raw, model, signal }), ensurePinyin()])
       if (signal?.aborted) return { titles: [] }
 
       const titles = filterAiCandidates(raw, plan, response.titles, response.intent)
