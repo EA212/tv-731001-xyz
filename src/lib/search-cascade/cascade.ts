@@ -21,6 +21,7 @@ export const IDLE_MS = 600
 export const WAVE2_MIN_MS = 1200
 export const WAVE2_CAP_MS = 3000
 export const WAVE2_WAIT_MS = 800
+export const DEEP_WAIT_MS = 900
 export const RELEVANT_MIN = 12
 export const SITE_MIN = 4
 export const VARIANT_BUDGET = 2
@@ -51,6 +52,11 @@ export interface CascadeDeps {
   suggest: (raw: string, signal?: AbortSignal) => Promise<CascadeSuggestion>
   /** TMDb 规范形/人物 known_for 候选 */
   oracle: (raw: string, signal?: AbortSignal) => Promise<string[]>
+  /**
+   * 二跳探测（可选）：只在「t=1000ms 首轮无强候选且主查询仍零相关」的门控命中后才调用。
+   * 真实实现 = createSuggestChain().deepSuggest（全拼 + 在线观看 + 电影 并行探测 + 深抽）。
+   */
+  deepSuggest?: (raw: string, signal?: AbortSignal) => Promise<string[]>
   timers?: CascadeTimers
   /** 单调时钟（毫秒）：离线模拟注入虚拟时钟；默认 Date.now */
   now?: () => number
@@ -59,6 +65,7 @@ export interface CascadeDeps {
   wave2MinMs?: number
   wave2CapMs?: number
   wave2WaitMs?: number
+  deepWaitMs?: number
   relevantMin?: number
   siteMin?: number
 }
@@ -119,6 +126,7 @@ export function createCascade(deps: CascadeDeps): Cascade {
   const wave2MinMs = deps.wave2MinMs ?? WAVE2_MIN_MS
   const wave2CapMs = deps.wave2CapMs ?? WAVE2_CAP_MS
   const wave2WaitMs = deps.wave2WaitMs ?? WAVE2_WAIT_MS
+  const deepWaitMs = deps.deepWaitMs ?? DEEP_WAIT_MS
   const relevantMin = deps.relevantMin ?? RELEVANT_MIN
   const siteMin = deps.siteMin ?? SITE_MIN
   let abortActive: (() => void) | null = null
@@ -161,6 +169,12 @@ export function createCascade(deps: CascadeDeps): Cascade {
       let wave2TimerPending = true
       let wave2RoundPending = false
       let wave2Started = false
+      let wave1Evaluated = false
+      let deepStarted = false
+      let deepPending = false
+      let deepRound = 0
+      let deepDeadlineHandle: unknown = null
+      let deepCtrl: AbortController | null = null
       let wave1Handle: unknown = null
       let wave2Handle: unknown = null
       let deadlineHandle: unknown = null
@@ -186,15 +200,27 @@ export function createCascade(deps: CascadeDeps): Cascade {
         wave2RoundPending = false
       }
 
+      const clearDeep = () => {
+        deepRound += 1
+        if (deepDeadlineHandle != null) {
+          timers.clear(deepDeadlineHandle)
+          deepDeadlineHandle = null
+        }
+        deepCtrl?.abort()
+        deepCtrl = null
+        deepPending = false
+      }
+
       const clearTimers = () => {
         wave1Handle = clearHandle(wave1Handle)
         wave2Handle = clearHandle(wave2Handle)
         clearRound()
+        clearDeep()
       }
 
       const maybeFinish = () => {
         if (finished) return
-        if (activeStreams > 0 || wave1TimerPending || wave2TimerPending || wave2RoundPending) return
+        if (activeStreams > 0 || wave1TimerPending || wave2TimerPending || wave2RoundPending || deepPending) return
         finished = true
         clearTimers()
         stats.saturated = saturated()
@@ -205,6 +231,7 @@ export function createCascade(deps: CascadeDeps): Cascade {
       const cancelPendingWaves = () => {
         wave1TimerPending = false
         wave2TimerPending = false
+        deepStarted = true // 饱和后不再发起二跳
         clearTimers()
       }
 
@@ -308,6 +335,55 @@ export function createCascade(deps: CascadeDeps): Cascade {
         maybeFinish()
       }
 
+      /**
+       * 条件二跳：必须同时满足
+       *  - 首轮联想已返回且强候选为空（raw 单路没给出纠错）
+       *  - Wave1 判决点已到（约 1000ms 闲时触发）且主查询仍零相关、未饱和
+       *  - 非纯拉丁/单字查询，且本查询尚未发起过二跳
+       * 正常有结果的查询在 1000ms 前已有相关进展，不会走这里；二跳结果仍走同一候选预算（≤2 流）。
+       */
+      const maybeDeep = () => {
+        if (!deps.deepSuggest || deepStarted || finished || ctrl.signal.aborted) return
+        if (!wave1Evaluated || !suggestSettled) return
+        if (suggestData.strong.length > 0) return
+        if (plan.latin || Array.from(plan.main).length < 2) return
+        if (saturated()) return
+        // 未达饱和但已有“多站进展”（≥2 站或相关已到饱和量）→ 只可能是慢站正常查询，不做二跳；
+        // 仅单站模糊相关（1 个 C 类站吐了几条）或零相关才视为“主查询没救回来”
+        if (sites.size > 1 || stats.relevant >= relevantMin) return
+        deepStarted = true
+        deepPending = true
+        const round = ++deepRound
+        deepCtrl = new AbortController()
+        const signal = deepCtrl.signal
+        const close = () => {
+          if (deepRound !== round) return
+          deepPending = false
+          if (deepDeadlineHandle != null) {
+            timers.clear(deepDeadlineHandle)
+            deepDeadlineHandle = null
+          }
+          deepCtrl = null
+          maybeFinish()
+        }
+        deepDeadlineHandle = timers.set(() => {
+          if (deepRound !== round) return
+          deepDeadlineHandle = null
+          deepCtrl?.abort()
+          close()
+        }, deepWaitMs)
+        Promise.resolve()
+          .then(() => deps.deepSuggest!(plan.raw, signal))
+          .then(
+            list => {
+              if (deepRound !== round || finished || ctrl.signal.aborted) return
+              offerCandidates(cleanList(list))
+              close()
+            },
+            () => close()
+          )
+      }
+
       const onWave1 = () => {
         wave1Handle = null
         wave1TimerPending = false
@@ -322,7 +398,9 @@ export function createCascade(deps: CascadeDeps): Cascade {
             scheduleWaves()
           }
         }
+        wave1Evaluated = true
         if (saturated()) cancelPendingWaves()
+        maybeDeep()
         maybeFinish()
       }
 
@@ -406,11 +484,13 @@ export function createCascade(deps: CascadeDeps): Cascade {
               offerCandidates(suggestData.titles)
               popSource('suggest')
             }
+            maybeDeep()
           },
           () => {
             if (finished || ctrl.signal.aborted) return
             suggestSettled = true
             if (wave2Started && wave2RoundPending) popSource('suggest')
+            maybeDeep()
           }
         )
       }

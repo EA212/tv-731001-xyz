@@ -21,6 +21,7 @@ export function createRuntimeCascade(): Cascade {
       const result = await suggest.suggest(raw)
       return { strong: result.strong, titles: result.titles }
     },
+    deepSuggest: raw => suggest.deepSuggest(raw),
     oracle: (raw, signal) => fetchTmdbCandidates(raw, signal)
   }
   return createCascade(deps)

@@ -11,7 +11,7 @@
  * 复用：rapidfuzz-js/damerau-levenshtein（编辑距离）、pinyin-pro.match（经 enhance.pinyinMatch 整串覆盖）。
  */
 import { distance as damerauDistance } from 'rapidfuzz-js/damerau-levenshtein'
-import { ensurePinyin, pinyinMatch } from '../search-rank/enhance'
+import { ensurePinyin, pinyinMatch, pinyinOf } from '../search-rank/enhance'
 import { createJsonpLoader, type JsonpLoader } from './jsonp'
 import { buildQueryPlan, hasCjk, normalizeQueryWd, parseSeason, type QueryPlan } from './plan'
 
@@ -116,16 +116,17 @@ function sameIntent(candidate: string, plan: QueryPlan): boolean {
  *  - 前后尾数字必须一致（排除 庆余年→庆余年2、流浪地球→流浪地球3/二）；尾部数字字符不得变数字义。
  * 只取前缀：滑动窗口会在长尾里切出「余年第」「洛特的烦恼演」这类高相似噪声（实测）。
  */
-export function extractPrefixCorrection(raw: string, suggestion: string, plan?: QueryPlan): { candidate: string; edits: number } | null {
+/** 取值器：返回同一建议前缀里的全部合法矫正跨度（±1 长度各一个，用于深抽投票）。 */
+export function extractPrefixCorrections(raw: string, suggestion: string, plan?: QueryPlan): { candidate: string; edits: number }[] {
   const queryPlan = plan ?? buildQueryPlan(raw)
   const main = queryPlan.main
   const mainChars = Array.from(main)
-  if (mainChars.length < 2 || queryPlan.latin) return null
+  if (mainChars.length < 2 || queryPlan.latin) return []
   const chars = Array.from(normalizeQueryWd(suggestion))
-  if (!chars.length) return null
+  if (!chars.length) return []
   const mainDigits = trailingDigits(main)
   const mainLast = main.charAt(main.length - 1)
-  let best: { candidate: string; edits: number; lenDiff: number } | null = null
+  const out: { candidate: string; edits: number }[] = []
   for (const len of [mainChars.length - 1, mainChars.length, mainChars.length + 1]) {
     if (len < 2 || len > CANDIDATE_MAX_LEN || len > chars.length) continue
     const span = chars.slice(0, len).join('')
@@ -142,11 +143,28 @@ export function extractPrefixCorrection(raw: string, suggestion: string, plan?: 
       if (span.charAt(span.length - 1) !== mainLast) continue
       if (NUMERAL_CHAR.test(span.slice(-1))) continue
     }
-    const better =
-      !best ||
-      edits < best.edits ||
-      (edits === best.edits && Math.abs(diff) < Math.abs(best.lenDiff))
-    if (better) best = { candidate: span, edits, lenDiff: diff }
+    out.push({ candidate: span, edits })
+  }
+  return out
+}
+
+/**
+ * 快通道（t=0 立即发流）只取单个最佳跨度：编辑距离优先、其次长度差最小。
+ * 更宽的“多跨度”结果交给门控后的深抽（extractDeepStrong）使用，避免快速通道误报。
+ */
+export function extractPrefixCorrection(raw: string, suggestion: string, plan?: QueryPlan): { candidate: string; edits: number } | null {
+  const queryPlan = plan ?? buildQueryPlan(raw)
+  const main = queryPlan.main
+  const mainLen = charLen(main)
+  const mainLast = main.charAt(main.length - 1)
+  let best: { candidate: string; edits: number; lenDiff: number } | null = null
+  for (const hit of extractPrefixCorrections(raw, suggestion, queryPlan)) {
+    const spanLen = charLen(hit.candidate)
+    // 仅用于 tie-break：上一行已保证 span 是前缀且尾字满足约束（+1 时末字等于原词末字）
+    const diff = spanLen - mainLen
+    if (diff === 1 && hit.candidate.charAt(spanLen - 1) !== mainLast) continue
+    const better = !best || hit.edits < best.edits || (hit.edits === best.edits && Math.abs(diff) < Math.abs(best.lenDiff))
+    if (better) best = { candidate: hit.candidate, edits: hit.edits, lenDiff: diff }
   }
   return best ? { candidate: best.candidate, edits: best.edits } : null
 }
@@ -231,6 +249,100 @@ export function pickSuggestCandidates(raw: string, candidates: string[], plan?: 
   return { strong, titles }
 }
 
+/* ---------------------------------------------------------------- 二跳探测（门控后才启用）
+
+ * 实测（179 条电影错字数据集，真实百度）：
+ *  - 无条件四路探测会让正常片名的「强候选非空」达 50.9%（误发错误候选流）→ 不能默认开；
+ *  - 仅在「首轮无强候选 + 主查询 1000ms 仍零相关」时启用二跳：raw 无强候选的 21/103 条里最多救回 13 条；
+ *  - 增强抽取（分段 + 多建议投票）同样只在二跳路径启用（raw 单路立即发流时实测误报 10.9%）。
+ */
+
+/** 二跳探测后缀：真实百度上 +在线观看 / +电影 能把低俗说→低俗小说 这类正确词带出来 */
+export const DEEP_PROBE_SUFFIXES = ['在线观看', '电影'] as const
+export const DEEP_CANDIDATE_MAX = 2
+const DEEP_SEGMENT_SPLIT =
+  /(?:还是|或者|和|与|哪个|什么意思|是什么|有哪些|怎么|为什么|哪里|在线观看|免费观看|免费看|完整版|高清|演员表|演员|电视剧|电影|剧情|歌曲|主题曲|票房|豆瓣|百度|图片|头像|台词|简介|小说|原著|游戏|观后感|下载|观看|上映|导演|主演|列表|大全|排名|什么时候|多少|全集|解说|预告片|续作)/g
+
+export interface DeepCandidate {
+  wd: string
+  edits: number
+  lenDiff: number
+  votes: number
+  order: number
+}
+
+/**
+ * 二跳探测词：只用归一化主形（避免噪声/繁体带偏联想），全拼 + 后缀模板；纯拉丁/单字不探测。
+ * 需要 pinyin-pro 已就绪（suggest 链会在调用前 ensurePinyin）。
+ */
+export function buildDeepProbeQueries(raw: string, plan?: QueryPlan): string[] {
+  const queryPlan = plan ?? buildQueryPlan(raw)
+  const main = queryPlan.main
+  const mainLen = charLen(main)
+  if (!main || mainLen < 2 || queryPlan.latin) return []
+  const out: string[] = []
+  if (hasCjk(main)) {
+    const pair = pinyinOf(main)
+    if (pair?.full && pair.full !== main && /^[a-z0-9]+$/.test(pair.full)) out.push(pair.full)
+  }
+  for (const suffix of DEEP_PROBE_SUFFIXES) out.push(`${main} ${suffix}`)
+  return [...new Set(out)].filter(query => query && query !== main)
+}
+
+/**
+ * 深抽：整句前缀 + 分段前缀（切掉“还是/演员表/在线观看/电影”等连接词，覆盖中段正确词），
+ * 跨建议、跨探测投票合并；排序 = 编辑距离 → 长度差 → 票数 → 出现顺序。
+ */
+export function extractDeepStrong(raw: string, suggestionLists: string[][], plan?: QueryPlan): DeepCandidate[] {
+  const queryPlan = plan ?? buildQueryPlan(raw)
+  const main = queryPlan.main
+  const mainLen = charLen(main)
+  if (!main || mainLen < 2 || queryPlan.latin) return []
+  const map = new Map<string, DeepCandidate>()
+  let order = 0
+  const addCandidate = (wd: string, edits: number) => {
+    if (!wd || wd === main) return
+    const hit = map.get(wd)
+    if (hit) {
+      hit.votes += 1
+      return
+    }
+    map.set(wd, { wd, edits, lenDiff: charLen(wd) - mainLen, votes: 1, order: order++ })
+  }
+  for (const list of suggestionLists) {
+    for (const rawSuggestion of list) {
+      const text = String(rawSuggestion ?? '').trim()
+      if (!text) continue
+      // 同一条建议只记 1 票（整句前缀与分段前缀命中同一候选不重复计票）
+      const local = new Map<string, number>()
+      const collect = (hits: { candidate: string; edits: number }[]) => {
+        for (const hit of hits) if (!local.has(hit.candidate)) local.set(hit.candidate, hit.edits)
+      }
+      collect(extractPrefixCorrections(raw, text, queryPlan))
+      const segments = text
+        .split(DEEP_SEGMENT_SPLIT)
+        .map(segment => normalizeQueryWd(segment))
+        .filter(Boolean)
+      for (const segment of segments) collect(extractPrefixCorrections(raw, segment, queryPlan))
+      // 截断抑制：同建议里已有“多一字”合法跨度时，其等长前缀（低俗小 vs 低俗小说）多是残词噪声
+      const entries = [...local.entries()]
+      for (const [candidate, edits] of entries) {
+        const isTruncation = charLen(candidate) === mainLen &&
+          entries.some(([other]) => charLen(other) === mainLen + 1 && other.startsWith(candidate))
+        if (!isTruncation) addCandidate(candidate, edits)
+      }
+    }
+  }
+  return [...map.values()].sort(
+    (a, b) => a.edits - b.edits || Math.abs(a.lenDiff) - Math.abs(b.lenDiff) || b.votes - a.votes || a.order - b.order
+  )
+}
+
+/** 二跳最终候选（≤2，按置信度排序） */
+export function pickDeepCorrections(raw: string, suggestionLists: string[][], plan?: QueryPlan): string[] {
+  return extractDeepStrong(raw, suggestionLists, plan).slice(0, DEEP_CANDIDATE_MAX).map(candidate => candidate.wd)
+}
+
 export interface SuggestResult {
   strong: string[]
   titles: string[]
@@ -246,22 +358,26 @@ export interface SuggestChainOptions {
 export interface SuggestChain {
   /** 链式取候选：首个「有建议返回」的引擎即停（过滤后为空也不再打下一家）；全失败静默返回空 */
   suggest(raw: string): Promise<SuggestResult>
+  /** 二跳探测（仅在级联门控命中后调用）：并行发 全拼/在线观看/电影，深抽聚合 → ≤2 候选 */
+  deepSuggest(raw: string): Promise<string[]>
   clear(): void
+}
+
+interface RawSuggestResult {
+  list: string[]
+  engine: string | null
 }
 
 export function createSuggestChain(options: SuggestChainOptions = {}): SuggestChain {
   const engines = options.engines ?? SUGGEST_ENGINES
   const loader = options.loader ?? createJsonpLoader()
   const timeoutMs = options.timeoutMs ?? ENGINE_TIMEOUT_MS
-  // 会话缓存建在工厂闭包里（不落模块级 Map，同词重搜/预取与 Wave2 共用同一次结果）
+  // 会话缓存建在工厂闭包里（不落模块级 Map，同词重搜/预取/二跳共用同一次引擎结果）
   const cache = new Map<string, Promise<SuggestResult>>()
+  const deepCache = new Map<string, Promise<string[]>>()
+  const rawCache = new Map<string, Promise<RawSuggestResult>>()
 
-  const run = async (raw: string): Promise<SuggestResult> => {
-    const plan = buildQueryPlan(raw)
-    if (!plan.main) return { strong: [], titles: [], engine: null }
-    if (plan.latin) await ensurePinyin()
-    // 用归一化主形问联想（去噪/简繁/紧凑后更准）：頭文字D→头文字d、庆余年粤语→庆余年
-    const query = plan.main
+  const fetchRaw = async (query: string): Promise<RawSuggestResult> => {
     for (const engine of engines) {
       try {
         const data = await loader.load<unknown>(engine.buildUrl(query), {
@@ -271,13 +387,46 @@ export function createSuggestChain(options: SuggestChainOptions = {}): SuggestCh
         const picked = engine.pick(data)
         // 引擎成功返回建议即停：即使被闸门全部拒绝，也说明该词在这家没有更好的纠错
         if (!picked.length) continue
-        const selected = pickSuggestCandidates(raw, picked, plan)
-        return { ...selected, engine: engine.id }
+        return { list: picked, engine: engine.id }
       } catch {
         // 该引擎失败/超时/被拦截 → 静默落到下一家
       }
     }
-    return { strong: [], titles: [], engine: null }
+    return { list: [], engine: null }
+  }
+
+  const fetchRawCached = (query: string): Promise<RawSuggestResult> => {
+    let task = rawCache.get(query)
+    if (!task) {
+      task = fetchRaw(query).catch(() => ({ list: [], engine: null }))
+      rawCache.set(query, task)
+    }
+    return task
+  }
+
+  const run = async (raw: string): Promise<SuggestResult> => {
+    const plan = buildQueryPlan(raw)
+    if (!plan.main) return { strong: [], titles: [], engine: null }
+    if (plan.latin) await ensurePinyin()
+    // 用归一化主形问联想（去噪/简繁/紧凑后更准）：頭文字D→头文字d、庆余年粤语→庆余年
+    const result = await fetchRawCached(plan.main)
+    if (!result.list.length) return { strong: [], titles: [], engine: null }
+    const selected = pickSuggestCandidates(raw, result.list, plan)
+    return { ...selected, engine: result.engine }
+  }
+
+  const runDeep = async (raw: string): Promise<string[]> => {
+    const plan = buildQueryPlan(raw)
+    if (!plan.main || charLen(plan.main) < 2 || plan.latin) return []
+    await ensurePinyin()
+    const probes = buildDeepProbeQueries(raw, plan)
+    if (!probes.length) return []
+    const settled = await Promise.allSettled(probes.map(query => fetchRawCached(query)))
+    const lists: string[][] = []
+    for (const result of settled) {
+      if (result.status === 'fulfilled' && result.value.list.length) lists.push(result.value.list)
+    }
+    return pickDeepCorrections(raw, lists, plan)
   }
 
   return {
@@ -291,8 +440,20 @@ export function createSuggestChain(options: SuggestChainOptions = {}): SuggestCh
       }
       return task
     },
+    deepSuggest(raw: string): Promise<string[]> {
+      const key = buildQueryPlan(raw).main
+      if (!key) return Promise.resolve([])
+      let task = deepCache.get(key)
+      if (!task) {
+        task = runDeep(raw).catch(() => [])
+        deepCache.set(key, task)
+      }
+      return task
+    },
     clear() {
       cache.clear()
+      deepCache.clear()
+      rawCache.clear()
     }
   }
 }

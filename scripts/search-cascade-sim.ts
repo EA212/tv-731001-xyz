@@ -16,7 +16,7 @@ import { ensurePinyin, ensureTradConverter, toSimplified } from '../src/lib/sear
 import { createCascade, type CascadeDeps, type CascadeStats, type StreamHandlers } from '../src/lib/search-cascade/cascade'
 import { buildQueryPlan, normalizeQueryWd, parseSeason } from '../src/lib/search-cascade/plan'
 import { judgeBatch } from '../src/lib/search-cascade/relevance'
-import { extractPrefixCorrection, pickSuggestCandidates, pickTitleCandidates } from '../src/lib/search-cascade/suggest'
+import { buildDeepProbeQueries, extractPrefixCorrection, pickDeepCorrections, pickSuggestCandidates, pickTitleCandidates } from '../src/lib/search-cascade/suggest'
 import { parseTmdbCandidates, type TmdbSearchPayload } from '../src/lib/search-cascade/tmdb-parse'
 import { createJsonpLoader } from '../src/lib/search-cascade/jsonp'
 import type { Group, SearchResult } from '../src/lib/types'
@@ -76,7 +76,8 @@ const CATALOG: FakeTitle[] = [
   { title: '毒液', year: '2018', klass: '科幻' },
   { title: '毒液2', year: '2021', klass: '科幻' },
   { title: '毒舌律师', year: '2023', klass: '剧情' },
-  { title: '2012', year: '2009', klass: '灾难' }
+  { title: '2012', year: '2009', klass: '灾难' },
+  { title: '星际穿越', year: '2014', klass: '科幻' }
 ]
 
 /** zuid 式 junk：与任何片名查询都无关的热播/综艺 */
@@ -177,6 +178,10 @@ const ORACLE_FIXTURES: Record<string, TmdbSearchPayload> = {
     ]
   }
 }
+const DEEP_FIXTURES: Record<string, string[][]> = {
+  形际穿越: [['星际穿越', '星际穿越在线观看']],
+  心德勒的名单: [['辛德勒的名单', '辛德勒的名单红衣小女孩']]
+}
 
 /* ------------------------------------------------------------------ 虚拟时钟 */
 
@@ -230,6 +235,7 @@ interface ScenarioResult {
   rawList: SearchResult[]
   suggestCalls: string[]
   oracleCalls: string[]
+  deepCalls: string[]
   doneCount: number
 }
 
@@ -238,6 +244,7 @@ async function runScenario(query: string, options: { abort?: boolean } = {}): Pr
   const requests: string[] = []
   const suggestCalls: string[] = []
   const oracleCalls: string[] = []
+  const deepCalls: string[] = []
   const rawList: SearchResult[] = []
   const hints: (string | null)[] = []
   let stats: CascadeStats | null = null
@@ -254,6 +261,10 @@ async function runScenario(query: string, options: { abort?: boolean } = {}): Pr
     oracle: async raw => {
       oracleCalls.push(raw)
       return parseTmdbCandidates(raw, ORACLE_FIXTURES[raw] ?? ORACLE_FIXTURES[raw.toLowerCase()] ?? null)
+    },
+    deepSuggest: async raw => {
+      deepCalls.push(raw)
+      return pickDeepCorrections(raw, DEEP_FIXTURES[raw] ?? [])
     }
   })
 
@@ -278,7 +289,7 @@ async function runScenario(query: string, options: { abort?: boolean } = {}): Pr
   }
 
   const groups = createRanker().rank(groupResults(rawList), query)
-  return { stats, hints, requests, groups, rawList, suggestCalls, oracleCalls, doneCount }
+  return { stats, hints, requests, groups, rawList, suggestCalls, oracleCalls, deepCalls, doneCount }
 }
 
 function names(groups: Group[], count = 5): string[] {
@@ -361,6 +372,13 @@ async function main() {
     eq('B7g 带“的”原词不被长尾误矫正', pickSuggestCandidates('夏洛特的烦恼', ['夏洛特的烦恼电影完整版', '夏洛特的烦恼演员表']).strong, [])
     eq('B7h 拼音缩写强矫正', pickSuggestCandidates('qyqx', ['千与千寻', '千与千寻电影完整版']).strong, ['千与千寻'])
     check('B7i 前缀跨度拒绝残词', extractPrefixCorrection('庆余年', '庆余年第一季在线观看') === null)
+  }
+  {
+    const probes = buildDeepProbeQueries('心德勒的名单')
+    check('B8 二跳探测词含全拼/在线观看/电影', probes.includes('xindeledemingdan') && probes.includes('心德勒的名单 在线观看') && probes.includes('心德勒的名单 电影'), probes)
+    eq('B8b 二跳深抽（拼音探测救回）', pickDeepCorrections('心德勒的名单', [['辛德勒的名单', '辛德勒的名单红衣小女孩']]), ['辛德勒的名单'])
+    check('B8c 分段深抽覆盖中段正确词', pickDeepCorrections('低俗说', [['低俗说唱歌词', '低俗喜剧的电影', '低俗小说电影讲解视频']]).includes('低俗小说'))
+    eq('B8d 纯拉丁/单字不二跳', [buildDeepProbeQueries('qyqx'), buildDeepProbeQueries('毒')], [[], []])
   }
 
   const tmdbInitD = parseTmdbCandidates('Initial D', ORACLE_FIXTURES['initial d'])
@@ -508,6 +526,21 @@ async function main() {
     const r = await runScenario('zzzzzz')
     eq('G2 纯垃圾拉丁查询收口一次', r.doneCount, 1)
     check('G2 不崩溃且有 hint 记录位', Array.isArray(r.hints))
+  }
+  {
+    const r = await runScenario('形际穿越')
+    check('D1 门控后发起二跳并发出候选', r.requests.includes('星际穿越'), r.requests)
+    eq('D1 置顶《星际穿越》', r.groups[0]?.name, '星际穿越')
+    eq('D1 二跳只发起一次', r.deepCalls.length, 1)
+    check('D1 hint 含二跳候选', r.hints.some(h => (h ?? '').includes('星际穿越')), r.hints)
+  }
+  {
+    const r = await runScenario('变形金钢5')
+    eq('D2 首轮已有强候选不发起二跳', r.deepCalls.length, 0)
+  }
+  {
+    const r = await runScenario('沙丘2')
+    eq('D3 主流饱和不发起二跳', r.deepCalls.length, 0)
   }
   {
     const r = await runScenario('庆余年2', { abort: true })

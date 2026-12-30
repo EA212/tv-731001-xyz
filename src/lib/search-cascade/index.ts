@@ -7,6 +7,7 @@ export {
   WAVE2_MIN_MS,
   WAVE2_CAP_MS,
   WAVE2_WAIT_MS,
+  DEEP_WAIT_MS,
   RELEVANT_MIN,
   SITE_MIN,
   VARIANT_BUDGET,
@@ -29,14 +30,27 @@ export type { BatchVerdict } from './relevance'
 export { createJsonpLoader } from './jsonp'
 export type { JsonpLoadOptions, JsonpLoader } from './jsonp'
 export {
+  buildDeepProbeQueries,
   createSuggestChain,
+  DEEP_CANDIDATE_MAX,
+  DEEP_PROBE_SUFFIXES,
+  extractDeepStrong,
   extractPrefixCorrection,
+  extractPrefixCorrections,
+  pickDeepCorrections,
   pickSuggestCandidates,
   pickTitleCandidates,
   SUGGEST_ENGINES,
   SUGGEST_LONG_TAIL
 } from './suggest'
-export type { SuggestChain, SuggestChainOptions, SuggestEngine, SuggestPick, SuggestResult } from './suggest'
+export type {
+  DeepCandidate,
+  SuggestChain,
+  SuggestChainOptions,
+  SuggestEngine,
+  SuggestPick,
+  SuggestResult
+} from './suggest'
 export { canonicalTitle, parseTmdbCandidates } from './tmdb-parse'
 export type { TmdbKnownFor, TmdbSearchItem, TmdbSearchPayload } from './tmdb-parse'
 export { fetchTmdbCandidates } from './tmdb-oracle'
