@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, Suspense } from 'react'
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, Play, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
+import { Search, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
 import { loadScript } from '../../lib/api'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
 import { seedPoster } from '../../lib/posters/store'
@@ -690,21 +690,22 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       {/* Hero 轮播 */}
       <section className="hero" aria-label="本周推荐">
         {hero ? (
-          <div className="hero-slide" key={hero.title}>
+          <button
+            type="button"
+            className="hero-slide"
+            key={hero.title}
+            onClick={() => openSearch(hero.title)}
+            aria-label={`搜索 ${hero.title}`}
+          >
             <div className="hero-bg" style={{ backgroundImage: `url(${hero.backdrop})` }} />
             <div className="hero-overlay">
               <div className="hero-content">
                 <div className="hero-tag">本周 TOP {(heroIndex % heroList.length) + 1}</div>
                 <h1 className="hero-title">{hero.title}</h1>
                 <p className="hero-desc">{hero.overview}</p>
-                <div className="hero-btns">
-                  <button type="button" className="btn-play" onClick={() => openSearch(hero.title)}>
-                    <Play className="w-5 h-5" /> 播放
-                  </button>
-                </div>
               </div>
             </div>
-          </div>
+          </button>
         ) : <div className="skeleton-hero"><div className="skeleton-hero-content" /></div>}
       </section>
 

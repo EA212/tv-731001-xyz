@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { UIEvent } from 'react'
-import { ArrowLeft, Loader2, Search, X } from 'lucide-react'
+import { Loader2, Search, X } from 'lucide-react'
 import { ResultCard } from '../Cards'
 import { CardLayoutToggle } from '../ui/CardLayoutToggle'
 import { setCardLayout, useCardLayout, usePreferences } from '../../lib/prefs'
@@ -83,12 +83,24 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
-  // 输入框内容与当前结果一致 = 已经搜过，圆按钮变成「清除」；改了内容就恢复放大镜。
-  const canClear = !!query && keyword.trim() === query.trim()
+  // 红色圆按钮三种形态：
+  // 输入框为空 → 打叉退出搜索层（顶栏不再单设返回箭头）；
+  // 输入框内容与当前结果一致 = 已经搜过 → 打叉清空关键词（留在搜索层）；
+  // 输入了新内容 → 放大镜提交搜索。
+  const trimmedKeyword = keyword.trim()
+  const mode: 'close' | 'clear' | 'search' =
+    !trimmedKeyword ? 'close' : query && trimmedKeyword === query.trim() ? 'clear' : 'search'
+  const actionLabel = mode === 'close' ? '关闭搜索' : mode === 'clear' ? '清除搜索' : '搜索'
 
   const submit = () => {
     const kw = keyword.trim()
     if (kw) onSubmit(kw)
+  }
+
+  const onAction = () => {
+    if (mode === 'close') onClose()
+    else if (mode === 'clear') { setKeyword(''); onClear() }
+    else submit()
   }
 
   return (
@@ -105,8 +117,15 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
     >
       <div className={`${s.sticky}${scrolled ? ' glass-bar' : ''}`}>
         <div className={s.bar}>
-          <button type="button" className="nav-icon-btn" aria-label="关闭搜索" title="关闭搜索" onClick={onClose}>
-            <ArrowLeft className="w-5 h-5" />
+          <button
+            type="button"
+            className="search-btn"
+            aria-label={actionLabel}
+            title={actionLabel}
+            data-mode={mode}
+            onClick={onAction}
+          >
+            {mode === 'search' ? <Search className="w-5 h-5" /> : <X className="w-5 h-5" />}
           </button>
           <input
             ref={inputRef}
@@ -121,16 +140,6 @@ export function SearchOverlay({ open, query, onClose, onSubmit, onClear, onOpenD
             className="search-input"
             placeholder="请输入你要查询的内容"
           />
-          <button
-            type="button"
-            className="search-btn"
-            aria-label={canClear ? '清除搜索' : '搜索'}
-            title={canClear ? '清除搜索' : '搜索'}
-            data-mode={canClear ? 'clear' : 'search'}
-            onClick={canClear ? () => { setKeyword(''); onClear() } : submit}
-          >
-            {canClear ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
-          </button>
         </div>
       </div>
 
