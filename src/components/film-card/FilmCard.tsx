@@ -155,6 +155,33 @@ export const FilmCard = memo(function FilmCard({
     return () => ro.disconnect()
   }, [meta, landscape])
 
+  // 片名超出卡片宽度时同样交给内层轨道无缝循环滚动（单行裁切，不越出卡片）；竖版外层是 span、横版外层是按钮
+  const titleRef = useRef<HTMLSpanElement>(null)
+  const titleHitRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const el: HTMLElement | null = landscape ? titleHitRef.current : titleRef.current
+    const track = el?.firstElementChild as HTMLElement | null
+    const part = track?.firstElementChild as HTMLElement | null
+    if (!el || !track || !part) return
+    const GAP = 24
+    const fit = () => {
+      const textWidth = part.getBoundingClientRect().width
+      if (textWidth <= el.clientWidth + 1) {
+        el.dataset.scroll = ''
+        return
+      }
+      const span = textWidth + GAP
+      el.dataset.scroll = '1'
+      el.style.setProperty('--title-shift', `-${span}px`)
+      el.style.setProperty('--title-dur', `${(span / 28).toFixed(1)}s`)
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    ro.observe(part)
+    return () => ro.disconnect()
+  }, [title, landscape])
+
   if (loading) {
     return (
       <div className={rootClassName} aria-hidden>
@@ -246,7 +273,12 @@ export const FilmCard = memo(function FilmCard({
                 </span>
               </span>
             )}
-            <span className={`${s.title} text-clamp-2`}>{title}</span>
+            <span ref={titleRef} className={s.title}>
+              <span className={s.titleTrack}>
+                <span className={s.titlePart}>{title}</span>
+                <span className={`${s.titlePart} ${s.titleDup}`} aria-hidden="true">{title}</span>
+              </span>
+            </span>
           </div>
         </button>
         {zoomButton}
@@ -271,10 +303,14 @@ export const FilmCard = memo(function FilmCard({
             <div className={s.titleRow}>
               <button
                 type="button"
-                className={`${s.title} ${s.titleLandscape} ${s.titleHit} text-clamp-2`}
+                ref={titleHitRef}
+                className={`${s.title} ${s.titleLandscape} ${s.titleHit}`}
                 onClick={onSelect}
               >
-                {title}
+                <span className={s.titleTrack}>
+                  <span className={s.titlePart}>{title}</span>
+                  <span className={`${s.titlePart} ${s.titleDup}`} aria-hidden="true">{title}</span>
+                </span>
               </button>
               {favoriteContext && (
                 <span className={s.favInline}>

@@ -116,11 +116,27 @@
 /* ======== Body 正文区 ======== */
 .body { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin-top: 8px; overflow: hidden; }
 
-/* 片名（必显） */
+/* 片名（必显）：单行显示；超出卡片宽度时由内层轨道无缝循环滚动，外层固定裁切不越界。
+   动画只作用于内层 .titleTrack，外层自身不动，避免 iOS 15 Safari 上 transform 溢出到隔壁卡片 */
 .title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.titleTrack { display: flex; gap: 24px; width: max-content; }
+.titlePart { flex: 0 0 auto; }
+.titleDup { display: none; }
+/* 与 .meta 同一套兜底：iOS 15 Safari 对 overflow:hidden 裁切合成层子元素不可靠，clip-path 保证标题不越出卡片 */
+.title[data-scroll='1'] { clip-path: inset(0); }
+.title[data-scroll='1'] .titleTrack { animation: title-marquee var(--title-dur, 6s) linear infinite; }
+.title[data-scroll='1'] .titleDup { display: block; }
+@keyframes title-marquee {
+  to { transform: translateX(var(--title-shift, 0px)); }
 }
 
 /* meta 行（年份 · 地区 · 源数，位于片名上方）：超出卡片宽度时由内层轨道无缝循环滚动，外层固定裁切不越界。
@@ -197,6 +213,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 4px;
@@ -269,4 +286,6 @@
   .hit:hover, .hitLandscape:hover { transform: none; }
   .meta[data-scroll='1'] .metaTrack { animation: none; }
   .meta[data-scroll='1'] .metaDup { display: none; }
+  .title[data-scroll='1'] .titleTrack { animation: none; }
+  .title[data-scroll='1'] .titleDup { display: none; }
 }
