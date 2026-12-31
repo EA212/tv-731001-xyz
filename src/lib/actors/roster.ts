@@ -2,8 +2,12 @@
  * 机佬演员花名册（Layer 0 · 纯数据）：把 core + names 列式数组整理成可筛选 / 可排序的视图，
  * 以及按需派生的别名搜索索引（不落盘，运行时由 names + aliases 构建）。
  */
-import type { CoreColumns, CoreMeta } from './decode'
-import { deptGroupOf, normTerm, type DeptGroup } from './format'
+import type { ActorAdult, ActorAge, ActorGender, ActorHeat, ActorSort, SortDir } from './query'
+import type { CoreColumns, CoreMeta, CoreState } from './decode'
+import { countryLabel, deptGroupOf, normTerm, type DeptGroup } from './format'
+import { adultMatches, ageMatches, heatMatches } from './options'
+
+export type { ActorSort, SortDir } from './query'
 
 /** 行号 → 展示用轻量对象（只对当前页 / 当前可见项构造）。 */
 export interface ActorItem {
@@ -32,8 +36,6 @@ export interface CountryStat {
   count: number
 }
 
-export type ActorSort = 'heat' | 'name' | 'year'
-
 export interface ActorRoster {
   meta: CoreMeta
   n: number
@@ -50,18 +52,17 @@ export interface ActorRoster {
   pobIndex: Uint32Array
   countryIdx: Uint8Array
   akaCount: Uint16Array
-  /** 行号按热度排序（popTier 降序，同档保持 person_id 升序）——热度榜与默认名册顺序。 */
+  /** 行号按热度降序（popTier 降序，同档保持 person_id 升序）——默认名册顺序。 */
   heat: Int32Array
   deptCounts: Record<Exclude<DeptGroup, ''> | 'all', number>
   countryCounts: Int32Array
   topCountries: CountryStat[]
-  /** 排序数组惰性缓存（首次切到「姓名 / 出生年份」才计算）。 */
-  byName: Int32Array | null
-  byYear: Int32Array | null
+  /** 排序数组惰性缓存：键为 `${sort}:${dir}`，首次切到该排序 / 方向才计算（heat:desc 直接复用 heat）。 */
+  orders: Partial<Record<string, Int32Array>>
 }
 
 export function buildRoster(core: CoreColumns, names: string[]): ActorRoster {
-  const { meta, ids, popTier, state, states } = { ...core, states: core.meta.states }
+  const { meta, popTier, state, states } = { ...core, states: core.meta.states }
   const n = core.meta.n
   const countries = meta.countries
   const countryIdx = new Uint8Array(n)
@@ -102,7 +103,7 @@ export function buildRoster(core: CoreColumns, names: string[]): ActorRoster {
   return {
     meta,
     n,
-    ids,
+    ids: core.ids,
     names,
     state: core.state,
     popTier,
@@ -119,9 +120,13 @@ export function buildRoster(core: CoreColumns, names: string[]): ActorRoster {
     deptCounts,
     countryCounts,
     topCountries,
-    byName: null,
-    byYear: null
+    orders: { 'heat:desc': heat }
   }
+}
+
+/** 一行的性别枚举名（core 里存的是 meta.genderNames 的下标）。 */
+function genderOf(roster: ActorRoster, st: CoreState): string {
+  return roster.meta.genderNames[st.gender] ?? 'not_specified'
 }
 
 /** 取一行的展示对象。 */
@@ -131,7 +136,7 @@ export function actorAt(roster: ActorRoster, row: number): ActorItem {
     row,
     id: roster.ids[row],
     name: roster.names[row] ?? '',
-    gender: st.gender,
+    gender: genderOf(roster, st),
     dept: st.dept,
     adult: !!st.adult,
     tier: roster.popTier[row],
@@ -161,41 +166,102 @@ export function rowOfId(roster: ActorRoster, id: number): number {
   return -1
 }
 
-/** 国家代码（URL 的 ac，如 USA / Japan）→ 国家下标；未知返回 0。 */
+/** 国家代码（URL 的 ac / ax，如 USA / Japan）→ 国家下标；未知返回 0。 */
 export function countryIdxOfCode(roster: ActorRoster, code: string): number {
   if (!code) return 0
   return roster.meta.countries.indexOf(code)
 }
 
-/* ---------------------------------------------------------------- 排序数组（惰性） */
+/* ---------------------------------------------------------------- 出生地筛选项 */
+
+/** 常驻的华语常用地区：人数不在前列也固定露在筛选栏首屏里，不必展开「更多」。 */
+const PLACE_PINNED = ['Hong Kong', 'Taiwan'] as const
+/** 首屏露出的出生地数量（前 23 个按人数 + 常驻地区）。 */
+export const PLACE_VISIBLE = 25
+
+export interface PlaceOption {
+  value: string
+  label: string
+}
+
+/**
+ * 出生地选项：人数前 23 的地区 + 常驻的香港 / 台湾排在最前（首屏可见），其余按人数接在后面供「更多」展开。
+ * 返回完整清单，前 PLACE_VISIBLE 项即首屏可见项。
+ */
+export function placeOptionsOf(roster: ActorRoster): PlaceOption[] {
+  const pinned: PlaceOption[] = []
+  for (const code of PLACE_PINNED) {
+    const idx = countryIdxOfCode(roster, code)
+    if (idx > 0 && roster.countryCounts[idx] > 0) pinned.push({ value: code, label: countryLabel(code) })
+  }
+  const pinnedSet: readonly string[] = PLACE_PINNED
+  const rest = roster.topCountries
+    .filter(stat => !pinnedSet.includes(stat.code))
+    .map(stat => ({ value: stat.code, label: countryLabel(stat.code) || stat.code }))
+  const head = rest.slice(0, Math.max(0, PLACE_VISIBLE - pinned.length))
+  return [...head, ...pinned, ...rest.slice(head.length)]
+}
+
+/* ---------------------------------------------------------------- 排序 */
 
 const collator = new Intl.Collator('zh-Hans-CN', { sensitivity: 'base', numeric: true })
 
-export function nameOrder(roster: ActorRoster): Int32Array {
-  if (roster.byName) return roster.byName
+/** 两个行的排序比较：热度（分档） / 姓名（中文按拼音、拉丁按字母） / 出生年（无年份恒沉底）。 */
+function comparatorOf(roster: ActorRoster, sort: ActorSort, dir: SortDir): (a: number, b: number) => number {
+  if (sort === 'heat') {
+    return dir === 'asc'
+      ? (a, b) => roster.popTier[a] - roster.popTier[b] || a - b
+      : (a, b) => roster.popTier[b] - roster.popTier[a] || a - b
+  }
+  if (sort === 'name') {
+    return (a, b) => {
+      const cmp = collator.compare(roster.names[a] ?? '', roster.names[b] ?? '')
+      return (dir === 'asc' ? cmp : -cmp) || a - b
+    }
+  }
+  return (a, b) => {
+    const ya = roster.bdYear[a]
+    const yb = roster.bdYear[b]
+    if (!ya || !yb) {
+      // 生日未收录的人不参与年份排序：无论升序降序都沉底
+      if (ya !== yb) return ya ? -1 : 1
+      return roster.popTier[b] - roster.popTier[a] || a - b
+    }
+    return (dir === 'asc' ? ya - yb : yb - ya) || roster.popTier[b] - roster.popTier[a] || a - b
+  }
+}
+
+/** 某种排序 + 方向下的行号序列，惰性计算并缓存。 */
+export function orderOf(roster: ActorRoster, sort: ActorSort, dir: SortDir): Int32Array {
+  const key = `${sort}:${dir}`
+  const cached = roster.orders[key]
+  if (cached) return cached
   const order = Int32Array.from({ length: roster.n }, (_, i) => i)
-  order.sort((a, b) => collator.compare(roster.names[a] ?? '', roster.names[b] ?? '') || a - b)
-  roster.byName = order
+  order.sort(comparatorOf(roster, sort, dir))
+  roster.orders[key] = order
   return order
 }
 
-export function yearOrder(roster: ActorRoster): Int32Array {
-  if (roster.byYear) return roster.byYear
-  const order = Int32Array.from({ length: roster.n }, (_, i) => i)
-  order.sort(
-    (a, b) =>
-      roster.bdYear[b] - roster.bdYear[a] ||
-      roster.popTier[b] - roster.popTier[a] ||
-      a - b
-  )
-  roster.byYear = order
-  return order
-}
+/* ---------------------------------------------------------------- 年龄 */
 
-export function orderOf(roster: ActorRoster, sort: ActorSort): Int32Array {
-  if (sort === 'name') return nameOrder(roster)
-  if (sort === 'year') return yearOrder(roster)
-  return roster.heat
+/**
+ * 年龄（用于年龄段筛选）：在世按今天算周岁；已故按享年（忌年 − 生年，生日未到再减一）。
+ * 生日未收录返回 -1（不命中任何年龄段）。
+ */
+export function actorAge(roster: ActorRoster, row: number, today: Date): number {
+  const by = roster.bdYear[row]
+  if (!by) return -1
+  const dy = roster.ddYear[row]
+  if (dy) {
+    const dm = roster.ddMonth[row]
+    const dd = roster.ddDay[row]
+    const before = dm < roster.bdMonth[row] || (dm === roster.bdMonth[row] && dd < roster.bdDay[row])
+    return dy - by - (before ? 1 : 0)
+  }
+  const tm = today.getMonth() + 1
+  const td = today.getDate()
+  const before = tm < roster.bdMonth[row] || (tm === roster.bdMonth[row] && td < roster.bdDay[row])
+  return today.getFullYear() - by - (before ? 1 : 0)
 }
 
 /* ---------------------------------------------------------------- 别名索引（首次搜索时构建） */
@@ -285,34 +351,83 @@ export function searchActorRows(roster: ActorRoster, index: AliasIndex, rawQuery
 
 export interface RosterFilter {
   dept: DeptGroup
-  countryIdx: number
+  adult: ActorAdult
+  heat: ActorHeat
+  age: ActorAge
+  gender: ActorGender
+  /** 出生地「含」：country 英文名列表，多个取并集；空 = 不限 */
+  include: readonly string[]
+  /** 出生地「剔除」：country 英文名列表 */
+  exclude: readonly string[]
   q: string
   index: AliasIndex | null
   sort: ActorSort
+  dir: SortDir
 }
 
-/** 按当前条件产出有序行号列表（名字/别名检索命中集合 ∩ 职业 ∩ 地区，保持排序）。 */
-export function filterActorRows(roster: ActorRoster, filter: RosterFilter): Int32Array {
+function countryMask(roster: ActorRoster, codes: readonly string[]): Uint8Array {
+  const mask = new Uint8Array(roster.meta.countries.length)
+  for (const code of codes) {
+    const idx = roster.meta.countries.indexOf(code)
+    if (idx > 0) mask[idx] = 1
+  }
+  return mask
+}
+
+/**
+ * 按当前条件产出有序行号列表：
+ * - 各维度之间取交集；出生地「含」内部取并集（点美国、再点香港 = 美国 ∪ 香港），「剔」把该地区排除；
+ * - 姓名 / 别名检索先定命中集合，再按所选排序项与方向排；
+ * - 未选任何维度且无检索时直接返回排序数组本身（零拷贝）。
+ */
+export function filterActorRows(roster: ActorRoster, filter: RosterFilter, today: Date = new Date()): Int32Array {
+  const included = countryMask(roster, filter.include)
+  const excluded = countryMask(roster, filter.exclude)
+  const hasInclude = filter.include.length > 0
+  const hasPlace = hasInclude || filter.exclude.length > 0
+  const narrowed = !!(
+    filter.dept ||
+    filter.adult ||
+    filter.heat ||
+    filter.age ||
+    filter.gender ||
+    hasPlace
+  )
+
+  const matchesRow = (row: number): boolean => {
+    const st = roster.meta.states[roster.state[row]]
+    if (filter.dept && deptGroupOf(st.dept) !== filter.dept) return false
+    if (!adultMatches(!!st.adult, filter.adult)) return false
+    if (filter.gender && genderOf(roster, st) !== filter.gender) return false
+    if (!heatMatches(roster.popTier[row], filter.heat)) return false
+    if (filter.age && !ageMatches(actorAge(roster, row, today), filter.age)) return false
+    if (hasPlace) {
+      const c = roster.countryIdx[row]
+      if (c && excluded[c]) return false
+      if (hasInclude && (!c || !included[c])) return false
+    }
+    return true
+  }
+
   const query = filter.q.trim()
   if (query) {
     if (!filter.index) return new Int32Array(0)
     const hits = searchActorRows(roster, filter.index, query, 400)
-    if (!filter.dept && !filter.countryIdx) return hits
-    return hits.filter(row => matches(roster, row, filter.dept, filter.countryIdx))
+    const kept = narrowed ? hits.filter(matchesRow) : hits
+    if (kept.length <= 1) return kept
+    // 检索命中同样服从排序按钮（默认热度降序）；先拷一份再排，不动检索的原数组
+    const sorted = kept.slice()
+    sorted.sort(comparatorOf(roster, filter.sort, filter.dir))
+    return sorted
   }
-  const order = orderOf(roster, filter.sort)
-  if (!filter.dept && !filter.countryIdx) return order
+
+  const order = orderOf(roster, filter.sort, filter.dir)
+  if (!narrowed) return order
   const out = new Int32Array(roster.n)
   let k = 0
   for (let i = 0; i < order.length; i++) {
     const row = order[i]
-    if (matches(roster, row, filter.dept, filter.countryIdx)) out[k++] = row
+    if (matchesRow(row)) out[k++] = row
   }
   return out.subarray(0, k)
-}
-
-function matches(roster: ActorRoster, row: number, dept: DeptGroup, countryIdx: number): boolean {
-  if (dept && deptGroupOf(roster.meta.states[roster.state[row]].dept) !== dept) return false
-  if (countryIdx && roster.countryIdx[row] !== countryIdx) return false
-  return true
 }

@@ -735,6 +735,14 @@ input { font: inherit; }
   transition: opacity 0.2s;
 }
 .segmented button[aria-pressed="true"] .segmented-check { opacity: 1; }
+/* 三态多选（筛选）：打勾 = 选中（aria-pressed），打叉 = 剔除（data-state="exclude"，警示色 + 文字划去） */
+.segmented button[data-state="exclude"] {
+  background: rgba(229, 160, 13, 0.1);
+  color: var(--text-dim);
+}
+.segmented button[data-state="exclude"] .segmented-check { opacity: 1; color: var(--warning); }
+.segmented-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segmented button[data-state="exclude"] .segmented-label { text-decoration: line-through; opacity: 0.75; }
 /* 奇数个选项时，最后一项独占整行，不留空洞 */
 .segmented-toggles button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 

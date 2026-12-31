@@ -110,7 +110,8 @@ export function splitLines(bytes: Uint8Array): string[] {
 /* ---------------------------------------------------------------- core.br */
 
 export interface CoreState {
-  gender: string
+  /** meta.genderNames 的下标（0 未标注 / 1 男 / 2 女 / 3 非二元） */
+  gender: number
   dept: string
   adult: number
 }

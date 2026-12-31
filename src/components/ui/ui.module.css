@@ -1,23 +1,6 @@
 /* Layer 2 · 骨架样式（场景无关，只消费 Layer 1 的 globals.css token / utility）。
    红线：本文件不出现任何场景专属类名（机佬片库 / 机佬影展 / 机佬演员）；
-   片库与演员共用的筛选工具栏、集合网格、状态块、字像、浮层、胶囊、区段标题都沉在这里。 */
-
-/* ---------------------------------------------------------------- 区段标题（红竖条 + 标题 + 右侧说明 / 操作） */
-.block { margin-top: 24px; }
-.blockHead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.blockTitle { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.02em; }
-.blockTitle::before {
-  content: '';
-  display: inline-block;
-  width: 3px;
-  height: 13px;
-  margin-right: 8px;
-  border-radius: 2px;
-  background: var(--accent);
-  vertical-align: -1px;
-}
-.blockSub { margin-left: auto; font-size: 11px; color: var(--text-dim); white-space: nowrap; }
-.blockAction { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; }
+   片库与演员共用的筛选工具栏、三态选项网格、排序按钮、海报框、集合网格、状态块、字像、浮层、胶囊都沉在这里。 */
 
 /* ---------------------------------------------------------------- 胶囊标签 */
 .pill {
@@ -192,6 +175,101 @@
 }
 .filterBody::-webkit-scrollbar { width: 4px; }
 .filterBody::-webkit-scrollbar-thumb { border-radius: 999px; background: rgb(var(--border-rgb) / 8%); }
+/* 摘要行右侧的操作区（排序按钮 + 布局切换并排，不额外占行） */
+.filterActions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+/* ---------------------------------------------------------------- 筛选维度扩展：三态多选（不选 → 含 → 剔）
+   复用 Layer 1 的 .segmented / .segmented-check：打勾走 aria-pressed，打叉走 data-state="exclude" */
+.pickField { display: grid; gap: 6px; }
+.filterHint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  opacity: 0.8;
+}
+.pickGrid button[type='button'] {
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+.filterMore {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px;
+  font-size: 12px;
+  color: var(--text-dim);
+  transition: color 0.18s;
+}
+.filterMore:hover { color: var(--text); }
+.filterMore:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.filterMore svg { width: 14px; height: 14px; transition: transform 0.2s; }
+.filterMore[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* ---------------------------------------------------------------- 排序图标按钮（排序项 + 顺序 / 倒序双箭头）
+   一个排序项一枚胶囊按钮：未激活只出图标，激活后图标染主题色并带出方向箭头，
+   再点一次在升序 / 降序之间切换（箭头样式与相似推荐的排序选项同一份）。 */
+.sortGroup { display: inline-flex; align-items: center; gap: 4px; }
+.sortBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  transition: color 0.18s, border-color 0.18s, background-color 0.18s;
+}
+.sortBtn:hover { color: var(--text); border-color: rgb(var(--accent-rgb) / 55%); }
+.sortBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sortBtn[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: rgb(var(--accent-rgb) / 55%);
+  background: rgb(var(--accent-rgb) / 10%);
+}
+.sortGlyph { display: inline-flex; flex-shrink: 0; }
+.sortGlyph svg { width: 15px; height: 15px; }
+.sortArrows { display: inline-flex; flex-direction: column; gap: 1px; line-height: 0; }
+.sortArrows svg { display: block; width: 10px; height: 10px; }
+.arrowActive { color: var(--accent); }
+.arrowIdle { color: var(--text-dim); opacity: 0.6; }
+
+/* ---------------------------------------------------------------- 海报框（片库影片卡 / 演员照片框共用）
+   2:3 竖版画框：圆角、描边、底色；内容（海报 / 照片 / 字像）铺满裁切。
+   下方可选的专属信息条（posterNote）与画框同一圆角外框。 */
+.posterFrame {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.posterMedia {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+}
+.posterFrame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.posterNote {
+  display: block;
+  padding: 5px 8px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* ---------------------------------------------------------------- 集合网格与页尾状态（片库 / 演员名册共用） */
 .grid {

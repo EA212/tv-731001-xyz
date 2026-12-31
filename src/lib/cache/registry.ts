@@ -5,7 +5,7 @@
  * 不允许在业务文件里自建缓存——审计脚本按这张表核对，绕过即构建失败。
  */
 import { createResource, type Provider } from './resource'
-import { getJson, getJsonWithPolicy, getText } from './http'
+import { HttpError, getJson, getJsonWithPolicy, getText } from './http'
 import {
   cleanPosterName,
   normalizeLibraryKey,
@@ -23,6 +23,7 @@ import type { VodLookupResult } from '../vod-lookup'
 import type { FilmDetail } from '../film-detail'
 import type { SimilarResult } from '../film-similar'
 import type { LibraryPage, LibraryPages } from '../library'
+import { parseActorPerson, type ActorPerson, type TmdbPersonPayload } from '../actors/person'
 import type { StaticData } from '../types'
 import { parseClickSummaryKey, type ClickSummary } from '../click-stats'
 import type {
@@ -93,6 +94,28 @@ const tmdbPosterProvider: Provider<string> = {
     const results = data.results ?? []
     const found = results.find(item => item.poster_path) ?? results[0]
     return found?.poster_path ? `${TMDB_IMG_URL}${found.poster_path}` : null
+  }
+}
+
+/**
+ * 演员照片 / 档案（TMDB /person/{id}，zh-CN）：键为 person_id。
+ * 静态数据包只有 ID 与文字列，照片与最新资料按 ID 走同一条 TMDB 通道现取；
+ * 上游 404 视为「确无此人」交给负缓存，其余故障按错误抛出让界面回退静态备份（不写负缓存）。
+ */
+const actorPersonProvider: Provider<ActorPerson> = {
+  id: 'tmdb',
+  load: async key => {
+    const id = Number.parseInt(key, 10)
+    if (!Number.isFinite(id) || id <= 0) return null
+    try {
+      const data = await tmdbLimit(() =>
+        getJson<TmdbPersonPayload>(buildTmdbUrl(`/person/${id}`, { language: 'zh-CN' }), { timeout: 8000 })
+      )
+      return parseActorPerson(data)
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) return null
+      throw error
+    }
   }
 }
 
@@ -426,5 +449,15 @@ export const RESOURCES = {
     scope: ['memory', 'idb'],
     normalize: normalizeName,
     providers: [imdbTopProvider]
+  }),
+  /** 机佬演员：按 person_id 取 TMDB 影人档案与头像；静态数据包只作首屏与备份。 */
+  actorPerson: createResource<ActorPerson>({
+    name: 'actor.person',
+    version: 1,
+    retention: 'warm',
+    scope: ['memory', 'idb'],
+    negative: true,
+    normalize: normalizeName,
+    providers: [actorPersonProvider]
   })
 } as const

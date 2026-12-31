@@ -6,7 +6,10 @@
  * 每个文件只取一次（loader 模块级缓存），失败自动复位可重试。
  */
 import { useCallback, useEffect, useState } from 'react'
+import { RESOURCES, type CacheResult } from '../cache'
+import { useResource } from '../use-resource'
 import type { DetailData } from './decode'
+import type { ActorPerson } from './person'
 import {
   actorRosterGeneratedAt,
   loadActorAliasIndex,
@@ -87,6 +90,14 @@ export function useAliasIndex(roster: ActorRoster | null, want: boolean): AliasS
   }, [want, ensure])
 
   return { ...state, ensure }
+}
+
+/**
+ * 按 person_id 取 TMDB 影人档案（头像 / 姓名 / 生卒 / 出生地 / 简介…）。
+ * enabled=false 时不发请求（卡片进入视口才置 true）；命中缓存同步返回，失败时 data 为 null，界面回退静态备份。
+ */
+export function useActorPerson(id: number, enabled: boolean): CacheResult<ActorPerson> {
+  return useResource(RESOURCES.actorPerson, String(id), enabled && id > 0)
 }
 
 export interface ActorDetailState {

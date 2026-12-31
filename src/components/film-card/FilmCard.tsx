@@ -5,6 +5,7 @@ import { Star } from 'lucide-react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { ZoomButton } from '../media/ZoomButton'
 import { FavoriteButton } from '../FavoriteButton'
+import { PosterFrame } from '../ui/PosterFrame'
 import { DEFAULT_CARD_SCENE_SETTINGS, type CardSceneSettings } from '../../lib/card-elements'
 import type { WatchContext } from '../../lib/watch-history'
 import s from './film-card.module.css'
@@ -186,11 +187,9 @@ export const FilmCard = memo(function FilmCard({
     return (
       <div className={rootClassName} aria-hidden>
         <div className={landscape ? s.hitLandscape : s.hit}>
-          <div className={s.poster}>
-            <div className={s.posterMedia}>
-              <span className={s.skPoster} />
-            </div>
-          </div>
+          <PosterFrame className={s.posterCol}>
+            <span className={s.skPoster} />
+          </PosterFrame>
           <Body landscape={landscape}>
             <span className={`${s.skLine} ${s.skShort}`} />
             <span className={s.skLine} />
@@ -229,31 +228,29 @@ export const FilmCard = memo(function FilmCard({
 
   // 海报节点：竖版 / 横屏共用同一份结构与角标（评分、源数、备注都留在海报图片上，不落到附加条上）。
   // 下方可选的专属信息条（posterNote）与海报同一圆角外框，整体比常规海报多出这一截。
+  // 海报框本体复用 Layer 2（PosterFrame：圆角描边 2:3 画框），这里只往框里放海报与角标
   const posterNode = (
-    <div className={s.poster}>
-      <div className={s.posterMedia}>
-        {poster}
+    <PosterFrame className={s.posterCol} note={hasPosterNote ? posterNote : undefined}>
+      {poster}
 
-        {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) ? (
-          <div className={s.badgeStack}>
-            {settings.showScore && hasScore && (
-              <span className={s.badgeRating}>
-                <Star aria-hidden />
-                {score!.toFixed(1)}
-              </span>
-            )}
-            {settings.showSourcesOnPoster && hasSources && (
-              <span className={s.badgeSources}>{sourceCount} 源</span>
-            )}
-          </div>
-        ) : null}
+      {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) ? (
+        <div className={s.badgeStack}>
+          {settings.showScore && hasScore && (
+            <span className={s.badgeRating}>
+              <Star aria-hidden />
+              {score!.toFixed(1)}
+            </span>
+          )}
+          {settings.showSourcesOnPoster && hasSources && (
+            <span className={s.badgeSources}>{sourceCount} 源</span>
+          )}
+        </div>
+      ) : null}
 
-        {settings.showRemarks && hasRemarks && (
-          <span className={s.remarks}>{remarks}</span>
-        )}
-      </div>
-      {hasPosterNote && <span className={s.posterNote}>{posterNote}</span>}
-    </div>
+      {settings.showRemarks && hasRemarks && (
+        <span className={s.remarks}>{remarks}</span>
+      )}
+    </PosterFrame>
   )
 
   const zoomButton = settings.showZoom && zoomSrc && onZoom ? <ZoomButton onClick={onZoom} /> : null

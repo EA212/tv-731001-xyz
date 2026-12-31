@@ -1,99 +1,137 @@
 'use client'
 
 /**
- * 名册筛选工具栏（机佬演员 · Layer 3）：结构与片库筛选条完全同款——
- * 吸顶一行摘要（当前条件 + 结果数 + 布局切换），点开是分段网格（职业 / 排序）。
- * 样式全部来自 Layer 2（ui.module.css 的 filters / filterRow / …），不重复造一套。
+ * 演员名册筛选工具栏（机佬演员 · Layer 3）：外壳、交互、样式全部来自 Layer 2 筛选框架（ui/FilterBar）——
+ * 与片库筛选条同一只吸顶栏：摘要行（当前条件 + 结果数 + 排序按钮 + 布局切换）+ 展开后的维度网格。
+ * 这里只声明演员的维度配置：是否成人 / 热度 / 年龄段 / 性别 / 职业 / 出生地（三态多选：不选 → 含 → 剔）。
  */
-import { useId, useState } from 'react'
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { useMemo } from 'react'
+import { ArrowDownAZ, CalendarDays, Flame } from 'lucide-react'
 import type { CardLayout } from '../../lib/card-layout'
-import type { ActorDept } from '../../lib/actors/query'
-import type { ActorSort } from '../../lib/actors/roster'
+import type { ActorQuery, ActorSort } from '../../lib/actors/query'
+import { ACTOR_SORT_DEFAULT_DIR } from '../../lib/actors/query'
+import { countryLabel } from '../../lib/actors/format'
+import { placeOptionsOf, PLACE_VISIBLE, type ActorRoster } from '../../lib/actors/roster'
+import {
+  ADULT_OPTIONS,
+  AGE_OPTIONS,
+  DEPT_OPTIONS,
+  GENDER_OPTIONS,
+  HEAT_OPTIONS,
+  actorSummary
+} from '../../lib/actors/options'
 import { CardLayoutToggle } from '../ui/CardLayoutToggle'
-import { SegmentedControl } from '../ui/SegmentedControl'
-import ui from '../ui/ui.module.css'
+import { FilterBar, FilterChoice, FilterTriState } from '../ui/FilterBar'
+import { SortButtons, type SortChoice } from '../ui/SortButtons'
 
+/** 与片库筛选一致：每行三个，手机上拇指可点。 */
 const COLUMNS = 3
 
-const DEPT_OPTIONS: { value: ActorDept; label: string }[] = [
-  { value: '', label: '全部影人' },
-  { value: 'acting', label: '演员' },
-  { value: 'directing', label: '导演' },
-  { value: 'writing', label: '编剧' },
-  { value: 'crew', label: '幕后' }
+/** 排序图标按钮：顺序固定在布局切换（打横 / 打竖）左边；默认按热度，再点当前项切升序 / 降序。 */
+const SORT_CHOICES: readonly SortChoice<ActorSort>[] = [
+  { value: 'heat', label: '按热度', icon: <Flame aria-hidden /> },
+  { value: 'name', label: '按姓名 A–Z', icon: <ArrowDownAZ aria-hidden /> },
+  { value: 'year', label: '按出生年', icon: <CalendarDays aria-hidden /> }
 ]
 
-const SORT_OPTIONS: { value: ActorSort; label: string }[] = [
-  { value: 'heat', label: '按热度' },
-  { value: 'name', label: '按姓名' },
-  { value: 'year', label: '按出生年' }
-]
+interface Props {
+  query: ActorQuery
+  roster: ActorRoster
+  /** 当前筛选结果人数（摘要右侧小字） */
+  resultCount: number
+  layout: CardLayout
+  onQuery: (patch: Partial<ActorQuery>) => void
+  onToggleLayout: () => void
+}
 
 export function ActorFilterBar({
-  dept,
-  sort,
-  summary,
-  note,
+  query,
+  roster,
+  resultCount,
   layout,
-  onDept,
-  onSort,
+  onQuery,
   onToggleLayout
-}: {
-  dept: ActorDept
-  sort: ActorSort
-  /** 折叠态摘要：已生效的条件，不带维度名 */
-  summary: string
-  /** 摘要右侧小字（结果人数） */
-  note: string
-  layout: CardLayout
-  onDept: (dept: ActorDept) => void
-  onSort: (sort: ActorSort) => void
-  onToggleLayout: () => void
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const bodyId = useId()
-  const deptLabelId = useId()
-  const sortLabelId = useId()
+}: Props) {
+  const places = useMemo(() => placeOptionsOf(roster), [roster])
+  const summary = actorSummary(query, countryLabel)
+
+  /** 点已激活的排序项 → 正序 / 倒序互换；点其它项 → 切到该项并回到它的默认方向。 */
+  const pickSort = (value: ActorSort) => {
+    if (value === query.sort) {
+      onQuery({ sort: value, dir: query.dir === 'asc' ? 'desc' : 'asc' })
+    } else {
+      onQuery({ sort: value, dir: ACTOR_SORT_DEFAULT_DIR[value] })
+    }
+  }
 
   return (
-    <div className={ui.filters} data-pull-ignore>
-      <div className={ui.filterRow}>
-        <button
-          type="button"
-          className={ui.filterToggle}
-          aria-expanded={expanded}
-          aria-controls={bodyId}
-          onClick={() => setExpanded(prev => !prev)}
-        >
-          <SlidersHorizontal className={ui.filterIcon} aria-hidden />
-          <span className={ui.filterSummary}>{summary}</span>
-          <ChevronDown className={ui.filterChevron} aria-hidden />
-        </button>
-        {note ? <span className={ui.filterNote}>{note}</span> : null}
-        <CardLayoutToggle layout={layout} onToggle={onToggleLayout} />
-      </div>
+    <FilterBar
+      testId="actors-filters"
+      summary={summary}
+      note={`${resultCount.toLocaleString()} 位`}
+      actions={
+        <>
+          <SortButtons
+            value={query.sort}
+            direction={query.dir}
+            options={SORT_CHOICES}
+            onPick={pickSort}
+            label="演员排序方式"
+          />
+          <CardLayoutToggle layout={layout} onToggle={onToggleLayout} />
+        </>
+      }
+    >
+      <FilterChoice
+        label="是否成人"
+        value={query.adult}
+        options={ADULT_OPTIONS}
+        onChange={adult => onQuery({ adult })}
+        columns={COLUMNS}
+      />
 
-      {expanded && (
-        <div id={bodyId} className={ui.filterBody}>
-          <span id={deptLabelId} className="sr-only">职业</span>
-          <SegmentedControl
-            labelledBy={deptLabelId}
-            value={dept}
-            options={DEPT_OPTIONS}
-            onChange={onDept}
-            columns={COLUMNS}
-          />
-          <span id={sortLabelId} className="sr-only">排序</span>
-          <SegmentedControl
-            labelledBy={sortLabelId}
-            value={sort}
-            options={SORT_OPTIONS}
-            onChange={onSort}
-            columns={COLUMNS}
-          />
-        </div>
-      )}
-    </div>
+      <FilterChoice
+        label="热度"
+        value={query.heat}
+        options={HEAT_OPTIONS}
+        onChange={heat => onQuery({ heat })}
+        columns={COLUMNS}
+      />
+
+      <FilterChoice
+        label="年龄段"
+        value={query.age}
+        options={AGE_OPTIONS}
+        onChange={age => onQuery({ age })}
+        columns={COLUMNS}
+      />
+
+      <FilterChoice
+        label="性别"
+        value={query.gender}
+        options={GENDER_OPTIONS}
+        onChange={gender => onQuery({ gender })}
+        columns={COLUMNS}
+      />
+
+      <FilterChoice
+        label="职业"
+        value={query.dept}
+        options={DEPT_OPTIONS}
+        onChange={dept => onQuery({ dept })}
+        columns={COLUMNS}
+      />
+
+      <FilterTriState
+        label="出生地"
+        hint="点一下只看此地（可多选，取并集）· 再点打叉剔除 · 再点恢复不选"
+        options={places}
+        included={query.include}
+        excluded={query.exclude}
+        onChange={({ include, exclude }) => onQuery({ include, exclude })}
+        columns={COLUMNS}
+        limit={PLACE_VISIBLE}
+      />
+    </FilterBar>
   )
 }

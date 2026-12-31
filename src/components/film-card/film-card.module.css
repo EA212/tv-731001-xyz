@@ -25,37 +25,9 @@
 }
 .hit:hover { transform: translateY(-4px); }
 
-/* ======== 海报区 ======== */
-.poster {
-  display: block;
-  width: 100%;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-/* 海报主体保持 2:3；下方有专属信息条时整块高度 = 原海报 + 信息条 */
-.posterMedia {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 2 / 3;
-}
-.poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* 海报下方无缝信息条（冷门佳片「仅 N 人评分」）：独立于备注的专属位，不抢备注语义；
-   放在图片下方也避开左上角放大镜按钮，角标/备注仍留在海报图片上 */
-.posterNote {
-  display: block;
-  padding: 5px 8px;
-  border-top: 1px solid var(--border);
-  font-size: 11px;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
-  color: var(--text-dim);
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* ======== 海报区：海报框本体已下沉到 Layer 2（ui/PosterFrame → ui.module.css 的 .posterFrame / .posterMedia /
+   .posterNote），片库影片卡与演员照片框共用；这里只保留横屏布局下的网格定位 ======== */
+.posterCol { grid-column: 1; }
 
 /* 右上 badge 栈（评分 + 源数 flex column 竖排，可并排） */
 .badgeStack {
@@ -200,7 +172,6 @@
   transition: transform 0.2s ease;
 }
 .hitLandscape:hover { transform: translateY(-2px); }
-.layout-landscape .poster { grid-column: 1; }
 .layout-landscape .bodyLandscape {
   position: relative;
   grid-column: 2;

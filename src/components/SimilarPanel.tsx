@@ -16,6 +16,7 @@ import { ProgressiveImage } from './media/ProgressiveImage'
 import { FilmZoomLightbox, cloudWatchContext } from './media/FilmZoomLightbox'
 import { SegmentedControl } from './ui/SegmentedControl'
 import { CardLayoutToggle } from './ui/CardLayoutToggle'
+import { SortArrows } from './ui/SortButtons'
 import { FilmCard } from './film-card/FilmCard'
 import type { WatchContext } from '../lib/watch-history'
 import { titleRelevance } from '../lib/title-relevance'
@@ -173,12 +174,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
     const active = option.value === sort
     return {
       ...option,
-      indicator: (
-        <span className={s.sortArrows} aria-hidden>
-          <ArrowUp className={active && direction === 'asc' ? s.arrowActive : s.arrowIdle} />
-          <ArrowDown className={active && direction === 'desc' ? s.arrowActive : s.arrowIdle} />
-        </span>
-      )
+      indicator: <SortArrows direction={direction} active={active} />
     }
   })
 

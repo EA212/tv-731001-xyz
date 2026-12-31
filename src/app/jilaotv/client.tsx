@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client'
 
-import { useState, useEffect, useRef, useCallback, Suspense } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react'
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
@@ -27,7 +27,7 @@ import { useDocumentTitle } from '../../lib/use-document-title'
 import { HotSection, SECTIONS } from '../../components/Cards'
 import { DEFAULT_LIBRARY_SECTION, resolveLibrarySection } from '../../components/library/sections'
 import { resolveExpoColumn } from '../../components/expo/columns'
-import { ACTOR_PARAM_KEYS, parseActorQuery, type ActorQuery } from '../../lib/actors/query'
+import { ACTOR_PARAM_KEYS, ACTOR_SORT_DEFAULT_DIR, parseActorQuery, type ActorQuery } from '../../lib/actors/query'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
 import { SearchOverlay } from '../../components/search/SearchOverlay'
 import { BuildStamp } from '../../components/BuildStamp'
@@ -92,8 +92,9 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const libSection = resolveLibrarySection(searchParams.get('sec'))
   // 影展内页（封面墙点进去的栏目）：col 只认影展栏目清单内的 id，其余视为停在封面墙。
   const expoColumn = resolveExpoColumn(searchParams.get('col'))?.id ?? ''
-  // 机佬演员：检索词 / 职业 / 地区 / 排序 / 打开的档案，全部由 URL 驱动（默认值不写参）。
-  const actorQuery = parseActorQuery(searchParams)
+  // 机佬演员：检索词 / 各筛选维度 / 排序 / 打开的档案，全部由 URL 驱动（默认值不写参）。
+  // 按 URL 记忆解析结果：同一 URL 下对象（含 include / exclude 数组）保持同一引用，下游 useMemo 不会每次渲染白算。
+  const actorQuery = useMemo(() => parseActorQuery(searchParams), [searchParams])
   const libQuery: LibraryQuery = {
     type: searchParams.get('type') ?? 'latest',
     year: searchParams.get('year') ?? '',
@@ -424,27 +425,47 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       p.set('col', id)
     })
   }, [expoColumn, updateParams, replaceParams])
-  /** 演员检索 / 筛选写回 URL：默认值删参；检索词逐字就地改写当前历史，不每个字符压一条。 */
+  /**
+   * 演员检索 / 筛选写回 URL：只写本次 patch 里出现的字段，默认值删参（URL 保持短且干净）；
+   * 检索词逐字就地改写当前历史，不每个字符压一条。排序方向等于该项默认方向时不写 adir。
+   */
   const setActorQuery = useCallback((patch: Partial<ActorQuery>) => {
     const write = (p: URLSearchParams) => {
       p.set('lib', '1')
       p.set('sec', 'actors')
-      const fields: [string, string | number | undefined, boolean][] = [
-        ['aq', patch.q, !patch.q],
-        ['adept', patch.dept, !patch.dept],
-        ['ac', patch.country, !patch.country],
-        ['asort', patch.sort, !patch.sort || patch.sort === 'heat'],
-        ['aid', patch.aid, !patch.aid]
-      ]
-      for (const [param, value, isDefault] of fields) {
-        if (value === undefined) continue
-        if (isDefault) p.delete(param)
-        else p.set(param, String(value))
+      const setText = (key: string, value: string | number | undefined) => {
+        if (value === undefined) return
+        if (value === '' || value === 0) p.delete(key)
+        else p.set(key, String(value))
       }
+      const setList = (key: string, value: string[] | undefined) => {
+        if (value === undefined) return
+        const clean = value.filter(Boolean)
+        if (clean.length > 0) p.set(key, clean.join(','))
+        else p.delete(key)
+      }
+      setText('aq', patch.q)
+      setText('adept', patch.dept)
+      setText('aadult', patch.adult)
+      setText('aheat', patch.heat)
+      setText('aage', patch.age)
+      setText('agender', patch.gender)
+      setList('ac', patch.include)
+      setList('ax', patch.exclude)
+      if (patch.sort !== undefined || patch.dir !== undefined) {
+        const sort = patch.sort ?? actorQuery.sort
+        // 只换排序项没给方向：该排序项的默认方向；只换方向：沿用当前排序项
+        const dir = patch.dir ?? (patch.sort !== undefined && patch.sort !== actorQuery.sort ? ACTOR_SORT_DEFAULT_DIR[sort] : actorQuery.dir)
+        if (sort === 'heat') p.delete('asort')
+        else p.set('asort', sort)
+        if (dir === ACTOR_SORT_DEFAULT_DIR[sort]) p.delete('adir')
+        else p.set('adir', dir)
+      }
+      setText('aid', patch.aid)
     }
     if ('q' in patch && Object.keys(patch).length === 1) replaceParams(write)
     else updateParams(write)
-  }, [replaceParams, updateParams])
+  }, [actorQuery.sort, actorQuery.dir, replaceParams, updateParams])
   /** 打开 / 关闭人物档案：与影展进栏目同一套历史语义——站内打开压一条（后退即关），直落就地清参。 */
   const setActorProfile = useCallback((id: number) => {
     if (!id) {
