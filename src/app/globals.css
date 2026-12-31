@@ -26,6 +26,18 @@
   --page-x: clamp(16px, 4vw, 56px);
   --header-h: 72px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* 衬线：只给「字像」（无照片影人的排版肖像）用，像老电影海报的片名铅字 */
+  --font-serif: Georgia, "Times New Roman", "Songti SC", "STSong", "SimSun", serif;
+  /* 字像 8 组胶片调色：模拟暗房配光，只在暗底显影，深浅主题都不反相（字像即图片） */
+  --mono-ink: rgba(255, 255, 255, 0.88);
+  --mono-noir: linear-gradient(155deg, #303035 0%, #151517 100%);
+  --mono-amber: linear-gradient(155deg, #46311f 0%, #19110b 100%);
+  --mono-teal: linear-gradient(155deg, #1b3d49 0%, #0d1a20 100%);
+  --mono-wine: linear-gradient(155deg, #4a1c28 0%, #1c0c11 100%);
+  --mono-moss: linear-gradient(155deg, #27402f 0%, #111c15 100%);
+  --mono-indigo: linear-gradient(155deg, #262c55 0%, #111328 100%);
+  --mono-ochre: linear-gradient(155deg, #4a3f22 0%, #1d1910 100%);
+  --mono-slate: linear-gradient(155deg, #2f3b45 0%, #141a1f 100%);
 }
 
 :root[data-theme="light"] {

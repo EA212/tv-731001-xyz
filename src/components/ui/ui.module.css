@@ -1,0 +1,311 @@
+/* Layer 2 · 骨架样式（场景无关，只消费 Layer 1 的 globals.css token / utility）。
+   红线：本文件不出现任何场景专属类名（机佬片库 / 机佬影展 / 机佬演员）；
+   片库与演员共用的筛选工具栏、集合网格、状态块、字像、浮层、胶囊、区段标题都沉在这里。 */
+
+/* ---------------------------------------------------------------- 区段标题（红竖条 + 标题 + 右侧说明 / 操作） */
+.block { margin-top: 24px; }
+.blockHead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.blockTitle { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.02em; }
+.blockTitle::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 13px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: var(--accent);
+  vertical-align: -1px;
+}
+.blockSub { margin-left: auto; font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.blockAction { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; }
+
+/* ---------------------------------------------------------------- 胶囊标签 */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.pill[data-tone='accent'] { color: var(--accent); border-color: rgba(229, 9, 20, 0.5); background: rgba(229, 9, 20, 0.12); }
+.pill[data-tone='green'] { color: var(--success); border-color: rgba(70, 211, 105, 0.45); background: rgba(70, 211, 105, 0.1); }
+.pill[data-tone='warn'] { color: var(--warning); border-color: rgba(229, 160, 13, 0.45); background: rgba(229, 160, 13, 0.1); }
+.pill[data-tone='solid'] { color: var(--bg); background: var(--text); border-color: var(--text); font-weight: 700; }
+
+/* ---------------------------------------------------------------- 状态块（空 / 错 / 提示） */
+.state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 260px; padding: 36px 16px; text-align: center; }
+.stateTitle { margin: 0; font-size: 15px; font-weight: 800; color: var(--text); }
+.stateText { margin: 0; max-width: 38ch; font-size: 12.5px; line-height: 1.65; color: var(--text-dim); }
+.stateBtn {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text);
+  transition: border-color 0.2s, color 0.2s;
+}
+.stateBtn:hover { border-color: var(--accent); color: var(--accent); }
+.stateBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- 骨架屏占位（流光） */
+.skel {
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%);
+  background-size: 200% 100%;
+  animation: ui-shimmer 1.6s linear infinite;
+}
+@keyframes ui-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel { animation: none; }
+}
+
+/* ---------------------------------------------------------------- 字像 Monogram（无照片影人的排版肖像）
+   2:3 与海报同比例，串联全站「竖版卡片」的节奏；暗房调色 + 衬线大字 + 底部暗角，
+   让它像一张印刷过的肖像卡，而不是社交产品的字母头像。 */
+.mono {
+  --mono-size: 34px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  color: var(--mono-ink);
+  font-family: var(--font-serif);
+  font-weight: 700;
+  line-height: 1;
+  -webkit-user-select: none;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.mono::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 80% at 18% 0%, rgba(255, 255, 255, 0.1), transparent 60%);
+  pointer-events: none;
+}
+.mono::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 40%;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.34), transparent);
+  pointer-events: none;
+}
+.mono i {
+  position: relative;
+  z-index: 1;
+  font-style: normal;
+  font-size: var(--mono-size);
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.4);
+}
+.mono[data-len='2'] i { letter-spacing: 0.01em; }
+.mono[data-len='1'] i { font-size: calc(var(--mono-size) * 1.32); letter-spacing: 0; }
+.mono[data-tone='0'] { background: var(--mono-noir); }
+.mono[data-tone='1'] { background: var(--mono-amber); }
+.mono[data-tone='2'] { background: var(--mono-teal); }
+.mono[data-tone='3'] { background: var(--mono-wine); }
+.mono[data-tone='4'] { background: var(--mono-moss); }
+.mono[data-tone='5'] { background: var(--mono-indigo); }
+.mono[data-tone='6'] { background: var(--mono-ochre); }
+.mono[data-tone='7'] { background: var(--mono-slate); }
+
+/* 尺寸档：grid 跟随栅格宽度；rail 跟随轨道卡宽；row / lg 固定宽（高度由 2:3 比例推出） */
+.mono[data-size='rail'] { --mono-size: 28px; }
+.mono[data-size='row'] { --mono-size: 18px; flex: 0 0 44px; width: 44px; border-radius: 7px; }
+.mono[data-size='row'][data-len='1'] i { font-size: 24px; }
+.mono[data-size='lg'] { --mono-size: 40px; flex: 0 0 112px; width: 112px; border-radius: 14px; }
+.mono[data-size='lg'][data-len='1'] i { font-size: 54px; }
+
+/* ---------------------------------------------------------------- 吸顶筛选工具栏（片库 / 演员名册共用）
+   背景必须不透明：展开时下方卡片会从半透明底色里透出来；z-index 高过卡片内角标。 */
+.filters {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 6px var(--gutter);
+  background: var(--bg);
+  border-bottom: 1px solid rgb(var(--border-rgb) / 5%);
+}
+.filterRow { display: flex; align-items: center; gap: 8px; }
+.filterToggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-dim);
+  transition: color 0.2s;
+}
+.filterToggle:hover { color: var(--text); }
+.filterToggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.filterIcon,
+.filterChevron { flex-shrink: 0; width: 16px; height: 16px; }
+.filterChevron { transition: transform 0.2s; }
+.filterToggle[aria-expanded='true'] .filterChevron { transform: rotate(180deg); }
+.filterSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filterNote {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-dim);
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.filterBody {
+  display: grid;
+  gap: 10px;
+  max-height: min(58vh, 420px);
+  padding: 8px 0 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.filterBody::-webkit-scrollbar { width: 4px; }
+.filterBody::-webkit-scrollbar-thumb { border-radius: 999px; background: rgb(var(--border-rgb) / 8%); }
+
+/* ---------------------------------------------------------------- 集合网格与页尾状态（片库 / 演员名册共用） */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 152px), 1fr));
+  gap: 26px 14px;
+  margin-top: 20px;
+}
+.grid[data-layout='list'] { grid-template-columns: 1fr; gap: 14px; }
+.moreRow { display: flex; justify-content: center; margin-top: 26px; }
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 26px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-dim);
+  transition: border-color 0.2s, color 0.2s;
+}
+.more:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.more:disabled { opacity: 0.6; }
+.error { padding: 48px 0; text-align: center; color: var(--text-dim); }
+.error p { margin: 0 0 16px; }
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+}
+.retry:hover { border-color: var(--accent); }
+.empty { padding: 64px 0; text-align: center; color: var(--text-dim); font-size: 13.5px; }
+
+/* ---------------------------------------------------------------- 浮层 Sheet（手机底部升起 / 桌面居中卡片）
+   z-index 30 高于片库底栏（6）；关闭按钮 sticky 常驻，内容再长也不会滚丢。 */
+.sheetScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+  animation: ui-scrim-in 0.2s ease both;
+}
+@keyframes ui-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 560px);
+  max-height: 84vh;
+  max-height: 84svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 22px 18px calc(18px + env(safe-area-inset-bottom));
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.5);
+  animation: ui-sheet-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes ui-sheet-up {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+.sheetClose {
+  position: sticky;
+  top: 0;
+  align-self: flex-end;
+  flex-shrink: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -10px -8px -36px 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  transition: background-color 0.18s, color 0.18s;
+}
+.sheetClose:hover { color: var(--accent); }
+.sheetClose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 640px) {
+  .sheetScrim { align-items: center; }
+  .sheet {
+    padding: 24px;
+    border-bottom: 1px solid var(--border);
+    border-radius: 24px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+  .sheetClose { margin: -12px -8px -38px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheetScrim,
+  .sheet { animation: none; }
+  .filterChevron { transition: none; }
+}
+
+/* ---------------------------------------------------------------- 响应式（与片库断点一致） */
+@media (max-width: 768px) {
+  .grid { gap: 18px 10px; margin-top: 16px; }
+}
+@media (max-width: 420px) {
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
+}

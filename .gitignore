@@ -61,3 +61,7 @@ db.json
 preview-home/
 .qoder-input-files/
 .qoder-input-images/
+
+# 机佬演员原始数据（GB 级，仅构建数据包时本地使用，不入库）
+/data/
+__pycache__/

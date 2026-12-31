@@ -6,7 +6,8 @@ export interface LibrarySection {
 
 export const LIBRARY_SECTIONS: LibrarySection[] = [
   { id: 'library', label: '机佬片库' },
-  { id: 'expo', label: '机佬影展' }
+  { id: 'expo', label: '机佬影展' },
+  { id: 'actors', label: '机佬演员' }
 ]
 
 export const DEFAULT_LIBRARY_SECTION: string = LIBRARY_SECTIONS[0].id

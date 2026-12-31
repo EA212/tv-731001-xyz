@@ -11,5 +11,21 @@
     "timeout": 1800,
     "idleTimeout": 300,
     "sandbox": { "timeout": 3600 }
-  }
+  },
+  "headers": [
+    {
+      "source": "/actors/v1/*.br",
+      "headers": [
+        { "key": "Content-Encoding", "value": "br" },
+        { "key": "Vary", "value": "Accept-Encoding" },
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/actors/v1/*.json",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    }
+  ]
 }

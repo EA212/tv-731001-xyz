@@ -27,6 +27,7 @@ import { useDocumentTitle } from '../../lib/use-document-title'
 import { HotSection, SECTIONS } from '../../components/Cards'
 import { DEFAULT_LIBRARY_SECTION, resolveLibrarySection } from '../../components/library/sections'
 import { resolveExpoColumn } from '../../components/expo/columns'
+import { ACTOR_PARAM_KEYS, parseActorQuery, type ActorQuery } from '../../lib/actors/query'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
 import { SearchOverlay } from '../../components/search/SearchOverlay'
 import { BuildStamp } from '../../components/BuildStamp'
@@ -91,6 +92,8 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   const libSection = resolveLibrarySection(searchParams.get('sec'))
   // 影展内页（封面墙点进去的栏目）：col 只认影展栏目清单内的 id，其余视为停在封面墙。
   const expoColumn = resolveExpoColumn(searchParams.get('col'))?.id ?? ''
+  // 机佬演员：检索词 / 职业 / 地区 / 排序 / 打开的档案，全部由 URL 驱动（默认值不写参）。
+  const actorQuery = parseActorQuery(searchParams)
   const libQuery: LibraryQuery = {
     type: searchParams.get('type') ?? 'latest',
     year: searchParams.get('year') ?? '',
@@ -158,6 +161,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     const id = window.setTimeout(() => setResumeToast(''), 3_200)
     return () => window.clearTimeout(id)
   }, [resumeToast])
+
+  /** 机佬演员的状态参（切版块 / 关片库 / 开片库时一并清掉，URL 保持干净）。 */
+  const clearActorParams = useCallback((p: URLSearchParams) => {
+    for (const key of ACTOR_PARAM_KEYS) p.delete(key)
+  }, [])
 
   // 片库首次进入才加载 chunk；之后保留实例，退出有滑出动画、回来仍保留上次的筛选。
   useEffect(() => { if (libOpen) setLibLoaded(true) }, [libOpen])
@@ -381,21 +389,24 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
     p.delete('q')
     p.delete('sec')
     p.delete('col')
+    clearActorParams(p)
     p.set('lib', '1')
-  }), [updateParams])
+  }), [updateParams, clearActorParams])
   // 顶栏浮层或搜索层打开时只让浮层自己滚动，不把滑动交给进入片库的全局手势。
   usePullToContinue(openLibrary, !libOpen && !showDetail && !menu && !zoomPoster && !searchOpen, pullHint)
   const closeLibrary = useCallback(() => updateParams(p => {
     p.delete('lib'); p.delete('sec'); p.delete('col'); p.delete('type'); p.delete('year'); p.delete('area'); p.delete('pg')
+    clearActorParams(p)
     clearShareParams(p)
-  }), [updateParams])
+  }), [updateParams, clearActorParams])
   /** 旋钮切版块：写 sec；回到默认版块时删参，URL 保持干净。切版块即退出影展内页（清 col）。 */
   const setLibrarySection = useCallback((id: string) => updateParams(p => {
     p.set('lib', '1')
     p.delete('col')
+    clearActorParams(p)
     if (id === DEFAULT_LIBRARY_SECTION) p.delete('sec')
     else p.set('sec', id)
-  }), [updateParams])
+  }), [updateParams, clearActorParams])
   /** 影展封面墙 ↔ 栏目内页：进栏目压一条历史（浏览器后退即回封面墙），栏内换刊就地改写不叠历史；回封面墙时站内推入的就后退弹出，直落的就地清参。 */
   const setExpoColumn = useCallback((id: string) => {
     if (!id) {
@@ -413,6 +424,45 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       p.set('col', id)
     })
   }, [expoColumn, updateParams, replaceParams])
+  /** 演员检索 / 筛选写回 URL：默认值删参；检索词逐字就地改写当前历史，不每个字符压一条。 */
+  const setActorQuery = useCallback((patch: Partial<ActorQuery>) => {
+    const write = (p: URLSearchParams) => {
+      p.set('lib', '1')
+      p.set('sec', 'actors')
+      const fields: [string, string | number | undefined, boolean][] = [
+        ['aq', patch.q, !patch.q],
+        ['adept', patch.dept, !patch.dept],
+        ['ac', patch.country, !patch.country],
+        ['asort', patch.sort, !patch.sort || patch.sort === 'heat'],
+        ['aid', patch.aid, !patch.aid]
+      ]
+      for (const [param, value, isDefault] of fields) {
+        if (value === undefined) continue
+        if (isDefault) p.delete(param)
+        else p.set(param, String(value))
+      }
+    }
+    if ('q' in patch && Object.keys(patch).length === 1) replaceParams(write)
+    else updateParams(write)
+  }, [replaceParams, updateParams])
+  /** 打开 / 关闭人物档案：与影展进栏目同一套历史语义——站内打开压一条（后退即关），直落就地清参。 */
+  const setActorProfile = useCallback((id: number) => {
+    if (!id) {
+      if (isPushedLayer()) { history.back(); return }
+      replaceParams(p => { p.delete('aid') })
+      return
+    }
+    if (actorQuery.aid) {
+      replaceParams(p => { p.set('aid', String(id)) })
+      return
+    }
+    updateParams(p => {
+      p.set('lib', '1')
+      p.set('sec', 'actors')
+      p.set('aid', String(id))
+    })
+  }, [actorQuery.aid, updateParams, replaceParams])
+
   /** 筛选写回 URL：默认值直接删参，保证分享链接短且干净。 */
   const setLibraryQuery = useCallback((patch: Partial<LibraryQuery>) => updateParams(p => {
     p.set('lib', '1')
@@ -804,6 +854,10 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           section={libSection}
           expoColumn={expoColumn}
           onExpoColumn={setExpoColumn}
+          actorQuery={actorQuery}
+          onActorQuery={setActorQuery}
+          onActorProfile={setActorProfile}
+          onActorProfileClose={() => setActorProfile(0)}
           query={libQuery}
           onClose={closeLibrary}
           onSection={setLibrarySection}

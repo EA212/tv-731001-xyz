@@ -1,4 +1,5 @@
-/* 机佬片库样式：1 层 / 2 底部旋钮栏 / 3 筛选 / 4 网格 / 5 状态 / 6 响应式 */
+/* 机佬片库样式（Layer 3 场景）：1 层 / 2 底部旋钮栏 / 3 页面主体；
+   筛选工具栏、集合网格、页尾状态已下沉到 Layer 2（components/ui/ui.module.css），与演员名册共用。 */
 
 /* ---------------------------------------------------------------- 1 层 */
 .layer {
@@ -219,7 +220,7 @@
 .exitBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .exitIcon { width: 17px; height: 17px; }
 
-/* ---------------------------------------------------------------- 3 筛选 */
+/* ---------------------------------------------------------------- 3 页面主体 */
 .main {
   position: relative;
   z-index: 1;
@@ -313,113 +314,9 @@
   letter-spacing: 0.04em;
   color: var(--text-dim);
 }
-/* 折叠态只占一行摘要；展开后是分段网格，网格样式复用 globals 的 .segmented。
-   背景必须不透明：展开时下方的卡片会从半透明底色里透出来。
-   z-index 要高过卡片内的角标（海报圆点、放大镜都是 z-index: 2），
-   同值时会按 DOM 顺序压到吸顶栏上面。 */
-.filters {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  margin: 0 calc(-1 * var(--gutter));
-  padding: 6px var(--gutter);
-  background: var(--bg);
-  border-bottom: 1px solid rgb(var(--border-rgb) / 5%);
-}
-/* 摘要行：筛选按钮占满剩余宽度，布局切换图标嵌在同一行右侧 */
-.filterRow { display: flex; align-items: center; gap: 8px; }
-.filterToggle {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 0;
-  font-size: 13px;
-  color: var(--text-dim);
-  transition: color 0.2s;
-}
-.filterToggle:hover { color: var(--text); }
-.filterIcon,
-.filterChevron { flex-shrink: 0; width: 16px; height: 16px; }
-.filterChevron { transition: transform 0.2s; }
-.filterToggle[aria-expanded="true"] .filterChevron { transform: rotate(180deg); }
-.filterSummary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 数据时刻小字：紧贴摘要右侧，不抢主文案的视觉重量 */
-.filterNote {
-  flex-shrink: 0;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--text-dim);
-  opacity: 0.72;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.filterBody {
-  display: grid;
-  gap: 10px;
-  max-height: min(58vh, 420px);
-  padding: 8px 0 6px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.filterBody::-webkit-scrollbar { width: 4px; }
-.filterBody::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgb(var(--border-rgb) / 8%);
-}
-
-/* ---------------------------------------------------------------- 4 网格 */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
-  gap: 26px 14px;
-  margin-top: 20px;
-}
-/* 横屏布局：每行一张卡（属性选择器优先级高于下方 768 断点的三列规则） */
-.grid[data-layout="list"] { grid-template-columns: 1fr; gap: 14px; }
-
-/* ---------------------------------------------------------------- 5 状态 */
-.moreRow { display: flex; justify-content: center; margin-top: 26px; }
-.more {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 26px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--text-dim);
-  transition: border-color 0.2s, color 0.2s;
-}
-.more:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
-.more:disabled { opacity: 0.6; }
-.error { padding: 48px 0; text-align: center; color: var(--text-dim); }
-.error p { margin: 0 0 16px; }
-.retry {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 13px;
-}
-.retry:hover { border-color: var(--accent); }
-.empty { padding: 64px 0; text-align: center; color: var(--text-dim); font-size: 13.5px; }
-
-/* ---------------------------------------------------------------- 6 响应式 */
+/* ---------------------------------------------------------------- 4 响应式（网格 / 工具栏样式已下沉 Layer 2 ui.module.css） */
 @media (max-width: 768px) {
   .layer { --dock-h: 52px; --card-min: 104px; }
-  .grid { gap: 18px 10px; margin-top: 16px; }
   .chip { padding: 6px 12px; font-size: 12px; }
   .dialItem { gap: 6px; padding: 4px 2px 9px; font-size: 18px; letter-spacing: 0.08em; }
   .dialIcon { width: 15px; height: 15px; }
@@ -438,5 +335,4 @@
   .layer { --gutter: 14px; }
   .expoReel { width: 78px; height: 78px; margin-bottom: 26px; }
   .expoDesc { font-size: 13px; }
-  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
 }

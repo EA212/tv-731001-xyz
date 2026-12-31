@@ -5,7 +5,7 @@
 'use client'
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { ArrowLeft, Clapperboard, Film, Loader2, RefreshCw, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Clapperboard, Drama, Film, Loader2, RefreshCw, type LucideIcon } from 'lucide-react'
 import { FilterBar } from '../../components/library/FilterBar'
 import { FilmCard } from '../../components/library/FilmCard'
 import { FilmCard as FilmCardBase } from '../../components/film-card/FilmCard'
@@ -13,13 +13,16 @@ import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../
 import { PullHint } from '../../components/PullHint'
 import { RotaryDial, type DialItem } from '../../components/library/RotaryDial'
 import { ExpoSection } from '../../components/expo/ExpoSection'
+import { ActorsSection } from '../../components/actors/ActorsSection'
 import { LIBRARY_SECTIONS, librarySectionOrder } from '../../components/library/sections'
 import { EXPO_COLUMNS, resolveExpoColumn } from '../../components/expo/columns'
 import { describeLibraryAge, fetchLibrary, libraryFilmToVodFields, type LibraryFilm, type LibraryQuery } from '../../lib/library'
 import { recordClick } from '../../lib/click-log'
 import { useCardLayout } from '../../lib/prefs'
 import type { CardLayout } from '../../lib/card-layout'
+import type { ActorQuery } from '../../lib/actors/query'
 import { usePullToContinue } from '../../lib/use-pull-to-continue'
+import ui from '../../components/ui/ui.module.css'
 import s from '../../components/library/library.module.css'
 
 interface Props {
@@ -30,6 +33,11 @@ interface Props {
   expoColumn: string
   /** 影展封面墙 ↔ 栏目内页切换（传栏目 id 进内页、传空串回封面墙）。 */
   onExpoColumn: (id: string) => void
+  /** 机佬演员的检索 / 筛选 / 档案状态（URL 的 aq / adept / ac / asort / aid）。 */
+  actorQuery: ActorQuery
+  onActorQuery: (patch: Partial<ActorQuery>) => void
+  onActorProfile: (id: number) => void
+  onActorProfileClose: () => void
   query: LibraryQuery
   onClose: () => void
   onSection: (id: string) => void
@@ -42,10 +50,11 @@ interface Props {
 /* ---------------------------------------------------------------- 旋钮配置 */
 const SECTION_ICONS: Record<string, LucideIcon> = {
   library: Clapperboard,
-  expo: Film
+  expo: Film,
+  actors: Drama
 }
 
-/** 顶层版块旋钮：只在片库 / 影展之间循环，退出改由底栏左侧箭头负责，滑动不再落到「退出」格。 */
+/** 顶层版块旋钮：在片库 / 影展 / 演员三栏之间循环，退出改由底栏左侧箭头负责，滑动不再落到「退出」格。 */
 const SECTION_DIAL: DialItem[] = LIBRARY_SECTIONS.map(section => ({
   id: section.id,
   kind: 'section',
@@ -123,7 +132,7 @@ const LibraryBody = memo(function LibraryBody({
       />
 
       {loading ? (
-        <div className={s.grid} data-layout={layout} aria-hidden>
+        <div className={ui.grid} data-layout={layout} aria-hidden>
           {Array.from({ length: 12 }, (_, i) => (
             <FilmCardBase
               key={i}
@@ -135,24 +144,24 @@ const LibraryBody = memo(function LibraryBody({
           ))}
         </div>
       ) : error ? (
-        <div className={s.error} data-testid="library-error">
+        <div className={ui.error} data-testid="library-error">
           <p>{/fetch|network|timeout/i.test(error) ? '网络不稳定，请稍后重试' : error}</p>
-          <button type="button" className={s.retry} onClick={onRetry}>
+          <button type="button" className={ui.retry} onClick={onRetry}>
             <RefreshCw className="w-4 h-4" /> 再试一次
           </button>
         </div>
       ) : films.length === 0 ? (
-        <p className={s.empty}>这个筛选下暂时没有片子，换个类型或年份试试</p>
+        <p className={ui.empty}>这个筛选下暂时没有片子，换个类型或年份试试</p>
       ) : (
         <>
-          <div className={s.grid} data-layout={layout} data-testid="library-grid">
+          <div className={ui.grid} data-layout={layout} data-testid="library-grid">
             {films.map(film => (
               <FilmCard key={film.name} film={film} onSelect={onSelect} onZoom={onZoom} />
             ))}
           </div>
           {hasMore && (
-            <div className={s.moreRow}>
-              <button type="button" className={s.more} onClick={onLoadMore} disabled={loadingMore}>
+            <div className={ui.moreRow}>
+              <button type="button" className={ui.more} onClick={onLoadMore} disabled={loadingMore}>
                 {loadingMore ? <><Loader2 className="w-4 h-4 spin" /> 加载中</> : `加载更多（${pg}/${pagecount}）`}
               </button>
             </div>
@@ -178,13 +187,15 @@ interface DragState {
   armed: 1 | -1 | 0
 }
 
-export default function LibraryView({ open, section, expoColumn, onExpoColumn, query, onClose, onSection, onQuery, onSelect, onOpenFilm }: Props) {
+export default function LibraryView({ open, section, expoColumn, onExpoColumn, actorQuery, onActorQuery, onActorProfile, onActorProfileClose, query, onClose, onSection, onQuery, onSelect, onOpenFilm }: Props) {
   const [films, setFilms] = useState<LibraryFilm[]>([])
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
   const [pagecount, setPagecount] = useState(0)
   const [total, setTotal] = useState(0)
+  /** 机佬演员名册总人数：名册就绪后上报，底栏右侧与片库同样显示「共 N 人」。 */
+  const [actorTotal, setActorTotal] = useState(0)
   /** 这份片单在服务器生成的时刻与距今分钟数（来自 /api/library 的镜像时间戳）。 */
   const [dataAge, setDataAge] = useState<{ at: string; minutes: number } | null>(null)
   const [nonce, setNonce] = useState(0)
@@ -675,6 +686,14 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
                 onSelect={onSelect}
                 onZoom={handleZoom}
               />
+            ) : activeSection.id === 'actors' ? (
+              <ActorsSection
+                query={actorQuery}
+                onQuery={onActorQuery}
+                onOpenProfile={onActorProfile}
+                onCloseProfile={onActorProfileClose}
+                onTotal={setActorTotal}
+              />
             ) : (
               <ExpoSection onOpenFilm={onOpenFilm} onZoom={setZoom} column={expoColumn} onColumn={onExpoColumn} />
             )}
@@ -708,7 +727,11 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, q
         <span className={s.count}>
           {inColumn
             ? `${activeIndex + 1}/${dialCount}`
-            : section === 'library' && total > 0 ? `共 ${total.toLocaleString()} 部` : ''}
+            : section === 'library' && total > 0
+              ? `共 ${total.toLocaleString()} 部`
+              : section === 'actors' && actorTotal > 0
+                ? `共 ${actorTotal.toLocaleString()} 人`
+                : ''}
         </span>
         <div className={s.scale} aria-hidden>
           <span
