@@ -5,7 +5,7 @@ import { memo } from 'react'
 import { Poster } from '../Poster'
 import { FilmCard as FilmCardBase } from '../film-card/FilmCard'
 import { useCardLayout, useCardSettings } from '../../lib/prefs'
-import { cloudWatchContext } from '../media/FilmZoomLightbox'
+import { cloudWatchContext } from '../film-profile/FilmZoomDialog'
 import type { LibraryFilm } from '../../lib/library'
 
 interface Props {

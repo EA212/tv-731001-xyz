@@ -1,0 +1,68 @@
+/* 搜索层外壳（Layer 2 骨架）：全屏虚化遮罩 + 吸顶玻璃栏（红圆按钮三态 + 胶囊输入框）+ 最近搜索。
+   只依赖 Layer 1 token 与本层 ui.module.css 的 .searchBtn / .searchField；结果区主体与结果头由场景层传入。
+   首页全局搜索（影片）与机佬演员搜索共用这一份外壳，只是搜索对象不同。 */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: rgb(var(--bg-rgb) / 62%);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  opacity: 0;
+  visibility: hidden;
+  /* 关闭时等淡出结束再隐藏，避免闪一帧透明底；打开时立刻可见，让内容与淡化同帧出现 */
+  transition: opacity 0.22s ease, visibility 0s linear 0.22s;
+}
+.overlay[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.22s ease, visibility 0s;
+}
+
+/* 吸顶搜索栏：初始透明，滚动超过阈值由场景加全局 .glass-bar 玻璃底（与首页顶栏同款） */
+.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 0 var(--page-x);
+  transition: background-color 0.25s, box-shadow 0.25s;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 16px 0 12px;
+}
+.fieldInBar { padding: 0 22px; }
+
+.body { padding: 4px var(--page-x) 72px; }
+
+/* 空关键词时的最近搜索 */
+.recent { max-width: 780px; margin: 12px auto 0; }
+.recentHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.clear { font-size: 12px; color: var(--text-dim); }
+.clear:hover { color: var(--text); }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  transition: border-color 0.18s;
+}
+.chip:hover { border-color: var(--accent); }

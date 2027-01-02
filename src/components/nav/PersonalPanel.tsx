@@ -3,7 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Clock3, Film, Heart, Search, X } from 'lucide-react'
+import { Clock3, Film, Heart, Search, UserRound, X } from 'lucide-react'
 import { clearSearchHistory, removeSearch, useSearchHistory } from '../../lib/search-history'
 import type { SearchEntry } from '../../lib/search-history'
 import {
@@ -137,7 +137,8 @@ export function PersonalPanel({ onOpen, onSearchSelect }: PersonalPanelProps) {
 }
 
 function WatchSection({ onOpen }: { onOpen: (entry: WatchEntry) => void }) {
-  const entries = useWatchHistory()
+  // 历史只列影片（演员收藏书签没有观看进度，只出现在收藏页）
+  const entries = useWatchHistory().filter(entry => entry.kind !== 'actor')
 
   const clearAll = () => {
     clearHistory()
@@ -256,18 +257,21 @@ function FilmRow({
   mode: 'history' | 'favorite'
   onOpen: (entry: WatchEntry) => void
 }) {
+  const actor = entry.kind === 'actor'
   const percent =
-    entry.duration > 0 && !entry.completed
+    !actor && entry.duration > 0 && !entry.completed
       ? Math.min(100, Math.max(1, Math.round((entry.position / entry.duration) * 100)))
       : 0
 
-  const subtitle = entry.completed
-    ? '已看完'
-    : percent > 0
-      ? `${entry.episodeName} · 已看 ${percent}%`
-      : mode === 'favorite'
-        ? '已收藏'
-        : entry.episodeName
+  const subtitle = actor
+    ? '影人 · 已收藏'
+    : entry.completed
+      ? '已看完'
+      : percent > 0
+        ? `${entry.episodeName} · 已看 ${percent}%`
+        : mode === 'favorite'
+          ? '已收藏'
+          : entry.episodeName
 
   const toggle = () => {
     toggleFavorite(entry)
@@ -278,7 +282,11 @@ function FilmRow({
     <li className="history-item">
       <button type="button" className="history-main" onClick={() => onOpen(entry)}>
         <span className="history-thumb">
-          <Film className="history-thumb-fallback" aria-hidden />
+          {actor ? (
+            <UserRound className="history-thumb-fallback" aria-hidden />
+          ) : (
+            <Film className="history-thumb-fallback" aria-hidden />
+          )}
           {entry.pic ? (
             <img
               src={entry.pic}

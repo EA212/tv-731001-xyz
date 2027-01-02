@@ -32,7 +32,7 @@ function toneOf(seed: number): number {
   return h % TONES
 }
 
-export type MonoSize = 'grid' | 'rail' | 'row' | 'lg'
+export type MonoSize = 'grid' | 'rail' | 'row' | 'lg' | 'hero'
 
 export function Monogram({
   name,

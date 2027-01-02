@@ -34,6 +34,18 @@
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
+/* 无图替身（如演员无照片时的大字像）：与大图同一套圆角 / 投影 / 2:3 画幅，替身节点自行铺满 */
+.fallback {
+  display: grid;
+  place-items: stretch;
+  overflow: hidden;
+  width: min(58vw, 280px);
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
 .cue {
   position: absolute;
   left: 50%;

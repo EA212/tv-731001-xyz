@@ -6,6 +6,7 @@
  */
 import { FilmCard } from '../../components/film-card/FilmCard'
 import { Poster } from '../../components/Poster'
+import { SearchBar } from '../../components/ui/SearchBar'
 import { toStaticImage } from '../../lib/tmdb'
 import type { StaticData, MovieItem } from '../../lib/types'
 
@@ -44,9 +45,7 @@ export default function StaticHome({ data }: { data: StaticData }) {
       )}
 
       <div className="search-section">
-        <div className="search-box-wrapper">
-          <input className="search-input" placeholder="输入片名、剧集、演员..." readOnly />
-        </div>
+        <SearchBar value="" readOnly placeholder="输入片名、剧集、演员..." aria-label="搜索" />
       </div>
 
       {GROUPS.map(group => (

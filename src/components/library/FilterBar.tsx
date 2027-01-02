@@ -6,6 +6,7 @@ import { setCardLayout, useCardLayout } from '../../lib/prefs'
 import { nextCardLayout } from '../../lib/card-layout'
 import { CardLayoutToggle } from '../ui/CardLayoutToggle'
 import { FilterBar as FilterBarFrame, FilterChoice } from '../ui/FilterBar'
+import { SearchButton } from '../ui/SearchBar'
 
 /** 每行三个：手机上拇指可点，又不会像横向滚动那样藏选项。 */
 const COLUMNS = 3
@@ -17,6 +18,8 @@ interface Props {
   onChange: (patch: Partial<LibraryQuery>) => void
   /** 摘要右侧的小字（数据生成时刻）；为空则不渲染。 */
   note?: string
+  /** 布局切换按钮左侧的放大镜：打开全局搜索层（搜索影片） */
+  onSearch: () => void
 }
 
 /** type 归属的分组：子分类归母组，latest 自成一组。 */
@@ -34,7 +37,7 @@ function summaryOf(query: LibraryQuery) {
   return [typeLabel, query.year, query.area].filter(Boolean).join(' · ')
 }
 
-export function FilterBar({ query, onChange, note }: Props) {
+export function FilterBar({ query, onChange, note, onSearch }: Props) {
   const group = groupOf(query.type)
   const layout = useCardLayout('library')
 
@@ -49,10 +52,13 @@ export function FilterBar({ query, onChange, note }: Props) {
       summary={summaryOf(query)}
       note={note}
       actions={
-        <CardLayoutToggle
-          layout={layout}
-          onToggle={() => setCardLayout('library', nextCardLayout(layout))}
-        />
+        <>
+          <SearchButton size="sm" onClick={onSearch} label="搜索影片" />
+          <CardLayoutToggle
+            layout={layout}
+            onToggle={() => setCardLayout('library', nextCardLayout(layout))}
+          />
+        </>
       }
     >
       <FilterChoice

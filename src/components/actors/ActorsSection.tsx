@@ -4,20 +4,22 @@
  * 机佬演员（Layer 3 场景外壳）：机佬片库的第三栏，与机佬片库 / 机佬影展并列，由片库外层旋钮拨挡进入。
  * 版式对齐机佬片库：吸顶筛选栏（Layer 2 筛选框架）+ 集合网格（Layer 2 .grid）+ 横屏列表；
  * 滚动、旋钮、下拉回首页、滚动位置记忆都继承片库层，不另起页面 / 浮层 / 滚动容器。
+ * 搜索走筛选栏布局切换左侧的放大镜 → ActorSearchLayer（复用 Layer 2 SearchLayer 外壳，搜索对象 = 演员）。
  * 静态数据包（core + names）只作首屏与备份；每张卡进入视口后按 person_id 走 TMDB 统一通道替换照片与信息。
- * 状态全部受控于 URL（client.tsx 单点写入）：aq / adept / aadult / aheat / aage / agender / ac / ax / asort / adir / aid。
+ * 状态全部受控于 URL（client.tsx 单点写入）：aq / adept / aadult / aheat / aage / agender / ac / ax / asort / adir / aid / as。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Search, X } from 'lucide-react'
 import { nextCardLayout, type CardLayout } from '../../lib/card-layout'
 import type { ActorQuery } from '../../lib/actors/query'
 import { actorAt, filterActorRows, rowOfId, type ActorItem } from '../../lib/actors/roster'
 import { useActorRoster, useAliasIndex } from '../../lib/actors/use-actors'
+import { FilmCard } from '../film-card/FilmCard'
 import { StateBox } from '../ui/StateBox'
 import ui from '../ui/ui.module.css'
 import { ActorCard } from './ActorCard'
 import { ActorFilterBar } from './ActorFilterBar'
-import { ActorProfileSheet } from './ActorProfileSheet'
+import { ActorSearchLayer } from './ActorSearchLayer'
+import { ActorZoom } from './ActorZoom'
 import s from './actors.module.css'
 
 const PAGE = 24
@@ -35,16 +37,12 @@ interface Props {
   onTotal?: (total: number) => void
 }
 
-/** 首屏骨架：与 Layer 2 集合网格同列宽同节奏，加载完成不跳动。 */
+/** 首屏骨架：直接复用 FilmCard loading 骨架（与片库同款），加载完成不跳动。 */
 function SkeletonGrid() {
   return (
     <div className={ui.grid} data-layout="grid" aria-hidden>
       {Array.from({ length: SKELETON_COUNT }, (_, i) => (
-        <div key={i} className={s.skelCard}>
-          <span className={`${ui.skel} ${s.skelTile}`} />
-          <span className={`${ui.skel} ${s.skelName}`} />
-          <span className={`${ui.skel} ${s.skelMeta}`} />
-        </div>
+        <FilmCard key={i} variant="actors" title="" loading />
       ))}
     </div>
   )
@@ -53,21 +51,9 @@ function SkeletonGrid() {
 export function ActorsSection({ query, onQuery, onOpenProfile, onCloseProfile, onTotal }: Props) {
   const { roster, status, error, retry } = useActorRoster()
   const [layout, setLayout] = useState<CardLayout>('grid')
-  const [focused, setFocused] = useState(false)
-  const [term, setTerm] = useState(query.q)
   const [limit, setLimit] = useState(PAGE)
   /** 进入栏目时定格「今天」：同一次浏览里年龄段按同一天算。 */
   const today = useMemo(() => new Date(), [])
-
-  // 输入框本地受控 + 140ms 防抖写回 URL，避免每个字符都压一条历史 / 触发整页重渲染
-  useEffect(() => {
-    setTerm(query.q)
-  }, [query.q])
-  useEffect(() => {
-    if (term === query.q) return
-    const timer = window.setTimeout(() => onQuery({ q: term.trim() }), 140)
-    return () => window.clearTimeout(timer)
-  }, [term, query.q, onQuery])
 
   useEffect(() => {
     if (roster) onTotal?.(roster.n)
@@ -79,8 +65,8 @@ export function ActorsSection({ query, onQuery, onOpenProfile, onCloseProfile, o
   }, [query, roster])
 
   const searching = query.q.length > 0
-  // 首次聚焦或开始检索就预取别名索引（1.04MB，只取一次）；未就绪时先按姓名搜的部分由界面提示兜住
-  const alias = useAliasIndex(roster, searching || focused)
+  // 开始检索或打开搜索层就预取别名索引（1.04MB，只取一次）
+  const alias = useAliasIndex(roster, searching || query.sopen)
 
   const rows = useMemo(() => {
     if (!roster) return EMPTY_ROWS
@@ -121,50 +107,14 @@ export function ActorsSection({ query, onQuery, onOpenProfile, onCloseProfile, o
   const aliasLoading = alias.loading && !alias.index
   const aliasError = !!alias.error && !alias.index
 
-  let searchNote = ''
-  if (searching && aliasLoading) searchNote = '正在载入别名索引，马上就好…'
-  else if (searching && alias.index) searchNote = `姓名与别名一起搜 · 找到 ${rows.length.toLocaleString()} 位`
-  else if (searching && aliasError) searchNote = '别名索引没载入，点此重试'
-  else if (focused && aliasLoading) searchNote = '正在准备姓名 / 别名索引…'
-
   return (
     <div className={s.actors} data-testid="actors-section">
-      <div className={s.search}>
-        <Search className={s.searchIcon} aria-hidden />
-        <input
-          className={s.searchInput}
-          type="text"
-          inputMode="search"
-          enterKeyHint="search"
-          value={term}
-          placeholder="搜索姓名或别名，如 巩俐 / Tom Hanks"
-          aria-label="搜索影人姓名或别名"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          onChange={e => setTerm(e.target.value)}
-          onFocus={() => setFocused(true)}
-        />
-        {term ? (
-          <button
-            type="button"
-            className={s.searchClear}
-            aria-label="清空搜索"
-            onClick={() => {
-              setTerm('')
-              onQuery({ q: '' })
-            }}
-          >
-            <X className="w-4 h-4" aria-hidden />
-          </button>
-        ) : null}
-      </div>
-      {searchNote ? (
+      {searching ? (
         <div className={s.searchNote} role="status" aria-live="polite">
-          {searchNote}
-          {searching && aliasError ? (
-            <button type="button" onClick={alias.ensure}>重试</button>
-          ) : null}
+          <span>
+            搜索「{query.q}」· {aliasLoading ? '正在载入别名索引…' : `找到 ${rows.length.toLocaleString()} 位`}
+          </span>
+          <button type="button" onClick={() => onQuery({ q: '' })}>清除搜索</button>
         </div>
       ) : null}
 
@@ -185,6 +135,7 @@ export function ActorsSection({ query, onQuery, onOpenProfile, onCloseProfile, o
             layout={layout}
             onQuery={onQuery}
             onToggleLayout={() => setLayout(prev => nextCardLayout(prev))}
+            onSearch={() => onQuery({ sopen: true })}
           />
 
           {searching && aliasError ? (
@@ -197,11 +148,7 @@ export function ActorsSection({ query, onQuery, onOpenProfile, onCloseProfile, o
           ) : searching && aliasLoading ? (
             <div className={ui.grid} data-layout={layout} aria-hidden>
               {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className={s.skelCard}>
-                  <span className={`${ui.skel} ${s.skelTile}`} />
-                  <span className={`${ui.skel} ${s.skelName}`} />
-                  <span className={`${ui.skel} ${s.skelMeta}`} />
-                </div>
+                <FilmCard key={i} variant="actors" title="" loading />
               ))}
             </div>
           ) : rows.length === 0 ? (
@@ -227,8 +174,23 @@ export function ActorsSection({ query, onQuery, onOpenProfile, onCloseProfile, o
             </>
           )}
 
+          <ActorSearchLayer
+            open={query.sopen}
+            roster={roster}
+            query={query}
+            rows={rows}
+            aliasLoading={aliasLoading}
+            aliasError={aliasError}
+            onAliasRetry={alias.ensure}
+            layout={layout}
+            onToggleLayout={() => setLayout(prev => nextCardLayout(prev))}
+            onQuery={onQuery}
+            onOpenProfile={onOpenProfile}
+            onClose={() => onQuery({ sopen: false })}
+          />
+
           {profileRow >= 0 && query.aid > 0 ? (
-            <ActorProfileSheet roster={roster} row={profileRow} onClose={onCloseProfile} />
+            <ActorZoom roster={roster} row={profileRow} onClose={onCloseProfile} />
           ) : null}
         </>
       )}

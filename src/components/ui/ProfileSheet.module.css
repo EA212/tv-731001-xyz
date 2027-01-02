@@ -1,0 +1,146 @@
+/* 放大层详情 sheet（Layer 2 骨架）：透明底、白字层级、720px 居中、rise 入场。
+   颜色只依赖 Layer 1 token（--accent-rgb / --warning / --radius / --surface）+ 暗底上的半透明白字层级。
+   影片放大层（FilmProfileCard sheet 变体）与演员放大层（ActorProfileDetail）共用这一份，不再各自写一套。 */
+
+.sheet {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 4px 2px 8px;
+  color: #fff;
+  animation: rise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.head { display: flex; gap: 16px; align-items: flex-start; }
+.poster {
+  position: relative;
+  display: block;
+  width: 84px;
+  height: 126px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.headText { min-width: 0; flex: 1; }
+.titleRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.title { margin: 2px 0 2px; font-size: 19px; line-height: 1.3; }
+.action { flex: 0 0 auto; display: inline-flex; }
+.original { color: rgba(255, 255, 255, 0.68); font-size: 12px; }
+.tagline { margin: 8px 0 0; color: rgba(255, 255, 255, 0.68); font-size: 13px; font-style: italic; }
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+}
+.meta span { padding: 3px 8px; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; }
+.score { color: var(--warning) !important; }
+
+.tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tag {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid rgb(var(--accent-rgb) / 34%);
+  background: rgb(var(--accent-rgb) / 10%);
+}
+.tagGold { border-color: rgba(224, 178, 90, 0.34); background: rgba(224, 178, 90, 0.1); color: #e0b25a; }
+
+.overview {
+  margin: 16px 0 0;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-line;
+}
+.overview[data-clamped='true'] {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.overviewToggle {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.86);
+  border-radius: 4px;
+}
+.overviewToggle:hover { color: #fff; }
+.overviewToggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.overviewLoading { display: grid; gap: 10px; margin-top: 16px; }
+.overviewEmpty { margin-top: 16px; font-size: 12.5px; line-height: 1.65; color: rgba(255, 255, 255, 0.68); }
+.overviewEmpty button { color: rgba(255, 255, 255, 0.86); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+
+.rows { margin-top: 16px; display: grid; gap: 8px; }
+.row { display: grid; grid-template-columns: 44px 1fr; gap: 12px; font-size: 13px; }
+.rowLabel { color: rgba(255, 255, 255, 0.68); }
+.rowValue { color: rgba(255, 255, 255, 0.92); overflow-wrap: anywhere; }
+.rowLink { color: rgba(255, 255, 255, 0.92); text-decoration: underline; text-underline-offset: 2px; }
+.rowLink:hover { color: #fff; }
+
+.keywords { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; }
+.keyword {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.1);
+}
+.keywordsNote { font-size: 12px; color: rgba(255, 255, 255, 0.68); }
+.chipBtn {
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.14);
+  transition: background-color 0.18s ease;
+}
+.chipBtn:hover { background: rgba(255, 255, 255, 0.24); }
+.chipBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.src { margin-top: 16px; font-size: 11px; color: rgba(255, 255, 255, 0.68); opacity: 0.7; }
+
+/* 骨架态 / 状态文案：与 .sheet 同宽同边距，透明底 */
+.skeleton {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 4px 2px 8px;
+}
+.line {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.skTitle { width: 46%; height: 20px; }
+.skShort { width: 62%; }
+.skTagRow { width: 38%; height: 24px; border-radius: 999px; }
+.state {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 20px;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 13px;
+  text-align: center;
+}
+@keyframes shimmer { 50% { opacity: 0.45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet { animation: none; }
+  .line { animation: none; }
+}

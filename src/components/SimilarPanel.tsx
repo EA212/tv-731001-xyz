@@ -13,7 +13,7 @@ import { usePosterMap } from '../lib/posters/hooks'
 import { resolvePosterSources, resolveZoomPoster } from '../lib/image-loading/resolve'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import { ProgressiveImage } from './media/ProgressiveImage'
-import { FilmZoomLightbox, cloudWatchContext } from './media/FilmZoomLightbox'
+import { FilmZoomDialog, cloudWatchContext } from './film-profile/FilmZoomDialog'
 import { SegmentedControl } from './ui/SegmentedControl'
 import { CardLayoutToggle } from './ui/CardLayoutToggle'
 import { SortArrows } from './ui/SortButtons'
@@ -306,7 +306,7 @@ function SimilarPanelBase({ name, open, onSelect }: Props) {
           </div>
         </div>
       </div>
-      <FilmZoomLightbox
+      <FilmZoomDialog
         target={
           zoom
             ? {

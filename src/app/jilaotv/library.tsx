@@ -9,7 +9,7 @@ import { ArrowLeft, Clapperboard, Drama, Film, Loader2, RefreshCw, type LucideIc
 import { FilterBar } from '../../components/library/FilterBar'
 import { FilmCard } from '../../components/library/FilmCard'
 import { FilmCard as FilmCardBase } from '../../components/film-card/FilmCard'
-import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
+import { FilmZoomDialog, cloudWatchContext, type FilmZoomTarget } from '../../components/film-profile/FilmZoomDialog'
 import { PullHint } from '../../components/PullHint'
 import { RotaryDial, type DialItem } from '../../components/library/RotaryDial'
 import { ExpoSection } from '../../components/expo/ExpoSection'
@@ -45,6 +45,8 @@ interface Props {
   onSelect: (film: LibraryFilm) => void
   /** 影展里点片：关掉片库并在首页发起片名搜索 */
   onOpenFilm: (name: string) => void
+  /** 片库筛选栏放大镜：打开全局搜索层（搜索影片，与首页同一个搜索层） */
+  onSearch: () => void
 }
 
 /* ---------------------------------------------------------------- 旋钮配置 */
@@ -102,6 +104,7 @@ interface LibraryBodyProps {
   onLoadMore: () => void
   onSelect: (film: LibraryFilm) => void
   onZoom: (film: LibraryFilm) => void
+  onSearch: () => void
 }
 
 const LibraryBody = memo(function LibraryBody({
@@ -118,7 +121,8 @@ const LibraryBody = memo(function LibraryBody({
   onRetry,
   onLoadMore,
   onSelect,
-  onZoom
+  onZoom,
+  onSearch
 }: LibraryBodyProps) {
   const hasMore = !loading && !error && pg < pagecount
   // 年龄按服务器盖的时间戳现算：本地缓存留 30 分钟，直接用响应里的 minutes 会越看越「新」
@@ -129,6 +133,7 @@ const LibraryBody = memo(function LibraryBody({
         query={query}
         onChange={onQuery}
         note={ageMinutes === null ? '' : describeLibraryAge({ minutes: ageMinutes })}
+        onSearch={onSearch}
       />
 
       {loading ? (
@@ -187,7 +192,7 @@ interface DragState {
   armed: 1 | -1 | 0
 }
 
-export default function LibraryView({ open, section, expoColumn, onExpoColumn, actorQuery, onActorQuery, onActorProfile, onActorProfileClose, query, onClose, onSection, onQuery, onSelect, onOpenFilm }: Props) {
+export default function LibraryView({ open, section, expoColumn, onExpoColumn, actorQuery, onActorQuery, onActorProfile, onActorProfileClose, query, onClose, onSection, onQuery, onSelect, onOpenFilm, onSearch }: Props) {
   const [films, setFilms] = useState<LibraryFilm[]>([])
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -628,8 +633,8 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, a
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (zoomRef.current || dragRef.current?.locked) return
-      // 详情层或搜索层盖在上面时不抢方向键
-      if (document.querySelector('[data-detail-layer][data-open="true"], [data-search-layer][data-open="true"]')) return
+      // 详情层 / 搜索层 / 任意放大镜·浮层（role=dialog，如演员放大层）盖在上面时不抢方向键
+      if (document.querySelector('[data-detail-layer][data-open="true"], [data-search-layer][data-open="true"], [role="dialog"][aria-modal="true"]')) return
       const el = document.activeElement as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
       e.preventDefault()
@@ -685,6 +690,7 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, a
                 onLoadMore={loadMore}
                 onSelect={onSelect}
                 onZoom={handleZoom}
+                onSearch={onSearch}
               />
             ) : activeSection.id === 'actors' ? (
               <ActorsSection
@@ -742,7 +748,7 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, a
         </div>
       </div>
 
-      <FilmZoomLightbox target={zoom} onClose={() => setZoom(null)} />
+      <FilmZoomDialog target={zoom} onClose={() => setZoom(null)} />
     </div>
   )
 }

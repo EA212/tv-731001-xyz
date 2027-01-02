@@ -1,59 +1,17 @@
-/* 机佬演员样式（Layer 3 场景）：版式对齐机佬片库——吸顶筛选条 + 集合网格 + 横屏列表。
-   筛选栏、三态选项、排序按钮、海报框、网格、空态全部来自 Layer 2（ui.module.css 的 FilterBar / SortButtons /
-   PosterFrame / grid 等），这里只留演员专属的卡片文字与人物档案浮层。 */
+/* 机佬演员样式（Layer 3 场景）：卡片本体 / 海报框 / 放大镜 / 放大层 / 骨架 / 详情 / 搜索层外壳全部来自 Layer 2
+   （FilmCard、PosterFrame、ZoomButton、ZoomLightbox、ProfileSheet、SearchLayer、SearchBar、ui.module.css 的 grid 等），
+   这里只剩演员场景的两处小字：搜索命中提示条与搜索层里的结果数。 */
 
 .actors { padding-top: 2px; }
 
-/* ---------------------------------------------------------------- 页内搜索（姓名 / 别名，不叠浮层） */
-.search { position: relative; max-width: 560px; margin: 2px 0 6px; }
-.searchIcon {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  transform: translateY(-50%);
-  color: var(--text-dim);
-  pointer-events: none;
-}
-.searchInput {
-  width: 100%;
-  height: 42px;
-  padding: 0 42px;
-  -webkit-appearance: none;
-  appearance: none;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  outline: 0;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13.5px;
-  transition: border-color 0.2s;
-}
-.searchInput::placeholder { color: var(--text-dim); }
-.searchInput:focus { border-color: rgb(var(--accent-rgb) / 55%); }
-.searchInput::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
-.searchClear {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  transform: translateY(-50%);
-  border-radius: 50%;
-  color: var(--text-dim);
-  transition: color 0.18s, background-color 0.18s;
-}
-.searchClear:hover { color: var(--text); background: var(--surface-2); }
-.searchClear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 有关键词时（搜索层收起后仍生效）的一行提示 + 一键清除 */
 .searchNote {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   min-height: 16px;
-  margin: 0 0 4px 4px;
+  margin: 4px 0 4px 4px;
   font-size: 11px;
   line-height: 1.5;
   color: var(--text-dim);
@@ -61,165 +19,10 @@
 }
 .searchNote button { font-size: 11px; font-weight: 700; color: var(--accent); }
 
-/* ---------------------------------------------------------------- 名册卡片（竖版：海报框 + 姓名 + 副信息） */
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
-.poster { transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
-.card:hover .poster { transform: translateY(-2px); }
-.card:active .poster { transform: scale(0.985); }
-.name {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-  min-height: 2.7em;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  transition: color 0.2s;
-}
-.card:hover .name { color: var(--accent); }
-.meta {
-  overflow: hidden;
+/* 搜索层结果头里的小字（与 .timing 同存在感） */
+.layerNote {
   font-size: 11px;
-  line-height: 1.45;
   color: var(--text-dim);
+  opacity: 0.82;
   white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* ---------------------------------------------------------------- 横屏列表卡（左海报框 + 右信息） */
-.listCard {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-  text-align: left;
-  transition: border-color 0.18s, background-color 0.18s;
-  -webkit-tap-highlight-color: transparent;
-}
-.listCard:hover { border-color: rgb(var(--accent-rgb) / 45%); }
-.listCard:active { background: var(--surface-2); }
-.listCard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.listBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.listName {
-  overflow: hidden;
-  font-size: 14.5px;
-  font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  transition: color 0.2s;
-}
-.listCard:hover .listName { color: var(--accent); }
-.listMeta {
-  overflow: hidden;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--text-dim);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.listBio {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 1.65;
-  color: var(--text-dim);
-}
-
-/* ---------------------------------------------------------------- 骨架屏（名册加载态） */
-.skelCard { display: flex; flex-direction: column; gap: 8px; }
-.skelTile { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); }
-.skelName { width: 76%; height: 12px; border-radius: 4px; }
-.skelMeta { width: 52%; height: 10px; border-radius: 4px; }
-.skelLines { display: grid; gap: 8px; padding: 2px 0; }
-.skelLine { height: 11px; border-radius: 4px; }
-
-/* ---------------------------------------------------------------- 人物档案（浮层内容） */
-.profileTop { display: flex; gap: 14px; padding-right: 40px; }
-.profilePhoto { flex: 0 0 112px; width: 112px; }
-.profileInfo { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.profileName { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25; word-break: break-word; }
-.originalName { margin: -2px 0 0; font-size: 12px; line-height: 1.4; color: var(--text-dim); word-break: break-word; }
-.pills { display: flex; flex-wrap: wrap; gap: 5px; }
-.life { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text); font-variant-numeric: tabular-nums; }
-.region { margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-dim); word-break: break-word; }
-.homeLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  margin-top: 2px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 12px;
-  color: var(--text);
-  transition: border-color 0.18s, color 0.18s;
-}
-.homeLink svg { width: 13px; height: 13px; }
-.homeLink:hover { border-color: var(--accent); color: var(--accent); }
-.homeLink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sheetSec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
-.secTitle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: var(--text-dim);
-}
-.secTitle span { font-weight: 600; opacity: 0.72; font-variant-numeric: tabular-nums; }
-.bio { margin: 0; font-size: 13px; line-height: 1.8; color: var(--text); opacity: 0.9; white-space: pre-line; }
-.bio[data-clamped='true'] { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.bioToggle { margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--accent); }
-.bioToggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.muted { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--text-dim); }
-.aliasList { display: flex; flex-wrap: wrap; gap: 6px; }
-.aliasBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 12px;
-  color: var(--text-dim);
-  transition: border-color 0.18s, color 0.18s;
-}
-.aliasBtn:hover { border-color: var(--accent); color: var(--text); }
-.aliasBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.footNote { margin: 14px 0 0; font-size: 11px; line-height: 1.6; color: var(--text-dim); opacity: 0.75; }
-
-/* ---------------------------------------------------------------- 响应式 */
-@media (max-width: 768px) {
-  .profileTop { padding-right: 34px; gap: 12px; }
-  .profilePhoto { flex-basis: 96px; width: 96px; }
-}
-@media (max-width: 420px) {
-  .searchInput { font-size: 16px; }
-  .listCard { grid-template-columns: 80px minmax(0, 1fr); gap: 10px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .poster { transition: none; }
-  .card:hover .poster,
-  .card:active .poster { transform: none; }
 }

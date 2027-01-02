@@ -16,7 +16,7 @@ import { Poster } from '../Poster'
 import { ProgressiveImage } from '../media/ProgressiveImage'
 import { FilmCard } from '../film-card/FilmCard'
 import { CardLayoutToggle } from '../ui/CardLayoutToggle'
-import { cloudWatchContext, type FilmZoomTarget } from '../media/FilmZoomLightbox'
+import { cloudWatchContext, type FilmZoomTarget } from '../film-profile/FilmZoomDialog'
 import s from './expo.module.css'
 import {
   Block,

@@ -32,6 +32,10 @@ export interface WatchEntry {
   completed: boolean
   /** 收藏标记：与观看记录共用同一条数据，不再另存一份收藏。 */
   fav: boolean
+  /** 条目类型：缺省 = 影片；'actor' = 演员收藏书签（无观看进度，收藏里点开演员档案） */
+  kind?: 'actor'
+  /** 演员条目的 person_id（按人认收藏，译名变化不丢；跨端同步也靠它） */
+  personId?: number
   updatedAt: number
 }
 
@@ -44,6 +48,9 @@ export interface WatchContext {
   siteName: string
   episodeIndex: number
   episodeName: string
+  /** 见 WatchEntry.kind：影片缺省，演员收藏传 'actor' + personId */
+  kind?: 'actor'
+  personId?: number
 }
 
 /** 从历史记录恢复播放时的落点。 */
@@ -62,6 +69,16 @@ export function watchId(siteKey: string, vodId: string): string {
   return `${siteKey}:${vodId}`
 }
 
+/** 演员收藏书签的稳定 id（与影片条目的 siteKey:vodId / cloud:片名 不冲突）。 */
+export function actorFavoriteId(personId: number): string {
+  return `actor:${personId}`
+}
+
+/** 是否演员收藏条目 */
+export function isActorEntry(entry: Pick<WatchEntry, 'kind'>): boolean {
+  return entry.kind === 'actor'
+}
+
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 
@@ -74,11 +91,26 @@ function toEntry(value: unknown): WatchEntry | null {
   // 云端回填的条目没有线路信息，只有片名——它们是合法记录，点击时按片名重新定位。
   if (!name) return null
 
+  // 演员收藏书签：必须带 person_id，按人认收藏
+  const kind = raw.kind === 'actor' ? ('actor' as const) : undefined
+  const personId =
+    kind === 'actor' && isFiniteNumber(raw.personId) && raw.personId > 0
+      ? Math.floor(raw.personId)
+      : undefined
+  if (kind === 'actor' && personId === undefined) return null
+
   const duration = isFiniteNumber(raw.duration) && raw.duration > 0 ? raw.duration : 0
   const rawPosition = isFiniteNumber(raw.position) && raw.position > 0 ? raw.position : 0
 
   return {
-    id: siteKey && vodId ? watchId(siteKey, vodId) : `cloud:${name}`,
+    id:
+      kind === 'actor'
+        ? actorFavoriteId(personId!)
+        : siteKey && vodId
+          ? watchId(siteKey, vodId)
+          : `cloud:${name}`,
+    kind,
+    personId,
     name,
     pic: typeof raw.pic === 'string' ? raw.pic : '',
     siteKey,
@@ -230,18 +262,26 @@ export function clearFavorites(): void {
 export function toggleFavorite(context: WatchContext): void {
   const name = context.name.trim()
   if (!name) return
+  const isActor = context.kind === 'actor' && context.personId !== undefined && context.personId > 0
 
   watchHistoryStore.set(prev => {
-    const existing = prev.entries.find(entry => entry.name === name)
+    // 影片按片名认（同一部片不同线路聚合）；演员按 person_id 认（译名变化不丢）
+    const existing = isActor
+      ? prev.entries.find(entry => entry.kind === 'actor' && entry.personId === context.personId)
+      : prev.entries.find(entry => entry.kind !== 'actor' && entry.name === name)
     if (existing) {
       return {
         entries: prev.entries.map(entry =>
-          entry.id === existing.id ? { ...entry, fav: !entry.fav } : entry
+          entry.id === existing.id
+            ? { ...entry, name, pic: context.pic || entry.pic, fav: !entry.fav }
+            : entry
         )
       }
     }
     const entry: WatchEntry = {
       id: context.id,
+      kind: isActor ? 'actor' : undefined,
+      personId: isActor ? context.personId : undefined,
       name,
       pic: context.pic,
       siteKey: context.siteKey,
@@ -296,22 +336,32 @@ export function useFavorites(): WatchEntry[] {
   return useStoredSelector(watchHistoryStore, selectFavorites)
 }
 
-/** 布尔快照引用稳定，useSyncExternalStore 不会因每次渲染新对象而空转。 */
-export function useIsFavorited(rawName: string): boolean {
-  const name = rawName.trim()
+/**
+ * 是否已收藏：传片名（影片，按名认）或收藏上下文（演员按 personId 认）。
+ * 布尔快照引用稳定，useSyncExternalStore 不会因每次渲染新对象而空转。
+ */
+export function useIsFavorited(target: string | WatchContext): boolean {
+  const ctx = typeof target === 'string' ? null : target
+  const name = (ctx ? ctx.name : (target as string)).trim()
+  const actorId = ctx?.kind === 'actor' && ctx.personId && ctx.personId > 0 ? ctx.personId : 0
   const selector = useCallback(
     (state: WatchHistoryState) =>
-      name !== '' && state.entries.some(entry => entry.name === name && entry.fav),
-    [name]
+      actorId > 0
+        ? state.entries.some(entry => entry.kind === 'actor' && entry.personId === actorId && entry.fav)
+        : name !== '' && state.entries.some(entry => entry.kind !== 'actor' && entry.name === name && entry.fav),
+    [name, actorId]
   )
   return useStoredSelector(watchHistoryStore, selector)
 }
 
-/** 供云端同步的快照：只带线格式需要的字段，不传封面与线路。 */
+/**
+ * 旧版线格式（/api/history 纯文本，一行一部片、只靠片名认片）的快照：只带影片条目。
+ * 演员收藏书签不走旧格式（会与同名影片混淆），由统一信封 records 同步整份 WatchEntry[] 时带上。
+ */
 export function syncSnapshot(): KvEntry[] {
   return watchHistoryStore
     .get()
-    .entries.filter(entry => entry.name && (entry.position > 0 || entry.fav))
+    .entries.filter(entry => entry.kind !== 'actor' && entry.name && (entry.position > 0 || entry.fav))
     .map(entry => ({
       day: utcDay(entry.updatedAt),
       minute: Math.floor(entry.position / 60),
@@ -329,13 +379,14 @@ export function mergeRemote(entries: readonly KvEntry[]): void {
   if (!entries.length) return
 
   watchHistoryStore.set(prev => {
-    const known = new Set(prev.entries.map(entry => entry.name))
+    // 旧格式只有影片（按片名认）：演员收藏书签不参与这里的按名合并
+    const known = new Set(prev.entries.filter(entry => entry.kind !== 'actor').map(entry => entry.name))
     const remoteFav = new Set(entries.filter(item => item.fav).map(item => item.name))
     let changed = false
 
     // 收藏是"或"：另一台设备收藏过，这里就不再显示未收藏。
     const merged = prev.entries.map(entry => {
-      if (!remoteFav.has(entry.name) || entry.fav) return entry
+      if (entry.kind === 'actor' || !remoteFav.has(entry.name) || entry.fav) return entry
       changed = true
       return { ...entry, fav: true }
     })

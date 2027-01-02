@@ -44,6 +44,8 @@ export interface ActorQuery {
   dir: SortDir
   /** 打开的人物档案 person_id（aid）；0 = 未打开 */
   aid: number
+  /** 演员搜索层是否展开（as=1）：与首页搜索层 s=1 同构，搜索对象限定为演员 */
+  sopen: boolean
 }
 
 export const DEFAULT_ACTOR_QUERY: ActorQuery = {
@@ -57,7 +59,8 @@ export const DEFAULT_ACTOR_QUERY: ActorQuery = {
   exclude: [],
   sort: 'heat',
   dir: ACTOR_SORT_DEFAULT_DIR.heat,
-  aid: 0
+  aid: 0,
+  sopen: false
 }
 
 const DEPTS: readonly string[] = ['', 'acting', 'directing', 'writing', 'crew']
@@ -105,7 +108,8 @@ export function parseActorQuery(params: URLSearchParams | { get(name: string): s
     exclude,
     sort,
     dir,
-    aid: Number.isFinite(aid) && aid > 0 && aid < 2 ** 24 ? Math.floor(aid) : 0
+    aid: Number.isFinite(aid) && aid > 0 && aid < 2 ** 24 ? Math.floor(aid) : 0,
+    sopen: params.get('as') === '1'
   }
 }
 
@@ -121,5 +125,6 @@ export const ACTOR_PARAM_KEYS = [
   'ax',
   'asort',
   'adir',
-  'aid'
+  'aid',
+  'as'
 ] as const

@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { useFilmProfile } from '../../lib/film-profile/use-film-profile'
 import type { FilmProfileScene, VodFields } from '../../lib/film-profile/types'
 import type { FilmDetail } from '../../lib/film-detail'
+import { ProfileSheetSkeleton, ProfileSheetState } from '../ui/ProfileSheet'
 import { FilmProfileCard } from './FilmProfileCard'
-import s from './FilmProfileSummary.module.css'
 
 interface Props {
   name: string
@@ -21,20 +21,8 @@ interface Props {
 export function FilmProfileSummary({ name, scene, vodFields, tmdbSeed, action }: Props) {
   const { profile, loading, error } = useFilmProfile({ name, scene, vodFields, tmdbSeed, enabled: true })
 
-  if (loading) {
-    return (
-      <div className={s.skeletonCard} aria-busy="true">
-        <span className="sr-only" role="status">正在加载影片信息…</span>
-        <span className={`${s.line} ${s.skTitle}`} aria-hidden="true" />
-        <span className={`${s.line} ${s.skShort}`} aria-hidden="true" />
-        <span className={`${s.line} ${s.skTagRow}`} aria-hidden="true" />
-        <span className={`${s.line}`} aria-hidden="true" />
-        <span className={`${s.line} ${s.skShort}`} aria-hidden="true" />
-      </div>
-    )
-  }
-
-  if (error) return <div className={s.state}>{error}</div>
+  if (loading) return <ProfileSheetSkeleton />
+  if (error) return <ProfileSheetState>{error}</ProfileSheetState>
   if (!profile) return null
   return <FilmProfileCard profile={profile} variant="sheet" action={action} />
 }

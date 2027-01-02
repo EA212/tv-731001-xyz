@@ -12,13 +12,15 @@ interface Props {
   open: boolean
   src: string | null
   alt?: string
+  /** 无图时的大图位替身（演员没有照片时放字像 Monogram）：与 src 二选一，有它就照常开层并能下拉看详情。 */
+  fallback?: ReactNode
   /** 可选的补充信息：置于图片下方，下拉即可看到，不占首屏。 */
   detail?: ReactNode
   onClose: () => void
 }
 
 /** 通用大图预览浮层：Esc / 点击遮罩 / 关闭按钮都能退出，打开期间锁定页面滚动、内部可下拉看详情。 */
-export function ImageLightbox({ open, src, alt = '', detail, onClose }: Props) {
+export function ImageLightbox({ open, src, alt = '', fallback, detail, onClose }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   useBodyScrollLock(open)
 
@@ -35,7 +37,7 @@ export function ImageLightbox({ open, src, alt = '', detail, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
-  if (!open || !src || typeof document === 'undefined') return null
+  if (!open || (!src && !fallback) || typeof document === 'undefined') return null
 
   const revealDetail = () => {
     const scroller = scrollRef.current
@@ -55,12 +57,16 @@ export function ImageLightbox({ open, src, alt = '', detail, onClose }: Props) {
         <X aria-hidden />
       </button>
       <div className={s.stage}>
-        <img
-          className={s.image}
-          src={src}
-          alt={alt}
-          onClick={event => event.stopPropagation()}
-        />
+        {src ? (
+          <img
+            className={s.image}
+            src={src}
+            alt={alt}
+            onClick={event => event.stopPropagation()}
+          />
+        ) : (
+          <div className={s.fallback}>{fallback}</div>
+        )}
         {detail && (
           <button
             type="button"

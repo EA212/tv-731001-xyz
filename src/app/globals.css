@@ -157,51 +157,12 @@ input { font: inherit; }
   overflow: hidden;
 }
 
-/* ============ 搜索：按钮与输入框相互独立 ============ */
+/* ============ 首页搜索入口：仅定位与页边距；红圆按钮 + 胶囊输入框本身在 Layer 2 ui/SearchBar（全站唯一来源） ============ */
 .search-section {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
   margin: -28px var(--page-x) 24px;
   position: relative;
   z-index: 2;
 }
-.search-btn {
-  display: grid;
-  place-items: center;
-  flex: 0 0 52px;
-  width: 52px;
-  height: 52px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: 0 8px 24px rgba(229, 9, 20, 0.3);
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.2s ease, transform 0.15s ease;
-}
-.search-btn:hover { opacity: 0.88; }
-.search-btn:active { transform: scale(0.92); }
-.search-input {
-  flex: 1;
-  min-width: 0;
-  max-width: 680px;
-  height: 52px;
-  padding: 0 22px;
-  -webkit-appearance: none;
-  appearance: none;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  outline: 0;
-  background: var(--surface);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
-  color: var(--text);
-  font-size: 16px;
-}
-.search-input::placeholder { color: var(--text-dim); }
-.search-input:focus { border-color: rgb(var(--accent-rgb) / 55%); }
-.search-input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
 /* ============ 榜单 ============ */
 .section-container { margin: 0 var(--page-x) 32px; }

@@ -78,7 +78,9 @@ export function CardElementsSettings() {
 
           <div className="card-preview" data-layout={layout}>
             <FilmCard
-              {...PREVIEW}
+              {...(scene === 'actors'
+                ? { title: '克林特·伊斯特伍德', metaOverride: '演员 · 1930–2026' }
+                : PREVIEW)}
               variant={scene}
               layout={layout === 'list' ? 'landscape' : 'portrait'}
               poster={<Poster src={PREVIEW_POSTER} alt="" />}

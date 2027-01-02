@@ -14,7 +14,8 @@ export const DEFAULT_CARD_LAYOUTS: CardLayouts = {
   search: 'grid',
   similar: 'grid',
   library: 'grid',
-  gems: 'grid'
+  gems: 'grid',
+  actors: 'grid'
 }
 
 /**

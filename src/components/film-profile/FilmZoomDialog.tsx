@@ -4,11 +4,11 @@ import type { ReactNode } from 'react'
 import type { WatchContext } from '../../lib/watch-history'
 import type { FilmProfileScene, VodFields } from '../../lib/film-profile/types'
 import type { FilmDetail } from '../../lib/film-detail'
-import { FilmProfileSummary } from '../film-profile/FilmProfileSummary'
+import { ZoomLightbox } from '../media/ZoomLightbox'
 import { FavoriteButton } from '../FavoriteButton'
-import { ImageLightbox } from './ImageLightbox'
+import { FilmProfileSummary } from './FilmProfileSummary'
 
-/** 放大层的统一入参：一张海报 + 它对应的影片档案。 */
+/** 影片放大层入参（场景层契约）：一张海报 + 它的影片档案。 */
 export interface FilmZoomTarget {
   src: string
   alt: string
@@ -31,30 +31,30 @@ interface Props {
 }
 
 /**
- * 统一放大层：图片 + 影片详情 + 收藏。
- * 四个场景（首页 / 搜索 / 相似 / 片库）共用，不再各写一套 ImageLightbox。
+ * 影片场景的放大层：复用 Layer 2 外壳 ZoomLightbox（大图 + 下拉）+
+ * 影片档案 FilmProfileSummary（下拉详情，透明白字 ProfileSheet）+ 收藏按钮。
+ * 首页 / 搜索 / 相似 / 片库 / 影展共用；演员场景不走这里，直接传 ActorProfileDetail。
  */
-export function FilmZoomLightbox({ target, onClose, showDetail = true }: Props) {
+export function FilmZoomDialog({ target, onClose, showDetail = true }: Props) {
+  const detail =
+    target && showDetail ? (
+      <>
+        {target.extra}
+        <FilmProfileSummary
+          name={target.name}
+          scene={target.scene}
+          vodFields={target.vodFields}
+          tmdbSeed={target.tmdbSeed}
+          action={target.context ? <FavoriteButton context={target.context} /> : undefined}
+        />
+      </>
+    ) : undefined
+
   return (
-    <ImageLightbox
-      open={!!target}
-      src={target?.src ?? null}
-      alt={target?.alt}
+    <ZoomLightbox
+      target={target ? { src: target.src, alt: target.alt } : null}
+      detail={detail}
       onClose={onClose}
-      detail={
-        target && showDetail ? (
-          <>
-            {target.extra}
-            <FilmProfileSummary
-              name={target.name}
-              scene={target.scene}
-              vodFields={target.vodFields}
-              tmdbSeed={target.tmdbSeed}
-              action={target.context ? <FavoriteButton context={target.context} /> : undefined}
-            />
-          </>
-        ) : undefined
-      }
     />
   )
 }

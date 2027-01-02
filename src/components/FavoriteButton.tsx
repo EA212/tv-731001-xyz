@@ -9,7 +9,8 @@ import { syncSnapshot, toggleFavorite, useIsFavorited, type WatchContext } from 
  * 供详情工具条和放大层影片信息共用，不新增样式或第二套收藏逻辑。
  */
 export function FavoriteButton({ context }: { context: WatchContext }) {
-  const favorited = useIsFavorited(context.name)
+  // 影片按片名认收藏，演员按 personId 认收藏（上下文自带 kind / personId）
+  const favorited = useIsFavorited(context)
 
   const handleClick = () => {
     toggleFavorite(context)

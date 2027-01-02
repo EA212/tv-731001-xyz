@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'rea
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { Search, ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
+import { ChevronRight, Settings, UserRound, Clapperboard } from 'lucide-react'
 import { loadScript } from '../../lib/api'
 import { isBadPic, setStaticPosters } from '../../lib/poster'
 import { seedPoster } from '../../lib/posters/store'
@@ -30,9 +30,10 @@ import { resolveExpoColumn } from '../../components/expo/columns'
 import { ACTOR_PARAM_KEYS, ACTOR_SORT_DEFAULT_DIR, parseActorQuery, type ActorQuery } from '../../lib/actors/query'
 import { DetailOverlay } from '../../components/film-detail/DetailOverlay'
 import { SearchOverlay } from '../../components/search/SearchOverlay'
+import { SearchBar } from '../../components/ui/SearchBar'
 import { BuildStamp } from '../../components/BuildStamp'
 import { PullHint } from '../../components/PullHint'
-import { FilmZoomLightbox, cloudWatchContext, type FilmZoomTarget } from '../../components/media/FilmZoomLightbox'
+import { FilmZoomDialog, cloudWatchContext, type FilmZoomTarget } from '../../components/film-profile/FilmZoomDialog'
 import { NavMenu } from '../../components/nav/NavMenu'
 import { SettingsPanel } from '../../components/nav/SettingsPanel'
 import { PersonalPanel } from '../../components/nav/PersonalPanel'
@@ -462,6 +463,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         else p.set('adir', dir)
       }
       setText('aid', patch.aid)
+      setText('as', patch.sopen === undefined ? undefined : patch.sopen ? '1' : '')
     }
     if ('q' in patch && Object.keys(patch).length === 1) replaceParams(write)
     else updateParams(write)
@@ -664,6 +666,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
   /** 历史记录：沿用记住的线路直接进详情，并按需跳到上次的集数与时间点。 */
   const openHistoryEntry = useCallback((entry: WatchEntry) => {
     setMenu(null)
+    // 演员收藏书签：直接打开机佬演员的放大层档案（aid），不走影片续播
+    if (entry.kind === 'actor' && entry.personId) {
+      setActorProfile(entry.personId)
+      return
+    }
     const position = preferences.resume ? resolveResume(entry) : 0
 
     // 云端回填的条目只有片名，没有线路：按片名重新解析一次，仍然续播到原时间点。
@@ -683,7 +690,7 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
       },
       { episodeIndex: entry.episodeIndex, position }
     )
-  }, [openDetail, openFilm, preferences.resume])
+  }, [openDetail, openFilm, preferences.resume, setActorProfile])
 
   /**
    * 相似推荐 / 影片详情 / 播放设置三个展开面板互斥，同一时刻只撑开一个。
@@ -780,17 +787,14 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
         ) : <div className="skeleton-hero"><div className="skeleton-hero-content" /></div>}
       </section>
 
-      {/* 搜索入口：点击即打开搜索层（背景虚化），输入交给搜索层 */}
+      {/* 搜索入口：复用 Layer 2 搜索条（与搜索层、筛选栏放大镜同一套红圆按钮 + 胶囊输入框），点击 / 聚焦即打开全局搜索层 */}
       <div className="search-section">
-        <button type="button" className="search-btn" aria-label="搜索" title="搜索" onClick={() => openSearch()}>
-          <Search className="w-5 h-5" />
-        </button>
-        <input
-          type="search"
-          className="search-input"
-          placeholder="请输入你要查询的内容"
+        <SearchBar
           value={q}
           readOnly
+          placeholder="请输入你要查询的内容"
+          aria-label="搜索"
+          onSearchClick={() => openSearch()}
           onFocus={() => openSearch()}
           onClick={() => openSearch()}
         />
@@ -885,10 +889,11 @@ function JilaotvContent({ initialData }: { initialData: StaticData }) {
           onQuery={setLibraryQuery}
           onSelect={openFilm}
           onOpenFilm={openFromExpo}
+          onSearch={() => openSearch()}
         />
       )}
 
-      <FilmZoomLightbox target={zoomPoster} onClose={() => setZoomPoster(null)} />
+      <FilmZoomDialog target={zoomPoster} onClose={() => setZoomPoster(null)} />
 
       {resumeToast && (
         <div className="playback-toast" role="status" aria-live="polite">

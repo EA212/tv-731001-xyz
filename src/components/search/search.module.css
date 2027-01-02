@@ -1,49 +1,7 @@
-/* 搜索层：Layer 3 场景样式，只服务 SearchOverlay；输入框/红色圆按钮/结果头/网格沿用 globals 的既有类。 */
+/* 全局搜索层（Layer 3 场景）专属样式：外壳（遮罩 / 吸顶栏 / 红圆按钮 / 输入框 / 最近搜索）已下沉到 Layer 2 SearchLayer，
+   这里只剩搜索层结果头里的小字计时提示。 */
 
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  background: rgb(var(--bg-rgb) / 62%);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  opacity: 0;
-  visibility: hidden;
-  /* 关闭时等淡出结束再隐藏；打开时立即可见，输入框才能在同一次点击里拿到焦点 */
-  transition: opacity 0.22s ease, visibility 0s linear 0.22s;
-}
-.overlay[data-open='true'] {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 0.22s ease, visibility 0s;
-}
-
-/* 仅搜索栏吸顶；「搜索结果」标题随正文滚动。
-   初始透明，滚动后加全局 .glass-bar（与首页导航 .navbar-custom.scrolled 同一套玻璃底）。
-   z-index 需高于卡片内角标/放大镜的 2（否则同级且靠后的角标会盖到搜索栏上） */
-.sticky {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  padding: 0 var(--page-x);
-  /* 不写 background：默认透明，滚动后由全局 .glass-bar 提供玻璃底（同级选择器避免覆盖） */
-  transition: background-color 0.25s, box-shadow 0.25s;
-}
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: 780px;
-  margin: 0 auto;
-  padding: 16px 0 12px;
-}
-
-.body { padding: 4px var(--page-x) 72px; }
-
-/* 搜索耗时条：复用页尾 .build-stamp 的「小灰字」观感；数字等宽，跳动时不抖 */
+/* 搜索耗时：对齐首页页尾 .build-stamp 的「小字、低存在感」，数字等宽、无衬线，不抢注意力 */
 .timing {
   margin-left: -4px;
   font-size: 9.5px;
@@ -56,27 +14,3 @@
   pointer-events: none;
   user-select: none;
 }
-
-/* 空态：最近搜索 */
-.recent { max-width: 780px; margin: 12px auto 0; }
-.recentHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: var(--text-dim);
-}
-.clear { font-size: 12px; color: var(--text-dim); }
-.clear:hover { color: var(--text); }
-.chips { display: flex; flex-wrap: wrap; gap: 10px; }
-.chip {
-  padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  transition: border-color 0.18s;
-}
-.chip:hover { border-color: var(--accent); }

@@ -2,6 +2,12 @@
 
 import type { ReactNode } from 'react'
 import type { FilmProfile } from '../../lib/film-profile/types'
+import {
+  ProfileSheet,
+  type ProfileSheetMeta,
+  type ProfileSheetRow,
+  type ProfileSheetTag
+} from '../ui/ProfileSheet'
 import s from './FilmProfileCard.module.css'
 
 const CN_COUNTRY: Record<string, string> = {
@@ -27,6 +33,22 @@ const Row = ({ label, values }: { label: string; values: string[] }) =>
     </div>
   ) : null
 
+/** 横屏/面板与放大层共用的信息行：只收非空字段。 */
+function sheetRows(profile: FilmProfile): ProfileSheetRow[] {
+  const rows: ProfileSheetRow[] = []
+  const add = (label: string, values: string[]) => {
+    if (values.length > 0) rows.push({ label, value: values.join(' · ') })
+  }
+  add('导演', profile.director)
+  add('主演', profile.cast)
+  add('语言', profile.languages)
+  add('摄影', profile.cinematography)
+  add('配乐', profile.music)
+  if (profile.collection) add('系列', [profile.collection])
+  if (profile.companies.length > 0) add('出品', profile.companies.slice(0, 4))
+  return rows
+}
+
 interface Props {
   profile: FilmProfile
   /** 海报节点（详情面板传入带放大按钮的海报；放大层无需重复展示）。 */
@@ -39,8 +61,37 @@ interface Props {
 
 /** 影片档案展示：只消费统一契约，不区分数据来自采集站还是 TMDB。 */
 export function FilmProfileCard({ profile, poster, variant = 'panel', footerNote, action }: Props) {
+  // 放大层（sheet）：透明白字详情，结构全部来自 Layer 2 ProfileSheet，与演员放大层共用同一份样式
+  if (variant === 'sheet') {
+    const meta: ProfileSheetMeta[] = []
+    if (profile.year) meta.push({ text: profile.year })
+    if (profile.runtime > 0) meta.push({ text: `${profile.runtime} 分钟` })
+    if (profile.voteAverage > 0) meta.push({ text: `★ ${profile.voteAverage.toFixed(1)}`, tone: 'score' })
+    if (profile.remarks) meta.push({ text: profile.remarks })
+    const tags: ProfileSheetTag[] = [
+      ...profile.genres.map(genre => ({ label: genre })),
+      ...profile.countries.map(code => ({ label: country(code), tone: 'gold' as const }))
+    ]
+    return (
+      <ProfileSheet
+        title={profile.title}
+        originalTitle={profile.originalTitle}
+        poster={poster}
+        action={action}
+        tagline={profile.tagline || undefined}
+        meta={meta}
+        tags={tags}
+        overview={profile.overview || undefined}
+        rows={sheetRows(profile)}
+        keywords={profile.keywords}
+        source={SOURCE_LABEL[profile.source]}
+        sourceNote={footerNote}
+      />
+    )
+  }
+
   return (
-    <div className={`${s.card} ${variant === 'sheet' ? s.sheet : ''}`}>
+    <div className={s.card}>
       <div className={s.head}>
         {poster != null && <span className={s.poster}>{poster}</span>}
         <div className={s.headText}>

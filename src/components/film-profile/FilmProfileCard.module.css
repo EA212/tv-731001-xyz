@@ -1,4 +1,5 @@
-/* 影片档案卡片：详情面板与图片放大层共用同一套排版 */
+/* 影片档案卡片：详情面板用（panel 变体）。
+   放大层（sheet 变体）的透明白字排版已下沉到 Layer 2：components/ui/ProfileSheet，与演员放大层共用。 */
 
 .card {
   margin-top: 8px;
@@ -9,29 +10,6 @@
   animation: rise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-
-/* 放大层内：去掉卡片边框与底色，只保留文字排版，直接浮在深色遮罩上 */
-.sheet {
-  margin-top: 0;
-  width: 100%;
-  max-width: 720px;
-  margin-inline: auto;
-  padding: 4px 2px 8px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: #fff;
-}
-.sheet .original,
-.sheet .tagline,
-.sheet .overview,
-.sheet .rowLabel,
-.sheet .src { color: rgba(255, 255, 255, 0.68); }
-.sheet .meta { color: rgba(255, 255, 255, 0.72); }
-.sheet .meta span { border-color: rgba(255, 255, 255, 0.2); }
-.sheet .rowValue { color: rgba(255, 255, 255, 0.92); }
-.sheet .keyword { color: rgba(255, 255, 255, 0.72); background: rgba(255, 255, 255, 0.1); }
 
 .head { display: flex; gap: 16px; align-items: flex-start; }
 .poster {

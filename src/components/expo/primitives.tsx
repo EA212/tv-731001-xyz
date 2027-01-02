@@ -7,13 +7,13 @@
 import { useEffect, type ReactNode } from 'react'
 import { RefreshCw, X } from 'lucide-react'
 import { Poster } from '../Poster'
-import type { FilmZoomTarget } from '../media/FilmZoomLightbox'
+import type { FilmZoomTarget } from '../film-profile/FilmZoomDialog'
 import s from './expo.module.css'
 
 export interface ColumnProps {
   /** 点影展里的片：关掉片库并在首页发起片名搜索（复用现有搜索流与点击内参采集） */
   onOpenFilm: (name: string) => void
-  /** 放大镜：复用片库层的 FilmZoomLightbox（栏目数据自带 TMDb 种子时直接透传） */
+  /** 放大镜：复用片库层的 FilmZoomDialog（栏目数据自带 TMDb 种子时直接透传） */
   onZoom?: (target: FilmZoomTarget) => void
 }
 

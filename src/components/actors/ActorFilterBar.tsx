@@ -22,6 +22,7 @@ import {
 } from '../../lib/actors/options'
 import { CardLayoutToggle } from '../ui/CardLayoutToggle'
 import { FilterBar, FilterChoice, FilterTriState } from '../ui/FilterBar'
+import { SearchButton } from '../ui/SearchBar'
 import { SortButtons, type SortChoice } from '../ui/SortButtons'
 
 /** 与片库筛选一致：每行三个，手机上拇指可点。 */
@@ -42,6 +43,8 @@ interface Props {
   layout: CardLayout
   onQuery: (patch: Partial<ActorQuery>) => void
   onToggleLayout: () => void
+  /** 布局切换按钮左侧的放大镜：打开演员搜索层（搜索对象 = 演员，外壳复用 SearchLayer） */
+  onSearch: () => void
 }
 
 export function ActorFilterBar({
@@ -50,7 +53,8 @@ export function ActorFilterBar({
   resultCount,
   layout,
   onQuery,
-  onToggleLayout
+  onToggleLayout,
+  onSearch
 }: Props) {
   const places = useMemo(() => placeOptionsOf(roster), [roster])
   const summary = actorSummary(query, countryLabel)
@@ -78,6 +82,7 @@ export function ActorFilterBar({
             onPick={pickSort}
             label="演员排序方式"
           />
+          <SearchButton size="sm" onClick={onSearch} label="搜索演员" />
           <CardLayoutToggle layout={layout} onToggle={onToggleLayout} />
         </>
       }

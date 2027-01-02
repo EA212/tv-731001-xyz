@@ -14,7 +14,7 @@ import { nextCardLayout, type CardLayout, type HotSectionKey } from '../lib/card
 import { useScrollAnchor } from '../lib/use-scroll-anchor'
 import { plainText } from '../lib/format'
 import { favoriteContextOf } from '../lib/watch-history'
-import { cloudWatchContext } from './media/FilmZoomLightbox'
+import { cloudWatchContext } from './film-profile/FilmZoomDialog'
 import type { ImageLoadMode } from '../lib/image-loading/types'
 import type { Group, MovieItem } from '../lib/types'
 

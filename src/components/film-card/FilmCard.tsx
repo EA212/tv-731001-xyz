@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef } from 'react'
 import { Star } from 'lucide-react'
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
 import { ZoomButton } from '../media/ZoomButton'
 import { FavoriteButton } from '../FavoriteButton'
 import { PosterFrame } from '../ui/PosterFrame'
@@ -11,7 +11,7 @@ import type { WatchContext } from '../../lib/watch-history'
 import s from './film-card.module.css'
 
 /** 场景 variant：只影响卡片宽度与横滑对齐，不改变信息结构。 */
-export type FilmCardVariant = 'hot' | 'search' | 'similar' | 'library' | 'gems'
+export type FilmCardVariant = 'hot' | 'search' | 'similar' | 'library' | 'gems' | 'actors'
 
 /** 卡片布局：portrait 竖版（默认，现网样式）；landscape 横屏（左海报 1 份、右详情 2 份）。 */
 export type FilmCardLayout = 'portrait' | 'landscape'
@@ -25,6 +25,8 @@ export interface FilmCardDetail {
   overview?: string
   /** 详情列最下方的数据来源标注（如 采集站 / TMDB），与放大镜档案的「数据来源 · xx」同文案 */
   source?: string
+  /** 场景自有信息行（如演员的 性别 / 生卒 / 出生地）：与 导演/主演/语言 同一套 label + value 样式，追加在其后 */
+  rows?: { label: string; value: string }[]
 }
 
 /** 每个场景可独立开关的元素，定义在 lib/card-elements，设置面板与骨架共用同一份。 */
@@ -60,6 +62,12 @@ interface Props {
 
   /** 片名（必显）。 */
   title: string
+
+  /** 片名上方 meta 行的整段覆盖（演员卡用：职业 · 生卒）；传了就不再按 year / area / sourceCount 拼 */
+  metaOverride?: string
+
+  /** 卡片根节点 ref（演员卡用它接 IntersectionObserver，进视口才去 TMDB 取人像） */
+  rootRef?: RefObject<HTMLDivElement | null>
 
   /** 数据：有就传，缺失自动跳过。 */
   score?: number
@@ -97,6 +105,8 @@ export const FilmCard = memo(function FilmCard({
   variant,
   poster,
   title,
+  metaOverride,
+  rootRef,
   score,
   year,
   area,
@@ -129,7 +139,7 @@ export const FilmCard = memo(function FilmCard({
   if (settings.showMetaYear && yearText) metaParts.push(yearText)
   if (settings.showMetaArea && areaText) metaParts.push(areaText)
   if (settings.showMetaSources && sourceCount !== undefined && sourceCount > 1) metaParts.push(`${sourceCount} 源`)
-  const meta = metaParts.join(' · ')
+  const meta = metaOverride !== undefined ? metaOverride.trim() : metaParts.join(' · ')
 
   // meta 文案超出卡片宽度时，交给内层轨道无缝循环滚动展示全量文案；不触发重渲染
   const metaRef = useRef<HTMLSpanElement>(null)
@@ -185,7 +195,7 @@ export const FilmCard = memo(function FilmCard({
 
   if (loading) {
     return (
-      <div className={rootClassName} aria-hidden>
+      <div ref={rootRef} className={rootClassName} aria-hidden>
         <div className={landscape ? s.hitLandscape : s.hit}>
           <PosterFrame className={s.posterCol}>
             <span className={s.skPoster} />
@@ -258,7 +268,7 @@ export const FilmCard = memo(function FilmCard({
   // 竖版：保持原 DOM 与按钮语义不变
   if (!landscape) {
     return (
-      <div className={rootClassName}>
+      <div ref={rootRef} className={rootClassName}>
         <button type="button" className={s.hit} onClick={onSelect}>
           {posterNode}
           <div className={s.body}>
@@ -290,7 +300,7 @@ export const FilmCard = memo(function FilmCard({
   }
 
   return (
-    <div className={rootClassName}>
+    <div ref={rootRef} className={rootClassName}>
       <div className={s.hitLandscape} onClick={handleSurfaceClick}>
         {posterNode}
 
@@ -333,6 +343,16 @@ export const FilmCard = memo(function FilmCard({
             {peopleRows.length > 0 && (
               <div className={s.peopleRows}>
                 {peopleRows.map(row => (
+                  <div className={s.detailRow} key={row.label}>
+                    <span className={s.rowLabel}>{row.label}</span>
+                    <span className={s.rowValue}>{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {detail?.rows && detail.rows.length > 0 && (
+              <div className={s.peopleRows}>
+                {detail.rows.map(row => (
                   <div className={s.detailRow} key={row.label}>
                     <span className={s.rowLabel}>{row.label}</span>
                     <span className={s.rowValue}>{row.value}</span>
