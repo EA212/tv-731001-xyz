@@ -5,8 +5,11 @@
 export type ActorDept = '' | 'acting' | 'directing' | 'writing' | 'crew'
 /** 是否成人：'' = 不限，'yes' = 仅成人，'no' = 仅非成人（aadult） */
 export type ActorAdult = '' | 'yes' | 'no'
-/** 热度档位（aheat）：高 / 中 / 低三档，'' = 不限 */
-export type ActorHeat = '' | 'high' | 'mid' | 'low'
+/**
+ * 热度档位（aheat）：与数据包 popTier 0..8 一一对应（8 顶级 / 7 超高 / 6 很高 / 5 高 / 4 中 / 3 中低 / 2 低 / 1 极低 / 0 无），'' = 不限。
+ * 标签见 lib/actors/options.ts 的 HEAT_OPTIONS（与 manifest.enums.popTiers.labels 同序）。
+ */
+export type ActorHeat = '' | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8'
 /** 年龄段（aage）：在世按周岁、已故按享年；'' = 不限 */
 export type ActorAge = '' | 'u30' | '30-44' | '45-59' | '60-74' | '75+'
 /** 性别（agender）：取值与数据包 gender 枚举一一对应；'' = 不限 */
@@ -65,7 +68,7 @@ export const DEFAULT_ACTOR_QUERY: ActorQuery = {
 
 const DEPTS: readonly string[] = ['', 'acting', 'directing', 'writing', 'crew']
 const ADULTS: readonly string[] = ['', 'yes', 'no']
-const HEATS: readonly string[] = ['', 'high', 'mid', 'low']
+const HEATS: readonly string[] = ['', '0', '1', '2', '3', '4', '5', '6', '7', '8']
 const AGES: readonly string[] = ['', 'u30', '30-44', '45-59', '60-74', '75+']
 const GENDERS: readonly string[] = ['', 'male', 'female', 'non_binary', 'not_specified']
 const SORTS: readonly string[] = ['heat', 'name', 'year']

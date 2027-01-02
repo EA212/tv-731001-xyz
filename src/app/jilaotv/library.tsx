@@ -87,6 +87,19 @@ const mod = (v: number, n: number) => ((v % n) + n) % n
 /** to 相对 from 在环形上的最短带符号步数（正=向右/下一项，负=向左/上一项）。 */
 const signedDelta = (to: number, from: number, n: number) => mod(to - from + n / 2, n) - n / 2
 
+/**
+ * 页面上是否有可见的模态浮层（放大层 / 详情层 / 搜索层等）。
+ * 它们的 DOM 用 portal 挂在 body 上，但 React 合成事件仍沿组件树冒泡到片库层：
+ * 放大看详情时横滑、方向键、滚轮都不能把背后的版块切走；收起但仍在 DOM 里的隐藏浮层（visibility:hidden）不算。
+ */
+function hasVisibleDialog(): boolean {
+  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')
+  for (const dialog of Array.from(dialogs)) {
+    if (dialog.getClientRects().length > 0 && getComputedStyle(dialog).visibility !== 'hidden') return true
+  }
+  return false
+}
+
 /* ---------------------------------------------------------------- 片库版块（重内容，单独 memo，拖拽时不跟着重渲染） */
 interface LibraryBodyProps {
   query: LibraryQuery
@@ -514,7 +527,12 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, a
     if (!open || zoomRef.current || animRef.current) return
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const target = e.target as Element | null
-    if (target?.closest('input,textarea,select,[data-swipe-ignore]')) return
+    // 放大层 / 浮层用 portal 挂在 body 上，React 合成事件仍会沿组件树冒泡到片库层：
+    // 只接管真正落在片库层 DOM 里的指针；目标在层外、或页面上有可见模态浮层（放大层等）时一律不参与拨挡，
+    // 否则在放大层里左右滑会把背后的版块切走（看详情时误触）。
+    if (!target || !layerRef.current?.contains(target)) return
+    if (hasVisibleDialog()) return
+    if (target.closest('input,textarea,select,[data-swipe-ignore]')) return
     // 碰到底栏或列表顶部：先把收起的底栏放回来
     setCollapsed(false)
     if (dragRef.current) return
@@ -633,8 +651,8 @@ export default function LibraryView({ open, section, expoColumn, onExpoColumn, a
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (zoomRef.current || dragRef.current?.locked) return
-      // 详情层 / 搜索层 / 任意放大镜·浮层（role=dialog，如演员放大层）盖在上面时不抢方向键
-      if (document.querySelector('[data-detail-layer][data-open="true"], [data-search-layer][data-open="true"], [role="dialog"][aria-modal="true"]')) return
+      // 详情层 / 搜索层 / 任意可见放大层·浮层盖在上面时不抢方向键（隐藏但仍在 DOM 的搜索层不算）
+      if (document.querySelector('[data-detail-layer][data-open="true"], [data-search-layer][data-open="true"]') || hasVisibleDialog()) return
       const el = document.activeElement as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
       e.preventDefault()

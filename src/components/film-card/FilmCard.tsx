@@ -63,8 +63,11 @@ interface Props {
   /** 片名（必显）。 */
   title: string
 
-  /** 片名上方 meta 行的整段覆盖（演员卡用：职业 · 生卒）；传了就不再按 year / area / sourceCount 拼 */
+  /** 片名上方 meta 行的整段覆盖（演员卡用：职业 · 地区 · 出生年）；传了就不再按 year / area / sourceCount 拼 */
   metaOverride?: string
+
+  /** 海报右上角的文字角标（演员卡放热度档位，如「顶级」）：复用影片卡右上角评分角标同一套样式 */
+  posterBadge?: string
 
   /** 卡片根节点 ref（演员卡用它接 IntersectionObserver，进视口才去 TMDB 取人像） */
   rootRef?: RefObject<HTMLDivElement | null>
@@ -106,6 +109,7 @@ export const FilmCard = memo(function FilmCard({
   poster,
   title,
   metaOverride,
+  posterBadge,
   rootRef,
   score,
   year,
@@ -243,7 +247,7 @@ export const FilmCard = memo(function FilmCard({
     <PosterFrame className={s.posterCol} note={hasPosterNote ? posterNote : undefined}>
       {poster}
 
-      {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) ? (
+      {(settings.showScore && hasScore) || (settings.showSourcesOnPoster && hasSources) || posterBadge ? (
         <div className={s.badgeStack}>
           {settings.showScore && hasScore && (
             <span className={s.badgeRating}>
@@ -254,6 +258,7 @@ export const FilmCard = memo(function FilmCard({
           {settings.showSourcesOnPoster && hasSources && (
             <span className={s.badgeSources}>{sourceCount} 源</span>
           )}
+          {posterBadge ? <span className={s.badgeRating}>{posterBadge}</span> : null}
         </div>
       ) : null}
 

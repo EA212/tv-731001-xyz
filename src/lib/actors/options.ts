@@ -23,12 +23,21 @@ export const ADULT_OPTIONS: readonly FilterOption<ActorAdult>[] = [
   { value: 'yes', label: '成人' }
 ]
 
-/** 热度三档：高 = 高 / 很高 / 超高 / 顶级；中 = 中低 / 中；低 = 无 / 极低 / 低（按数据包 popTier 0..8 分档）。 */
+/**
+ * 热度九档：与数据包 popTier 0..8 一一对应（manifest.enums.popTiers.labels：无 / 极低 / 低 / 中低 / 中 / 高 / 很高 / 超高 / 顶级）。
+ * 筛选按精确档位命中，与卡片右上角、放大层展示的档位文案完全同一口径；由高到低排列。
+ */
 export const HEAT_OPTIONS: readonly FilterOption<ActorHeat>[] = [
   { value: '', label: '全部' },
-  { value: 'high', label: '高热度' },
-  { value: 'mid', label: '中热度' },
-  { value: 'low', label: '低热度' }
+  { value: '8', label: '顶级' },
+  { value: '7', label: '超高' },
+  { value: '6', label: '很高' },
+  { value: '5', label: '高' },
+  { value: '4', label: '中' },
+  { value: '3', label: '中低' },
+  { value: '2', label: '低' },
+  { value: '1', label: '极低' },
+  { value: '0', label: '无' }
 ]
 
 /** 年龄段：在世按今年周岁、已故按享年（忌年 − 生年）；生日未收录者不落入任何区间。 */
@@ -51,12 +60,6 @@ export const GENDER_OPTIONS: readonly FilterOption<ActorGender>[] = [
 
 /* ---------------------------------------------------------------- 判定口径（筛选引擎消费） */
 
-const HEAT_BANDS: Record<Exclude<ActorHeat, ''>, readonly [number, number]> = {
-  high: [5, 8],
-  mid: [3, 4],
-  low: [0, 2]
-}
-
 const AGE_BANDS: Record<Exclude<ActorAge, ''>, readonly [number, number]> = {
   u30: [0, 29],
   '30-44': [30, 44],
@@ -65,10 +68,10 @@ const AGE_BANDS: Record<Exclude<ActorAge, ''>, readonly [number, number]> = {
   '75+': [75, 200]
 }
 
+/** 热度按数据档位精确命中（HEAT_OPTIONS 的 value 就是 popTier 数值字符串）。 */
 export function heatMatches(tier: number, heat: ActorHeat): boolean {
   if (!heat) return true
-  const [min, max] = HEAT_BANDS[heat]
-  return tier >= min && tier <= max
+  return tier === Number(heat)
 }
 
 /** age < 0 表示生日未收录：任何年龄段条件都不命中。 */

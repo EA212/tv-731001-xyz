@@ -94,11 +94,17 @@ export function ActorProfileDetail({ roster, row }: { roster: ActorRoster; row: 
   const aliasCount = tmdbAliases.length > 0 ? tmdbAliases.length : item.akaCount
 
   // ---- 映射到 ProfileSheet 槽位（与影片放大层同一套排版，字段全部来自演员数据） ----
+  // 姓名下方小字：演员 · 地区 · 出生年（与卡片 meta 同一顺序，未知项自动跳过）
+  const birthYear = person?.birthYear || item.bdY
   const meta: ProfileSheetMeta[] = [{ text: deptLabel(dept) }]
-  if (genderShow) meta.push({ text: genderShow })
-  if (item.tier >= 5 && tierLabel) meta.push({ text: `热度 · ${tierLabel}` })
+  if (country) meta.push({ text: country })
+  if (birthYear) meta.push({ text: String(birthYear) })
 
-  const rows: ProfileSheetRow[] = [{ label: '生卒', value: life }]
+  // 信息行：性别 / 生卒 / 热度 / 出生地 / 别名 / 主页（热度角标在卡片右上角，放大层保留文案，信息不丢）
+  const rows: ProfileSheetRow[] = []
+  if (genderShow) rows.push({ label: '性别', value: genderShow })
+  rows.push({ label: '生卒', value: life })
+  if (tierLabel) rows.push({ label: '热度', value: tierLabel })
   if (region) rows.push({ label: '出生地', value: region })
   if (showAliases) rows.push({ label: '别名', value: `${aliasCount} 个` })
   if (homepage) rows.push({ label: '主页', value: homepage, href: homepage })

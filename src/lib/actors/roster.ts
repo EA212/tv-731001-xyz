@@ -26,6 +26,10 @@ export interface ActorItem {
   ddD: number
   pobIdx: number
   countryIdx: number
+  /** 出生国家中文标签（静态 core 的 pobCountry → meta.countries，未知为空串）：卡片 meta 与放大层「地区」用 */
+  country: string
+  /** 热度档位文案（manifest.enums.popTiers.labels[tier]，如「顶级」）：卡片右上角角标与筛选同一口径 */
+  tierLabel: string
   akaCount: number
 }
 
@@ -132,6 +136,8 @@ function genderOf(roster: ActorRoster, st: CoreState): string {
 /** 取一行的展示对象。 */
 export function actorAt(roster: ActorRoster, row: number): ActorItem {
   const st = roster.meta.states[roster.state[row]]
+  const countryIdx = roster.countryIdx[row]
+  const tier = roster.popTier[row]
   return {
     row,
     id: roster.ids[row],
@@ -139,7 +145,7 @@ export function actorAt(roster: ActorRoster, row: number): ActorItem {
     gender: genderOf(roster, st),
     dept: st.dept,
     adult: !!st.adult,
-    tier: roster.popTier[row],
+    tier,
     bdY: roster.bdYear[row],
     bdM: roster.bdMonth[row],
     bdD: roster.bdDay[row],
@@ -147,7 +153,9 @@ export function actorAt(roster: ActorRoster, row: number): ActorItem {
     ddM: roster.ddMonth[row],
     ddD: roster.ddDay[row],
     pobIdx: roster.pobIndex[row],
-    countryIdx: roster.countryIdx[row],
+    countryIdx,
+    country: countryIdx > 0 ? countryLabel(roster.meta.countries[countryIdx] ?? '') : '',
+    tierLabel: roster.meta.popTiers.labels[tier] ?? '',
     akaCount: roster.akaCount[row]
   }
 }
